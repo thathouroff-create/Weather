@@ -24,7 +24,7 @@
   <script defer src="js/chart.js"></script>
   <script defer src="js/app.js"></script>
 </head>
-<body data-weather="cloudy" data-night="false">
+<body data-weather="cloudy" data-night="false" data-temp-band="mild">
   <div class="container">
     <header class="header">
       <a href="./" class="logo" aria-label="SkyCast — на главную">
@@ -138,9 +138,11 @@
     <main id="main-content" class="hidden">
       <div class="grid-main mb-lg">
         <div class="col-span-8">
-          <article id="main-card" class="glass-lg main-card" data-weather="cloudy" data-night="false">
+          <article id="main-card" class="glass-lg main-card" data-weather="cloudy" data-night="false" data-temp-band="mild">
             <div class="weather-bg" aria-hidden="true">
+              <div class="fx-layer fx-aurora"></div>
               <div class="fx-layer fx-glow"></div>
+              <div class="fx-layer fx-clouds"></div>
               <div class="fx-layer fx-rain"></div>
               <div class="fx-layer fx-snow"></div>
               <div class="fx-layer fx-fog"></div>
@@ -154,7 +156,10 @@
                     <h1 id="city-name" class="city-name">Город</h1>
                     <button id="favorite-btn" type="button" class="favorite-btn" aria-label="Добавить в избранное" aria-pressed="false" title="В избранное">☆</button>
                   </div>
-                  <p id="city-meta" class="city-meta"></p>
+                  <p class="city-meta-row">
+                    <span class="live-dot" aria-hidden="true"></span>
+                    <span id="city-meta" class="city-meta"></span>
+                  </p>
                   <p id="current-desc" class="weather-desc">—</p>
 
                   <div class="mini-cards">
@@ -176,7 +181,17 @@
 
                   <div id="aqi-details" class="aqi-details" aria-hidden="true">
                     <div class="aqi-details-inner">
-                      <div id="aqi-grid" class="aqi-grid"></div>
+                      <div class="aqi-panel">
+                        <p id="aqi-advice" class="aqi-advice hidden"></p>
+                        <div class="aqi-scale-legend" aria-hidden="true">
+                          <span class="aqi-legend-item"><i class="aqi-dot aqi-good"></i>Хорошо</span>
+                          <span class="aqi-legend-item"><i class="aqi-dot aqi-fair"></i>Норма</span>
+                          <span class="aqi-legend-item"><i class="aqi-dot aqi-moderate"></i>Умеренно</span>
+                          <span class="aqi-legend-item"><i class="aqi-dot aqi-poor"></i>Плохо</span>
+                          <span class="aqi-legend-item"><i class="aqi-dot aqi-hazardous"></i>Опасно</span>
+                        </div>
+                        <div id="aqi-grid" class="aqi-grid"></div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -245,9 +260,24 @@
 
       <section class="mb-lg" aria-labelledby="chart-title">
         <div class="glass-lg chart-section">
-          <h2 id="chart-title" class="section-title">Температурный тренд на 5 дней</h2>
+          <div class="chart-head">
+            <h2 id="chart-title" class="section-title">Температурный тренд на 5 дней</h2>
+            <div class="chart-legend" aria-label="Обозначения линий графика">
+              <span class="legend-item">
+                <span class="legend-swatch legend-swatch-max" aria-hidden="true"></span>
+                Днём (макс.)
+              </span>
+              <span class="legend-item">
+                <span class="legend-swatch legend-swatch-min" aria-hidden="true"></span>
+                Ночью (мин.)
+              </span>
+            </div>
+          </div>
+          <div id="chart-readout" class="chart-readout" aria-live="polite">
+            Выберите день на графике или карточке ниже
+          </div>
           <div class="chart-wrapper">
-            <canvas id="tempChart" role="img" aria-label="График максимальной и минимальной температуры на 5 дней"></canvas>
+            <canvas id="tempChart" tabindex="0" role="img" aria-label="График максимальной и минимальной температуры на 5 дней. Используйте клик или стрелки влево и вправо для выбора дня."></canvas>
           </div>
         </div>
       </section>
@@ -260,7 +290,7 @@
 
     <footer class="footer">
       <p>
-        <span id="app-version">SkyCast v1.2.0</span>
+        <span id="app-version">SkyCast v1.2.1</span>
         <span class="sep">·</span>
         Данные:
         <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>

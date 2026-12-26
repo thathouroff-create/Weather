@@ -111,9 +111,19 @@
       // ---- 4. AQI normalization & all 6 pollutants ----
       var aqiZero = Core.normalizeAqi({ current: { european_aqi: 0, pm2_5: 2, pm10: 5, nitrogen_dioxide: 10, ozone: 20, sulphur_dioxide: 5, carbon_monoxide: 200 } });
       assert('AQI 0 stays level 1 (not defaulted)', aqiZero && aqiZero.europeanAqi === 0 && aqiZero.level === 1);
-      assert('AQI exposes all 6 pollutants with classes', aqiZero && aqiZero.components.length === 6 && aqiZero.components.every(function (c) { return c.levelClass === 'aqi-good'; }));
+      assert('AQI includes human advice text', Boolean(aqiZero && aqiZero.advice && aqiZero.advice.length > 10));
+      assert('AQI exposes all 6 pollutants with classes & labels', aqiZero && aqiZero.components.length === 6 && aqiZero.components.every(function (c) { return c.levelClass === 'aqi-good' && c.statusLabel === 'Хорошо' && c.normMax > 0 && c.isWithinNorm === true && Boolean(c.title) && Boolean(c.hint); }));
       var aqiHigh = Core.normalizeAqi({ current: { european_aqi: 92, pm2_5: 75 } });
       assert('AQI 92 -> level 5 hazardous', aqiHigh && aqiHigh.level === 5 && aqiHigh.badgeClass === 'badge-hazardous');
+      var pmHigh = Core.getPollutantAssessment('pm2_5', 75);
+      assert('getPollutantAssessment flags PM2.5=75 above norm', pmHigh.level === 5 && pmHigh.isWithinNorm === false && pmHigh.statusLabel === 'Опасно');
+
+      // ---- 4b. Temperature aura bands ----
+      assert('getTempBand freezing', Core.getTempBand(-10) === 'freezing');
+      assert('getTempBand cold', Core.getTempBand(0) === 'cold');
+      assert('getTempBand mild', Core.getTempBand(12) === 'mild');
+      assert('getTempBand warm', Core.getTempBand(22) === 'warm');
+      assert('getTempBand hot', Core.getTempBand(32) === 'hot');
 
       // ---- 5. Unit converters & wind ----
       assert('convertTemp 0C -> 32F', Core.convertTemp(0, 'imperial') === 32);
@@ -178,6 +188,8 @@
           assert('Update banner & offline banner present', Boolean(doc.getElementById('update-banner') && doc.getElementById('offline-banner')));
           assert('No inline style attributes in index.html', doc.querySelectorAll('[style]').length === 0, String(doc.querySelectorAll('[style]').length));
           assert('Search input has combobox role & label', Boolean(doc.querySelector('label[for="city-input"]') && doc.getElementById('city-input').getAttribute('role') === 'combobox'));
+          assert('Chart readout, legend & keyboard tabindex present', Boolean(doc.getElementById('chart-readout') && doc.querySelector('.chart-legend') && doc.getElementById('tempChart').getAttribute('tabindex') === '0'));
+          assert('AQI advice & scale legend present', Boolean(doc.getElementById('aqi-advice') && doc.querySelector('.aqi-scale-legend')));
 
           fetch('../manifest.json')
             .then(function (r) { return r.json(); })

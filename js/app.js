@@ -13,6 +13,7 @@
     weather: null,
     aqi: null,
     city: null,
+    selectedDayIndex: 0,
     isOfflineData: false,
     cachedAt: 0,
     searchResults: [],
@@ -169,6 +170,7 @@
   function renderAqi(aqi) {
     var valEl = $('aqi-val');
     var textEl = $('aqi-text');
+    var adviceEl = $('aqi-advice');
     var gridEl = $('aqi-grid');
     gridEl.replaceChildren();
 
@@ -176,6 +178,8 @@
       valEl.textContent = '—';
       textEl.textContent = 'Нет данных';
       textEl.className = 'aqi-badge badge-neutral';
+      adviceEl.textContent = '';
+      adviceEl.classList.add('hidden');
       var empty = document.createElement('p');
       empty.className = 'aqi-empty';
       empty.textContent = 'Данные о качестве воздуха сейчас недоступны.';
@@ -187,6 +191,13 @@
     textEl.textContent = aqi.label;
     textEl.className = 'aqi-badge ' + aqi.badgeClass;
 
+    if (aqi.advice) {
+      adviceEl.textContent = aqi.advice;
+      adviceEl.classList.remove('hidden');
+    } else {
+      adviceEl.classList.add('hidden');
+    }
+
     if (!aqi.components.length) {
       var none = document.createElement('p');
       none.className = 'aqi-empty';
@@ -196,21 +207,99 @@
     }
 
     aqi.components.forEach(function (comp) {
-      var row = document.createElement('div');
-      row.className = 'aqi-component';
+      var card = document.createElement('div');
+      card.className = 'aqi-component';
+
+      var top = document.createElement('div');
+      top.className = 'aqi-component-top';
+
+      var titleWrap = document.createElement('div');
+      titleWrap.className = 'aqi-component-title-wrap';
 
       var nameEl = document.createElement('span');
       nameEl.className = 'aqi-component-name';
       nameEl.textContent = comp.label;
 
+      var subEl = document.createElement('span');
+      subEl.className = 'aqi-component-sub';
+      subEl.textContent = comp.title || '';
+
+      titleWrap.appendChild(nameEl);
+      titleWrap.appendChild(subEl);
+
+      var badge = document.createElement('span');
+      badge.className = 'aqi-badge ' + (comp.badgeClass || 'badge-neutral');
+      badge.textContent = comp.statusLabel || '—';
+
+      top.appendChild(titleWrap);
+      top.appendChild(badge);
+
+      var nums = document.createElement('div');
+      nums.className = 'aqi-component-nums';
+
       var valSpan = document.createElement('span');
-      valSpan.className = 'aqi-component-value ' + comp.levelClass;
+      valSpan.className = 'aqi-component-value';
       valSpan.textContent = comp.value + ' ' + comp.unit;
 
-      row.appendChild(nameEl);
-      row.appendChild(valSpan);
-      gridEl.appendChild(row);
+      var normSpan = document.createElement('span');
+      normSpan.className = 'aqi-component-norm';
+      normSpan.textContent = comp.normMax !== null ? ('норма до ' + comp.normMax + ' ' + comp.unit) : '';
+
+      nums.appendChild(valSpan);
+      nums.appendChild(normSpan);
+
+      var meter = document.createElement('div');
+      meter.className = 'aqi-meter aqi-lvl-' + Math.max(1, Math.min(5, comp.level || 1));
+      meter.setAttribute('aria-hidden', 'true');
+      for (var seg = 0; seg < 5; seg++) {
+        var segEl = document.createElement('span');
+        segEl.className = 'aqi-seg';
+        meter.appendChild(segEl);
+      }
+
+      var hint = document.createElement('p');
+      hint.className = 'aqi-component-hint';
+      hint.textContent = comp.hint || '';
+
+      card.appendChild(top);
+      card.appendChild(nums);
+      card.appendChild(meter);
+      card.appendChild(hint);
+      gridEl.appendChild(card);
     });
+  }
+
+  function updateChartReadout(idx) {
+    var readout = $('chart-readout');
+    if (!readout || !state.weather || !state.weather.daily || !state.weather.daily.length) return;
+    var safeIdx = Math.max(0, Math.min(state.weather.daily.length - 1, idx));
+    var d = state.weather.daily[safeIdx];
+    var units = Storage.getSettings().units;
+    var tMax = Core.convertTemp(d.tempMax, units);
+    var tMin = Core.convertTemp(d.tempMin, units);
+    var wmo = Core.getWmoMeta(d.weatherCode, true);
+    var parts = [
+      Core.formatWeekdayShort(d.date) + ', ' + Core.formatDayShort(d.date),
+      wmo.desc,
+      'днём ' + (tMax === null ? '—°' : tMax + '°'),
+      'ночью ' + (tMin === null ? '—°' : tMin + '°')
+    ];
+    if (d.precipProb !== null) parts.push('осадки ' + d.precipProb + '%');
+    if (d.uvMax !== null) parts.push('УФ ' + Math.round(d.uvMax * 10) / 10);
+    readout.textContent = parts.join('  ·  ');
+  }
+
+  function selectDay(idx) {
+    if (!state.weather || !state.weather.daily || !state.weather.daily.length) return;
+    var clamped = Math.max(0, Math.min(state.weather.daily.length - 1, Number(idx) || 0));
+    state.selectedDayIndex = clamped;
+    document.querySelectorAll('#forecast-grid .daily-card').forEach(function (card, i) {
+      var active = i === clamped;
+      card.classList.toggle('is-selected', active);
+      card.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    updateChartReadout(clamped);
+    Chart.setSelected(clamped);
   }
 
   function renderWeather(weather, aqi) {
@@ -220,11 +309,14 @@
     var cur = weather.current;
     var wmo = Core.getWmoMeta(cur.weatherCode, cur.isDay);
 
+    var tempBand = Core.getTempBand(cur.temp);
     document.body.setAttribute('data-weather', wmo.effect);
     document.body.setAttribute('data-night', cur.isDay ? 'false' : 'true');
+    document.body.setAttribute('data-temp-band', tempBand);
     var mainCard = $('main-card');
     mainCard.setAttribute('data-weather', wmo.effect);
     mainCard.setAttribute('data-night', cur.isDay ? 'false' : 'true');
+    mainCard.setAttribute('data-temp-band', tempBand);
 
     $('city-name').textContent = weather.city.name;
     var metaParts = [];
@@ -296,14 +388,20 @@
       hourlyGrid.appendChild(card);
     });
 
-    // 5-day cards
+    // 5-day interactive cards synced with chart
     var dailyGrid = $('forecast-grid');
     dailyGrid.replaceChildren();
-    weather.daily.forEach(function (d) {
+    if (state.selectedDayIndex >= weather.daily.length) state.selectedDayIndex = 0;
+
+    weather.daily.forEach(function (d, idx) {
       var dMeta = Core.getWmoMeta(d.weatherCode, true);
-      var card = document.createElement('div');
-      card.className = 'daily-card glass';
+      var card = document.createElement('button');
+      card.type = 'button';
+      var isSelected = idx === state.selectedDayIndex;
+      card.className = 'daily-card glass' + (isSelected ? ' is-selected' : '');
       card.setAttribute('role', 'listitem');
+      card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+      card.dataset.dayIndex = String(idx);
 
       var dateEl = document.createElement('span');
       dateEl.className = 'daily-date';
@@ -321,7 +419,7 @@
 
       var rangeEl = document.createElement('span');
       rangeEl.className = 'daily-range';
-      rangeEl.textContent = 'мин ' + (tMin === null ? '—°' : tMin + '°');
+      rangeEl.textContent = 'ночью ' + (tMin === null ? '—°' : tMin + '°');
 
       card.appendChild(dateEl);
       card.appendChild(iconWrap);
@@ -339,7 +437,11 @@
     });
 
     hideLoader();
-    Chart.render($('tempChart'), weather.daily, units, isDark);
+    updateChartReadout(state.selectedDayIndex);
+    Chart.render($('tempChart'), weather.daily, units, isDark, {
+      selectedIndex: state.selectedDayIndex,
+      onSelect: selectDay
+    });
     renderFavorites();
   }
 
@@ -447,6 +549,7 @@
 
       state.weather = normalized;
       state.aqi = normalizedAqi;
+      state.selectedDayIndex = 0;
       state.city = {
         name: normalized.city.name,
         country: normalized.city.country,
@@ -749,6 +852,12 @@
       $('aqi-toggle').setAttribute('aria-expanded', isOpen ? 'true' : 'false');
       details.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
       $('aqi-chevron').textContent = isOpen ? '▴' : '▾';
+    });
+
+    $('forecast-grid').addEventListener('click', function (e) {
+      var card = e.target.closest('.daily-card');
+      if (!card) return;
+      selectDay(Number(card.dataset.dayIndex));
     });
 
     $('geo-btn').addEventListener('click', function () {
