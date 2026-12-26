@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const CACHE_NAME = 'skycast-static-' + APP_VERSION;
 const API_CACHE_NAME = 'skycast-api-' + APP_VERSION;
 const MAX_API_ENTRIES = 20;

@@ -1,6 +1,6 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.2.1`
+- **Актуальная версия**: `v1.2.2`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
 
@@ -9,6 +9,11 @@
 - [x] Исправлен `sw.js` (удалены несуществующие пути из `STATIC_ASSETS`, добавлена network-first навигация).
 - [x] Оптимизированы иконки `icon-192.png`, `icon-512.png`, добавлен `icon-maskable.svg`.
 - [x] Добавлены `VERSION`, `CHANGELOG.md` и стартовый `tests/weather.test.html`.
+
+## ✅ Milestone 2.2 — `v1.2.2` (Полировка графики, фокусов и ноль мерцаний)
+- [x] Плавное скольжение направляющей линии на графике (`js/chart.js`) без мерцания площади и ложных срабатываний на движение мыши.
+- [x] Скруглённые состояния фокуса (`box-shadow` вместо квадратного `outline`) и `-webkit-tap-highlight-color: transparent` на всех карточках и кнопках.
+- [x] Устранение GPU-мерцаний при раскрытии AQI (`align-items: start`, `contain: paint`, градиентное стекло вместо тяжёлого `backdrop-filter`).
 
 ## ✅ Milestone 2.1 — `v1.2.1` (Визуальная динамика, интерактивный график и расшифровка AQI)
 - [x] Температурная аура `data-temp-band`, дрейфующие облака `.fx-clouds`, живая точка `.live-dot` и градиентные анимированные SVG-иконки.
