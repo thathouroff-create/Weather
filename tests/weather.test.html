@@ -104,9 +104,9 @@
       assert('Hourly slice has 12 entries', norm.hourly.length === 12, String(norm.hourly.length));
       assert('Hourly starts at current city hour (not 00:00)', norm.hourly[0].label === 'Сейчас' && norm.hourly[1].label === '16:00', norm.hourly[0].label + ',' + norm.hourly[1].label);
       assert('Hourly night icon flag isDay=false after sunset', norm.hourly[4].isDay === false, String(norm.hourly[4].isDay));
-      assert('Daily capped at exactly 5 days', norm.daily.length === 5, String(norm.daily.length));
+      assert('Daily capped at exactly 6 days', norm.daily.length === 6, String(norm.daily.length));
       assert('Null visibility stays null (no fake 10km)', norm.current.visibilityM === null, String(norm.current.visibilityM));
-      assert('Visibility formatter returns dash for null', Core.convertVisibility(null, 'metric') === '—');
+      assert('Visibility formatter returns dash for null', Core.convertVisibility(null) === '—');
 
       // ---- 4. AQI normalization & all 6 pollutants ----
       var aqiZero = Core.normalizeAqi({ current: { european_aqi: 0, pm2_5: 2, pm10: 5, nitrogen_dioxide: 10, ozone: 20, sulphur_dioxide: 5, carbon_monoxide: 200 } });
@@ -125,11 +125,11 @@
       assert('getTempBand warm', Core.getTempBand(22) === 'warm');
       assert('getTempBand hot', Core.getTempBand(32) === 'hot');
 
-      // ---- 5. Unit converters & wind ----
-      assert('convertTemp 0C -> 32F', Core.convertTemp(0, 'imperial') === 32);
-      assert('convertWind 10 m/s -> 22 mph', Core.convertWind(10, 'imperial') === 22);
-      assert('convertPressure metric mmHg', /мм рт\.ст\./.test(Core.convertPressure(1013, 'metric')));
-      assert('convertPressure imperial inHg', /inHg/.test(Core.convertPressure(1013, 'imperial')));
+      // ---- 5. Metric converters & wind (no Fahrenheit) ----
+      assert('convertTemp rounds Celsius', Core.convertTemp(21.6) === 22 && Core.convertTemp(-3.4) === -3);
+      assert('convertWind rounds m/s', Core.convertWind(4.6) === 5 && Core.windUnit() === 'м/с');
+      assert('convertPressure metric mmHg', /мм рт\.ст\./.test(Core.convertPressure(1013)));
+      assert('convertVisibility km', Core.convertVisibility(8500) === '8.5 км');
       assert('windDirectionText 0 -> С', Core.windDirectionText(0) === 'С');
       assert('windDirectionText NaN -> —', Core.windDirectionText(NaN) === '—');
       assert('windRotationBucket within 0..15', Core.windRotationBucket(180) === 0 && Core.windRotationBucket(0) === 8);
@@ -190,6 +190,9 @@
           assert('Search input has combobox role & label', Boolean(doc.querySelector('label[for="city-input"]') && doc.getElementById('city-input').getAttribute('role') === 'combobox'));
           assert('Chart readout, legend & keyboard tabindex present', Boolean(doc.getElementById('chart-readout') && doc.querySelector('.chart-legend') && doc.getElementById('tempChart').getAttribute('tabindex') === '0'));
           assert('AQI advice & scale legend present', Boolean(doc.getElementById('aqi-advice') && doc.querySelector('.aqi-scale-legend')));
+          assert('Fahrenheit unit toggle removed from DOM', !doc.querySelector('.unit-toggle'));
+          assert('GPS button embedded inside search form', Boolean(doc.querySelector('#search-form #geo-btn')));
+          assert('AQI details spans full main-card width', Boolean(doc.querySelector('.main-card-content > #aqi-details')));
 
           fetch('../manifest.json')
             .then(function (r) { return r.json(); })
