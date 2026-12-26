@@ -1,6 +1,6 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.2.4`
+- **Актуальная версия**: `v1.2.5`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
 
@@ -9,6 +9,12 @@
 - [x] Исправлен `sw.js` (удалены несуществующие пути из `STATIC_ASSETS`, добавлена network-first навигация).
 - [x] Оптимизированы иконки `icon-192.png`, `icon-512.png`, добавлен `icon-maskable.svg`.
 - [x] Добавлены `VERSION`, `CHANGELOG.md` и стартовый `tests/weather.test.html`.
+
+## ✅ Milestone 2.5 — `v1.2.5` (Прерываемая WAAPI-анимация AQI и ноль мерцаний при спам-кликах)
+- [x] `scrollbar-gutter: stable` на `html`, защита `ResizeObserver` (`lastWidth`/`lastHeight`) в `js/chart.js` и `user-select: none` на `button`.
+- [x] Прерываемая анимация высоты через Web Animations API (`details.animate(...)`) вместо `grid-template-rows`.
+- [x] Ограничение SVG-анимаций только на `#main-icon-slot .wx-svg` и удаление `mask-image` с `.weather-bg`.
+- [x] Регрессионный тест быстрого 4-кратного переключения `#aqi-toggle`.
 
 ## ✅ Milestone 2.4 — `v1.2.4` (Плавная анимация AQI без мерцаний и скачков)
 - [x] Перенос `margin-top: 1rem` на `.aqi-panel`, замена `opacity` на `visibility` и плавный `cubic-bezier(0.22, 1, 0.36, 1)`.

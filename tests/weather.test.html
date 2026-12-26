@@ -201,6 +201,20 @@
           if (aqiDetailsEl) aqiDetailsEl.classList.remove('open');
           assert('AQI details marginTop stays 0px closed & open (no jump on close)', closedMargin === '0px' && openMargin === '0px', closedMargin + '/' + openMargin);
 
+          var aqiToggleBtn = doc.getElementById('aqi-toggle');
+          var rapidOk = false;
+          try {
+            if (aqiToggleBtn && aqiDetailsEl) {
+              for (var t = 0; t < 4; t++) {
+                aqiToggleBtn.click();
+              }
+              rapidOk = aqiToggleBtn.getAttribute('aria-expanded') === 'false' && win.getComputedStyle(aqiDetailsEl).marginTop === '0px';
+            }
+          } catch (err) {
+            rapidOk = false;
+          }
+          assert('AQI rapid 4x toggle keeps aria-expanded=false and marginTop=0px', rapidOk);
+
           fetch('../manifest.json')
             .then(function (r) { return r.json(); })
             .then(function (man) {
