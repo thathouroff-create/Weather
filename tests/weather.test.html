@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>SkyCast Weather PWA Unit &amp; Black-Box Test Suite</title>
+  <script src="../js/core.js"></script>
+  <script src="../js/icons.js"></script>
+  <script src="../js/storage.js"></script>
+  <script src="../js/chart.js"></script>
+</head>
+<body>
+  <iframe id="appFrame" src="../index.html" style="width:375px;height:812px;border:none;"></iframe>
+  <script>
+    (function () {
+      var pass = 0;
+      var fail = 0;
+      var lines = [];
+
+      function assert(name, cond, detail) {
+        if (cond) {
+          pass++;
+        } else {
+          fail++;
+          lines.push('FAIL: ' + name + (detail ? ' (' + detail + ')' : ''));
+        }
+      }
+
+      var Core = window.SkyCast.Core;
+      var Icons = window.SkyCast.Icons;
+      var Storage = window.SkyCast.Storage;
+
+      // ---- 1. Core WMO mapping ----
+      assert('WMO 0 day -> clear-day/clear', Core.getWmoMeta(0, true).icon === 'clear-day' && Core.getWmoMeta(0, true).effect === 'clear');
+      assert('WMO 0 night -> clear-night/clear', Core.getWmoMeta(0, false).icon === 'clear-night' && Core.getWmoMeta(0, false).effect === 'clear');
+      assert('WMO 45 -> fog', Core.getWmoMeta(45, true).effect === 'fog' && Core.getWmoMeta(45, true).desc === 'Туман');
+      assert('WMO 66 -> freezing-rain', Core.getWmoMeta(66, true).icon === 'freezing-rain');
+      assert('WMO 73 -> snow (not rain)', Core.getWmoMeta(73, true).effect === 'snow' && Core.getWmoMeta(73, true).icon === 'snow');
+      assert('WMO 86 -> snow', Core.getWmoMeta(86, true).effect === 'snow');
+      assert('WMO 95 -> storm', Core.getWmoMeta(95, true).effect === 'storm' && Core.getWmoMeta(95, true).icon === 'thunderstorm');
+      assert('WMO 99 -> hail storm description', /град/i.test(Core.getWmoMeta(99, true).desc));
+      assert('Unknown WMO falls back gracefully', Core.getWmoMeta(999, true).effect === 'cloudy');
+
+      // ---- 2. Timezone-safe formatting ----
+      assert('extractHHMM keeps city local time', Core.extractHHMM('2026-12-26T08:59') === '08:59');
+      assert('formatDayShort uses UTC date', Core.formatDayShort('2026-01-01') === '1 янв', Core.formatDayShort('2026-01-01'));
+      assert('formatWeekdayShort stable', Core.formatWeekdayShort('2026-12-26') === 'Сб', Core.formatWeekdayShort('2026-12-26'));
+
+      // ---- 3. normalizeOpenMeteo contract ----
+      var mockHourlyTimes = [];
+      var mockHourlyTemps = [];
+      var mockHourlyCodes = [];
+      var mockHourlyDay = [];
+      var mockHourlyVis = [];
+      var mockHourlyPop = [];
+      for (var h = 0; h < 36; h++) {
+        var day = h < 24 ? '2026-12-26' : '2026-12-27';
+        var hh = String(h % 24).padStart(2, '0');
+        mockHourlyTimes.push(day + 'T' + hh + ':00');
+        mockHourlyTemps.push(h - 10);
+        mockHourlyCodes.push(h === 15 ? 73 : 3);
+        mockHourlyDay.push((h % 24 >= 9 && h % 24 <= 16) ? 1 : 0);
+        mockHourlyVis.push(h === 15 ? null : 8200);
+        mockHourlyPop.push(h * 2);
+      }
+
+      var mockRaw = {
+        latitude: 55.75,
+        longitude: 37.62,
+        timezone: 'Europe/Moscow',
+        current: {
+          time: '2026-12-26T15:30',
+          temperature_2m: -3.2,
+          relative_humidity_2m: 84,
+          apparent_temperature: -7.1,
+          is_day: 1,
+          weather_code: 73,
+          cloud_cover: 95,
+          surface_pressure: 1009,
+          wind_speed_10m: 4.2,
+          wind_direction_10m: 180,
+          uv_index: 1.4
+        },
+        hourly: {
+          time: mockHourlyTimes,
+          temperature_2m: mockHourlyTemps,
+          weather_code: mockHourlyCodes,
+          is_day: mockHourlyDay,
+          visibility: mockHourlyVis,
+          precipitation_probability: mockHourlyPop
+        },
+        daily: {
+          time: ['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'],
+          temperature_2m_max: [-1, 0, -2, -4, -3, -5, -6],
+          temperature_2m_min: [-5, -4, -7, -9, -8, -10, -11],
+          weather_code: [73, 3, 71, 0, 2, 3, 3],
+          sunrise: ['2026-12-26T08:59', '2026-12-27T08:59', '2026-12-28T08:59', '2026-12-29T08:59', '2026-12-30T08:58', '2026-12-31T08:58', '2027-01-01T08:57'],
+          sunset: ['2026-12-26T16:00', '2026-12-27T16:01', '2026-12-28T16:02', '2026-12-29T16:03', '2026-12-30T16:04', '2026-12-31T16:05', '2027-01-01T16:06'],
+          uv_index_max: [1.5, 1.2, 1.0, 2.0, 1.8, 1.0, 1.0],
+          precipitation_probability_max: [65, 30, 45, 5, 20, 40, 50]
+        }
+      };
+
+      var norm = Core.normalizeOpenMeteo(mockRaw, { name: 'Москва', country: 'Россия', lat: 55.7558, lon: 37.6173 });
+      assert('Hourly slice has 12 entries', norm.hourly.length === 12, String(norm.hourly.length));
+      assert('Hourly starts at current city hour (not 00:00)', norm.hourly[0].label === 'Сейчас' && norm.hourly[1].label === '16:00', norm.hourly[0].label + ',' + norm.hourly[1].label);
+      assert('Hourly night icon flag isDay=false after sunset', norm.hourly[4].isDay === false, String(norm.hourly[4].isDay));
+      assert('Daily capped at exactly 5 days', norm.daily.length === 5, String(norm.daily.length));
+      assert('Null visibility stays null (no fake 10km)', norm.current.visibilityM === null, String(norm.current.visibilityM));
+      assert('Visibility formatter returns dash for null', Core.convertVisibility(null, 'metric') === '—');
+
+      // ---- 4. AQI normalization & all 6 pollutants ----
+      var aqiZero = Core.normalizeAqi({ current: { european_aqi: 0, pm2_5: 2, pm10: 5, nitrogen_dioxide: 10, ozone: 20, sulphur_dioxide: 5, carbon_monoxide: 200 } });
+      assert('AQI 0 stays level 1 (not defaulted)', aqiZero && aqiZero.europeanAqi === 0 && aqiZero.level === 1);
+      assert('AQI exposes all 6 pollutants with classes', aqiZero && aqiZero.components.length === 6 && aqiZero.components.every(function (c) { return c.levelClass === 'aqi-good'; }));
+      var aqiHigh = Core.normalizeAqi({ current: { european_aqi: 92, pm2_5: 75 } });
+      assert('AQI 92 -> level 5 hazardous', aqiHigh && aqiHigh.level === 5 && aqiHigh.badgeClass === 'badge-hazardous');
+
+      // ---- 5. Unit converters & wind ----
+      assert('convertTemp 0C -> 32F', Core.convertTemp(0, 'imperial') === 32);
+      assert('convertWind 10 m/s -> 22 mph', Core.convertWind(10, 'imperial') === 22);
+      assert('convertPressure metric mmHg', /мм рт\.ст\./.test(Core.convertPressure(1013, 'metric')));
+      assert('convertPressure imperial inHg', /inHg/.test(Core.convertPressure(1013, 'imperial')));
+      assert('windDirectionText 0 -> С', Core.windDirectionText(0) === 'С');
+      assert('windDirectionText NaN -> —', Core.windDirectionText(NaN) === '—');
+      assert('windRotationBucket within 0..15', Core.windRotationBucket(180) === 0 && Core.windRotationBucket(0) === 8);
+
+      // ---- 6. SVG Icons ----
+      var iconEl = Icons.createWeatherIcon('snow', 'Снег');
+      assert('Icons creates SVG via createElementNS', iconEl && iconEl.tagName.toLowerCase() === 'svg' && iconEl.getAttribute('role') === 'img');
+
+      // ---- 7. Security helpers ----
+      var escaped = Core.esc('<img src=x onerror="alert(1)">\'');
+      assert('esc escapes HTML & quotes', escaped.indexOf('<') === -1 && escaped.indexOf('"') === -1 && escaped.indexOf("'") === -1);
+      assert('safeUrl blocks javascript:', Core.safeUrl('javascript:alert(1)') === '');
+      assert('safeUrl allows https:', Core.safeUrl('https://open-meteo.com/') === 'https://open-meteo.com/');
+
+      // ---- 8. Storage resilience, migration & bounds ----
+      try {
+        localStorage.setItem(Storage.KEYS.FAV, '{corrupted_json');
+        assert('Corrupted favorites return empty array', Array.isArray(Storage.getFavorites()) && Storage.getFavorites().length === 0);
+
+        localStorage.removeItem(Storage.KEYS.FAV);
+        localStorage.removeItem(Storage.KEYS.SET);
+        localStorage.setItem('skycast_fav', JSON.stringify([{ name: 'Moscow', lat: 55.75, lon: 37.62 }, { name: 'Москва', lat: 55.76, lon: 37.61 }]));
+        Storage.migrateLegacy();
+        var migrated = Storage.getFavorites();
+        assert('Legacy migration deduplicates by coords', migrated.length === 1, String(migrated.length));
+
+        localStorage.removeItem(Storage.KEYS.CACHE);
+        for (var ci = 0; ci < 7; ci++) {
+          Storage.cacheWeather('k' + ci, norm, aqiZero);
+        }
+        var cacheObj = JSON.parse(localStorage.getItem(Storage.KEYS.CACHE));
+        assert('Cache bounded to MAX_CACHE_CITIES (5)', Object.keys(cacheObj.entries).length <= Storage.MAX_CACHE_CITIES, String(Object.keys(cacheObj.entries).length));
+      } catch (e) {
+        assert('Storage tests ran without exception', false, e.message);
+      }
+
+      // ---- 9. Live DOM & PWA contract in iframe ----
+      var frame = document.getElementById('appFrame');
+      frame.addEventListener('load', function () {
+        setTimeout(function () {
+          var doc = frame.contentDocument;
+          var win = frame.contentWindow;
+          assert('Document loaded with SkyCast title', /SkyCast/i.test(doc.title), doc.title);
+
+          var csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]');
+          var cspText = csp ? (csp.getAttribute('content') || '') : '';
+          assert('Strict CSP without unsafe-inline', Boolean(cspText) && cspText.indexOf("'unsafe-inline'") === -1 && cspText.indexOf('api.open-meteo.com') !== -1, cspText);
+
+          var vp = doc.querySelector('meta[name="viewport"]');
+          assert('Viewport allows zoom (WCAG 1.4.4)', Boolean(vp && !/user-scalable\s*=\s*no|maximum-scale\s*=\s*1/i.test(vp.getAttribute('content') || '')));
+
+          var noOverflow = doc.documentElement.scrollWidth <= win.innerWidth + 1;
+          assert('Zero horizontal overflow at 375px', noOverflow, doc.documentElement.scrollWidth + '>' + win.innerWidth);
+
+          assert('Install button & modal present', Boolean(doc.getElementById('install-btn') && doc.getElementById('install-modal')));
+          assert('Update banner & offline banner present', Boolean(doc.getElementById('update-banner') && doc.getElementById('offline-banner')));
+          assert('No inline style attributes in index.html', doc.querySelectorAll('[style]').length === 0, String(doc.querySelectorAll('[style]').length));
+          assert('Search input has combobox role & label', Boolean(doc.querySelector('label[for="city-input"]') && doc.getElementById('city-input').getAttribute('role') === 'combobox'));
+
+          fetch('../manifest.json')
+            .then(function (r) { return r.json(); })
+            .then(function (man) {
+              assert('manifest.json short_name <= 8', Boolean(man.short_name && man.short_name.length <= 8), man.short_name);
+              assert('manifest.json has id, scope & shortcuts', Boolean(man.id && man.scope && Array.isArray(man.shortcuts) && man.shortcuts.length >= 2));
+              assert('manifest.json declares >= 3 icons', Array.isArray(man.icons) && man.icons.length >= 3);
+            })
+            .catch(function (e) { assert('manifest.json fetchable & valid JSON', false, e.message); })
+            .finally(function () {
+              var pre = document.createElement('pre');
+              pre.id = 'result';
+              pre.textContent = 'TOTAL=' + (pass + fail) + ' PASS=' + pass + ' FAIL=' + fail + (lines.length ? '\n' + lines.join('\n') : '');
+              document.body.appendChild(pre);
+            });
+        }, 700);
+      });
+    })();
+  </script>
+</body>
+</html>

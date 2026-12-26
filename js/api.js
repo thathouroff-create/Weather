@@ -1,0 +1,161 @@
+(function (root) {
+  'use strict';
+
+  var MEM_TTL_MS = 10 * 60 * 1000;
+  var MAX_MEM_ENTRIES = 20;
+  var memCache = new Map();
+
+  function getMem(key) {
+    var entry = memCache.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.t > MEM_TTL_MS) {
+      memCache.delete(key);
+      return null;
+    }
+    return entry.d;
+  }
+
+  function setMem(key, data) {
+    var now = Date.now();
+    memCache.forEach(function (val, k) {
+      if (now - val.t > MEM_TTL_MS) memCache.delete(k);
+    });
+    if (memCache.size >= MAX_MEM_ENTRIES) {
+      var firstKey = memCache.keys().next().value;
+      if (firstKey !== undefined) memCache.delete(firstKey);
+    }
+    memCache.set(key, { d: data, t: now });
+  }
+
+  async function fetchJson(url, opts) {
+    var options = opts || {};
+    var timeoutMs = options.timeoutMs || 8000;
+    var cacheKey = options.cacheKey || '';
+    if (cacheKey) {
+      var hit = getMem(cacheKey);
+      if (hit) return hit;
+    }
+
+    var controller = new AbortController();
+    var timedOut = false;
+    var timer = setTimeout(function () {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+
+    var externalSignal = options.signal;
+    function onExternalAbort() {
+      controller.abort();
+    }
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        clearTimeout(timer);
+        var abortErr = new Error('Запрос отменён');
+        abortErr.name = 'AbortError';
+        throw abortErr;
+      }
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+
+    try {
+      var res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) {
+        throw new Error('Ошибка сервера: ' + res.status);
+      }
+      var data = await res.json();
+      if (cacheKey) setMem(cacheKey, data);
+      return data;
+    } catch (err) {
+      if (err && err.name === 'AbortError' && timedOut) {
+        throw new Error('Сервер не отвечает (таймаут)');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    }
+  }
+
+  async function fetchWeather(lat, lon, opts) {
+    var options = opts || {};
+    var params = [
+      'latitude=' + encodeURIComponent(String(lat)),
+      'longitude=' + encodeURIComponent(String(lon)),
+      'current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,uv_index',
+      'hourly=temperature_2m,weather_code,is_day,visibility,precipitation_probability',
+      'daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max',
+      'wind_speed_unit=ms',
+      'timezone=auto',
+      'forecast_days=5'
+    ].join('&');
+    var url = 'https://api.open-meteo.com/v1/forecast?' + params;
+    var key = 'wx_' + Number(lat).toFixed(2) + '_' + Number(lon).toFixed(2);
+    var raw = await fetchJson(url, { signal: options.signal, cacheKey: key });
+    if (raw && raw.error) throw new Error(raw.reason || 'Ошибка Open-Meteo');
+    return raw;
+  }
+
+  async function fetchAqi(lat, lon, opts) {
+    var options = opts || {};
+    var params = [
+      'latitude=' + encodeURIComponent(String(lat)),
+      'longitude=' + encodeURIComponent(String(lon)),
+      'current=european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone'
+    ].join('&');
+    var url = 'https://air-quality-api.open-meteo.com/v1/air-quality?' + params;
+    var key = 'aqi_' + Number(lat).toFixed(2) + '_' + Number(lon).toFixed(2);
+    var raw = await fetchJson(url, { signal: options.signal, cacheKey: key });
+    if (raw && raw.error) return null;
+    return raw;
+  }
+
+  async function searchCities(query, opts) {
+    var q = typeof query === 'string' ? query.trim() : '';
+    if (q.length < 2) return [];
+    var options = opts || {};
+    var url = 'https://geocoding-api.open-meteo.com/v1/search?name=' +
+      encodeURIComponent(q) + '&count=5&language=ru&format=json';
+    var data = await fetchJson(url, { signal: options.signal, cacheKey: 'geo_' + q.toLowerCase() });
+    if (!data || !Array.isArray(data.results)) return [];
+    return data.results.map(function (r) {
+      return {
+        name: r.name,
+        lat: r.latitude,
+        lon: r.longitude,
+        country: r.country || '',
+        state: r.admin1 || ''
+      };
+    });
+  }
+
+  async function reverseGeocode(lat, lon, opts) {
+    var options = opts || {};
+    var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' +
+      encodeURIComponent(String(lat)) + '&lon=' + encodeURIComponent(String(lon)) +
+      '&accept-language=ru';
+    try {
+      var data = await fetchJson(url, {
+        signal: options.signal,
+        timeoutMs: 6000,
+        cacheKey: 'rev_' + Number(lat).toFixed(2) + '_' + Number(lon).toFixed(2)
+      });
+      if (!data || !data.address) return null;
+      var addr = data.address;
+      var city = addr.city || addr.town || addr.village || addr.municipality || addr.state || data.name || '';
+      if (!city) return null;
+      return { name: city, country: addr.country || '' };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  root.SkyCast = root.SkyCast || {};
+  root.SkyCast.Api = {
+    fetchWeather: fetchWeather,
+    fetchAqi: fetchAqi,
+    searchCities: searchCities,
+    reverseGeocode: reverseGeocode
+  };
+})(window);

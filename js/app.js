@@ -1,0 +1,850 @@
+(function () {
+  'use strict';
+
+  var Core = window.SkyCast.Core;
+  var Icons = window.SkyCast.Icons;
+  var Storage = window.SkyCast.Storage;
+  var Api = window.SkyCast.Api;
+  var Chart = window.SkyCast.Chart;
+
+  var DEFAULT_CITY = { name: 'Москва', country: 'Россия', lat: 55.7558, lon: 37.6173 };
+
+  var state = {
+    weather: null,
+    aqi: null,
+    city: null,
+    isOfflineData: false,
+    cachedAt: 0,
+    searchResults: [],
+    searchIdx: -1,
+    searchTimer: 0,
+    weatherReqId: 0,
+    searchReqId: 0,
+    weatherAbort: null,
+    searchAbort: null,
+    deferredInstallPrompt: null,
+    waitingWorker: null,
+    reloadingForSw: false
+  };
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function isStandaloneMode() {
+    var mq = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+    return Boolean(mq || window.navigator.standalone === true);
+  }
+
+  function showToast(message, actionLabel, onAction) {
+    var region = $('toast-region');
+    if (!region) return;
+    region.replaceChildren();
+
+    var box = document.createElement('div');
+    box.className = 'toast';
+
+    var text = document.createElement('span');
+    text.textContent = message;
+    box.appendChild(text);
+
+    if (actionLabel && typeof onAction === 'function') {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary btn-sm';
+      btn.textContent = actionLabel;
+      btn.addEventListener('click', function () {
+        box.remove();
+        onAction();
+      });
+      box.appendChild(btn);
+    }
+
+    region.appendChild(box);
+    setTimeout(function () {
+      if (box.parentNode === region) box.remove();
+    }, actionLabel ? 9000 : 4000);
+  }
+
+  function showLoader() {
+    $('loader').classList.remove('hidden');
+    $('loader').setAttribute('aria-busy', 'true');
+    $('main-content').classList.add('hidden');
+    $('error-container').classList.add('hidden');
+  }
+
+  function hideLoader() {
+    $('loader').classList.add('hidden');
+    $('loader').setAttribute('aria-busy', 'false');
+    $('main-content').classList.remove('hidden');
+  }
+
+  function showError(msg) {
+    $('loader').classList.add('hidden');
+    $('loader').setAttribute('aria-busy', 'false');
+    $('main-content').classList.add('hidden');
+    $('error-container').classList.remove('hidden');
+    $('error-message').textContent = msg || 'Проверьте подключение к интернету';
+  }
+
+  function updateOfflineBanner() {
+    var banner = $('offline-banner');
+    if (!state.isOfflineData) {
+      banner.classList.add('hidden');
+      return;
+    }
+    var timeText = state.cachedAt ? Core.formatClockFromTimestamp(state.cachedAt) : '—';
+    $('offline-banner-time').textContent = 'Показаны сохранённые данные от ' + timeText;
+    banner.classList.remove('hidden');
+  }
+
+  function applyTheme(theme) {
+    var safeTheme = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', safeTheme);
+    var btn = $('theme-toggle');
+    var icon = $('theme-icon');
+    var isDark = safeTheme === 'dark';
+    icon.textContent = isDark ? '☀️' : '🌙';
+    btn.title = isDark ? 'Светлая тема' : 'Тёмная тема';
+    btn.setAttribute('aria-label', isDark ? 'Переключить на светлую тему' : 'Переключить на тёмную тему');
+  }
+
+  function applyUnitsUI(units) {
+    document.querySelectorAll('.unit-option').forEach(function (btn) {
+      var active = btn.dataset.unit === units;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function syncFavoriteButton() {
+    var btn = $('favorite-btn');
+    var active = state.city ? Storage.isFavorite(state.city) : false;
+    btn.textContent = active ? '★' : '☆';
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.setAttribute('aria-label', active ? 'Удалить из избранного' : 'Добавить в избранное');
+    btn.title = active ? 'Убрать из избранного' : 'В избранное';
+  }
+
+  function renderFavorites() {
+    var bar = $('favorites-bar');
+    var favs = Storage.getFavorites();
+    bar.replaceChildren();
+    if (!favs.length) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    favs.forEach(function (city, idx) {
+      var chip = document.createElement('div');
+      chip.className = 'favorite-chip';
+      if (state.city && Storage.citiesMatch(state.city, city)) {
+        chip.classList.add('active');
+      }
+
+      var openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'favorite-open';
+      openBtn.dataset.action = 'open';
+      openBtn.dataset.index = String(idx);
+      openBtn.textContent = city.name;
+
+      var removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'favorite-remove';
+      removeBtn.dataset.action = 'remove';
+      removeBtn.dataset.index = String(idx);
+      removeBtn.setAttribute('aria-label', 'Удалить ' + city.name + ' из избранного');
+      removeBtn.textContent = '×';
+
+      chip.appendChild(openBtn);
+      chip.appendChild(removeBtn);
+      bar.appendChild(chip);
+    });
+
+    bar.classList.remove('hidden');
+  }
+
+  function renderAqi(aqi) {
+    var valEl = $('aqi-val');
+    var textEl = $('aqi-text');
+    var gridEl = $('aqi-grid');
+    gridEl.replaceChildren();
+
+    if (!aqi) {
+      valEl.textContent = '—';
+      textEl.textContent = 'Нет данных';
+      textEl.className = 'aqi-badge badge-neutral';
+      var empty = document.createElement('p');
+      empty.className = 'aqi-empty';
+      empty.textContent = 'Данные о качестве воздуха сейчас недоступны.';
+      gridEl.appendChild(empty);
+      return;
+    }
+
+    valEl.textContent = String(aqi.europeanAqi);
+    textEl.textContent = aqi.label;
+    textEl.className = 'aqi-badge ' + aqi.badgeClass;
+
+    if (!aqi.components.length) {
+      var none = document.createElement('p');
+      none.className = 'aqi-empty';
+      none.textContent = 'Детализация по компонентам отсутствует.';
+      gridEl.appendChild(none);
+      return;
+    }
+
+    aqi.components.forEach(function (comp) {
+      var row = document.createElement('div');
+      row.className = 'aqi-component';
+
+      var nameEl = document.createElement('span');
+      nameEl.className = 'aqi-component-name';
+      nameEl.textContent = comp.label;
+
+      var valSpan = document.createElement('span');
+      valSpan.className = 'aqi-component-value ' + comp.levelClass;
+      valSpan.textContent = comp.value + ' ' + comp.unit;
+
+      row.appendChild(nameEl);
+      row.appendChild(valSpan);
+      gridEl.appendChild(row);
+    });
+  }
+
+  function renderWeather(weather, aqi) {
+    var settings = Storage.getSettings();
+    var units = settings.units;
+    var isDark = settings.theme !== 'light';
+    var cur = weather.current;
+    var wmo = Core.getWmoMeta(cur.weatherCode, cur.isDay);
+
+    document.body.setAttribute('data-weather', wmo.effect);
+    document.body.setAttribute('data-night', cur.isDay ? 'false' : 'true');
+    var mainCard = $('main-card');
+    mainCard.setAttribute('data-weather', wmo.effect);
+    mainCard.setAttribute('data-night', cur.isDay ? 'false' : 'true');
+
+    $('city-name').textContent = weather.city.name;
+    var metaParts = [];
+    if (weather.city.country) metaParts.push(weather.city.country);
+    if (cur.timeIso) metaParts.push('обновлено ' + Core.extractHHMM(cur.timeIso));
+    $('city-meta').textContent = metaParts.join(' · ');
+
+    $('current-desc').textContent = wmo.desc;
+    var curTemp = Core.convertTemp(cur.temp, units);
+    var feelsTemp = Core.convertTemp(cur.feelsLike, units);
+    $('current-temp').textContent = curTemp === null ? '—°' : curTemp + '°';
+    $('feels-like').textContent = feelsTemp === null ? '—°' : feelsTemp + '°';
+    $('clouds').textContent = cur.clouds === null ? '—' : cur.clouds + '%';
+    $('humidity').textContent = cur.humidity === null ? '—' : cur.humidity + '%';
+    $('pressure').textContent = Core.convertPressure(cur.pressureHpa, units);
+
+    var windSpd = Core.convertWind(cur.windSpeedMs, units);
+    $('wind-speed').textContent = windSpd === null ? '—' : String(windSpd);
+    $('wind-unit').textContent = Core.windUnit(units);
+    $('wind-dir-text').textContent = Core.windDirectionText(cur.windDeg);
+    $('wind-arrow').className = 'wind-arrow wind-rot-' + Core.windRotationBucket(cur.windDeg);
+
+    $('visibility').textContent = Core.convertVisibility(cur.visibilityM, units);
+    $('uv-value').textContent = Core.formatUvLabel(cur.uvIndex);
+    $('precip-value').textContent = cur.precipProb === null ? 'Осадки: —' : 'Осадки: ' + cur.precipProb + '%';
+
+    $('sunrise').textContent = Core.extractHHMM(cur.sunrise);
+    $('sunset').textContent = Core.extractHHMM(cur.sunset);
+
+    var iconSlot = $('main-icon-slot');
+    iconSlot.replaceChildren(Icons.createWeatherIcon(wmo.icon, wmo.desc));
+
+    syncFavoriteButton();
+    renderAqi(aqi);
+    updateOfflineBanner();
+
+    // Hourly (12 upcoming hours starting from city's current hour)
+    var hourlyGrid = $('hourly-grid');
+    hourlyGrid.replaceChildren();
+    weather.hourly.forEach(function (h) {
+      var hMeta = Core.getWmoMeta(h.weatherCode, h.isDay);
+      var card = document.createElement('div');
+      card.className = 'hourly-card glass';
+      card.setAttribute('role', 'listitem');
+
+      var timeEl = document.createElement('span');
+      timeEl.className = 'hourly-time';
+      timeEl.textContent = h.label;
+
+      var iconWrap = document.createElement('div');
+      iconWrap.className = 'hourly-icon';
+      iconWrap.appendChild(Icons.createWeatherIcon(hMeta.icon, ''));
+
+      var tempEl = document.createElement('span');
+      tempEl.className = 'hourly-temp';
+      var ht = Core.convertTemp(h.temp, units);
+      tempEl.textContent = ht === null ? '—°' : ht + '°';
+
+      card.appendChild(timeEl);
+      card.appendChild(iconWrap);
+      card.appendChild(tempEl);
+
+      if (h.precipProb !== null && h.precipProb >= 15) {
+        var popEl = document.createElement('span');
+        popEl.className = 'hourly-precip';
+        popEl.textContent = '💧 ' + h.precipProb + '%';
+        card.appendChild(popEl);
+      }
+      hourlyGrid.appendChild(card);
+    });
+
+    // 5-day cards
+    var dailyGrid = $('forecast-grid');
+    dailyGrid.replaceChildren();
+    weather.daily.forEach(function (d) {
+      var dMeta = Core.getWmoMeta(d.weatherCode, true);
+      var card = document.createElement('div');
+      card.className = 'daily-card glass';
+      card.setAttribute('role', 'listitem');
+
+      var dateEl = document.createElement('span');
+      dateEl.className = 'daily-date';
+      dateEl.textContent = Core.formatWeekdayShort(d.date) + ', ' + Core.formatDayShort(d.date);
+
+      var iconWrap = document.createElement('div');
+      iconWrap.className = 'daily-icon';
+      iconWrap.appendChild(Icons.createWeatherIcon(dMeta.icon, ''));
+
+      var tempEl = document.createElement('span');
+      tempEl.className = 'daily-temp';
+      var tMax = Core.convertTemp(d.tempMax, units);
+      var tMin = Core.convertTemp(d.tempMin, units);
+      tempEl.textContent = tMax === null ? '—°' : tMax + '°';
+
+      var rangeEl = document.createElement('span');
+      rangeEl.className = 'daily-range';
+      rangeEl.textContent = 'мин ' + (tMin === null ? '—°' : tMin + '°');
+
+      card.appendChild(dateEl);
+      card.appendChild(iconWrap);
+      card.appendChild(tempEl);
+      card.appendChild(rangeEl);
+
+      if (d.precipProb !== null) {
+        var popEl = document.createElement('span');
+        popEl.className = 'daily-precip';
+        popEl.textContent = '💧 ' + d.precipProb + '%';
+        card.appendChild(popEl);
+      }
+
+      dailyGrid.appendChild(card);
+    });
+
+    hideLoader();
+    Chart.render($('tempChart'), weather.daily, units, isDark);
+    renderFavorites();
+  }
+
+  function closeAutocomplete() {
+    var dd = $('autocomplete-dropdown');
+    var input = $('city-input');
+    dd.classList.add('hidden');
+    input.setAttribute('aria-expanded', 'false');
+    state.searchIdx = -1;
+  }
+
+  function highlightAutocomplete() {
+    var items = $('autocomplete-dropdown').querySelectorAll('.autocomplete-item');
+    items.forEach(function (el, i) {
+      el.classList.toggle('active', i === state.searchIdx);
+      el.setAttribute('aria-selected', i === state.searchIdx ? 'true' : 'false');
+    });
+  }
+
+  function renderAutocomplete(results) {
+    var dd = $('autocomplete-dropdown');
+    var input = $('city-input');
+    dd.replaceChildren();
+    state.searchResults = results || [];
+    state.searchIdx = -1;
+
+    if (!state.searchResults.length) {
+      closeAutocomplete();
+      return;
+    }
+
+    state.searchResults.forEach(function (city, idx) {
+      var li = document.createElement('li');
+      li.setAttribute('role', 'presentation');
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'autocomplete-item';
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', 'false');
+      btn.dataset.index = String(idx);
+
+      var nameSpan = document.createElement('span');
+      nameSpan.className = 'autocomplete-item-city';
+      nameSpan.textContent = city.name;
+
+      var subSpan = document.createElement('span');
+      subSpan.className = 'autocomplete-item-country';
+      var parts = [];
+      if (city.state) parts.push(city.state);
+      if (city.country) parts.push(city.country);
+      subSpan.textContent = parts.join(', ');
+
+      btn.appendChild(nameSpan);
+      btn.appendChild(subSpan);
+      li.appendChild(btn);
+      dd.appendChild(li);
+    });
+
+    dd.classList.remove('hidden');
+    input.setAttribute('aria-expanded', 'true');
+  }
+
+  async function loadCityWeather(cityObj, opts) {
+    var options = opts || {};
+    if (!cityObj || typeof cityObj.lat !== 'number' || typeof cityObj.lon !== 'number') return;
+
+    var reqId = ++state.weatherReqId;
+    if (state.weatherAbort) state.weatherAbort.abort();
+    var controller = new AbortController();
+    state.weatherAbort = controller;
+
+    closeAutocomplete();
+    if (!options.silent) showLoader();
+
+    try {
+      var resolvedName = cityObj.name;
+      var resolvedCountry = cityObj.country || '';
+
+      var wxPromise = Api.fetchWeather(cityObj.lat, cityObj.lon, { signal: controller.signal });
+      var aqiPromise = Api.fetchAqi(cityObj.lat, cityObj.lon, { signal: controller.signal }).catch(function () { return null; });
+      var revPromise = !resolvedName
+        ? Api.reverseGeocode(cityObj.lat, cityObj.lon, { signal: controller.signal })
+        : Promise.resolve(null);
+
+      var results = await Promise.all([wxPromise, aqiPromise, revPromise]);
+      if (reqId !== state.weatherReqId) return;
+
+      var rev = results[2];
+      if (!resolvedName && rev) {
+        resolvedName = rev.name;
+        resolvedCountry = rev.country || '';
+      }
+      if (!resolvedName) {
+        resolvedName = cityObj.lat.toFixed(2) + ', ' + cityObj.lon.toFixed(2);
+      }
+
+      var normalized = Core.normalizeOpenMeteo(results[0], {
+        name: resolvedName,
+        country: resolvedCountry,
+        lat: cityObj.lat,
+        lon: cityObj.lon
+      });
+      var normalizedAqi = Core.normalizeAqi(results[1]);
+
+      state.weather = normalized;
+      state.aqi = normalizedAqi;
+      state.city = {
+        name: normalized.city.name,
+        country: normalized.city.country,
+        lat: normalized.city.lat,
+        lon: normalized.city.lon
+      };
+      state.isOfflineData = false;
+      state.cachedAt = Date.now();
+
+      Storage.saveSettings({ lastCity: state.city });
+      Storage.cacheWeather(Core.coordKey(state.city.lat, state.city.lon), normalized, normalizedAqi);
+      renderWeather(normalized, normalizedAqi);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      if (reqId !== state.weatherReqId) return;
+
+      var key = Core.coordKey(cityObj.lat, cityObj.lon);
+      var cached = Storage.getCachedWeather(key) || Storage.getLastCached();
+      if (cached && cached.weather) {
+        state.weather = cached.weather;
+        state.aqi = cached.aqi || null;
+        state.city = {
+          name: cached.weather.city.name,
+          country: cached.weather.city.country || '',
+          lat: cached.weather.city.lat,
+          lon: cached.weather.city.lon
+        };
+        state.isOfflineData = true;
+        state.cachedAt = cached.t;
+        renderWeather(state.weather, state.aqi);
+      } else {
+        showError((err && err.message) ? err.message : 'Не удалось загрузить данные');
+      }
+    }
+  }
+
+  async function searchAndLoad(query) {
+    var q = String(query || '').trim();
+    if (!q) return;
+    showLoader();
+    try {
+      var list = await Api.searchCities(q);
+      if (!list.length) {
+        showError('Город «' + q + '» не найден. Попробуйте другое название.');
+        return;
+      }
+      var first = list[0];
+      $('city-input').value = first.name;
+      await loadCityWeather({ name: first.name, country: first.country, lat: first.lat, lon: first.lon });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      var cached = Storage.getLastCached();
+      if (cached && cached.weather) {
+        state.weather = cached.weather;
+        state.aqi = cached.aqi || null;
+        state.city = {
+          name: cached.weather.city.name,
+          country: cached.weather.city.country || '',
+          lat: cached.weather.city.lat,
+          lon: cached.weather.city.lon
+        };
+        state.isOfflineData = true;
+        state.cachedAt = cached.t;
+        renderWeather(state.weather, state.aqi);
+      } else {
+        showError('Нет сети для поиска города.');
+      }
+    }
+  }
+
+  function requestGeolocation(fallbackToDefault) {
+    if (!navigator.geolocation) {
+      if (fallbackToDefault) loadCityWeather(DEFAULT_CITY);
+      else showToast('Геолокация не поддерживается браузером.');
+      return;
+    }
+
+    if (!fallbackToDefault) {
+      showToast('Определяем ваше местоположение…');
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        loadCityWeather({
+          name: '',
+          country: '',
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude
+        });
+      },
+      function () {
+        if (fallbackToDefault) {
+          loadCityWeather(DEFAULT_CITY);
+        } else {
+          showToast('Не удалось определить координаты. Проверьте разрешение геолокации.');
+        }
+      },
+      { timeout: 6000, maximumAge: 180000 }
+    );
+  }
+
+  /* ============ PWA INSTALL & UPDATE LIFECYCLE ============ */
+  function syncInstallButtons() {
+    var installed = isStandaloneMode();
+    var installBtn = $('install-btn');
+    var updateInstallBtn = $('update-install-btn');
+    var nativeWrap = $('install-native-wrap');
+
+    installBtn.classList.toggle('hidden', installed);
+    updateInstallBtn.classList.toggle('hidden', installed);
+    nativeWrap.classList.toggle('hidden', installed || !state.deferredInstallPrompt);
+  }
+
+  function openInstallModal() {
+    syncInstallButtons();
+    $('install-modal').classList.remove('hidden');
+    $('install-modal-close').focus();
+  }
+
+  function closeInstallModal() {
+    $('install-modal').classList.add('hidden');
+  }
+
+  async function triggerInstall() {
+    if (isStandaloneMode()) {
+      showToast('SkyCast уже установлен на устройстве.');
+      return;
+    }
+    if (state.deferredInstallPrompt) {
+      var promptEvent = state.deferredInstallPrompt;
+      state.deferredInstallPrompt = null;
+      try {
+        promptEvent.prompt();
+        var choice = await promptEvent.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          showToast('Ярлык SkyCast добавляется на рабочий стол.');
+        }
+      } catch (e) {
+        openInstallModal();
+      }
+      syncInstallButtons();
+      return;
+    }
+    openInstallModal();
+  }
+
+  function showUpdateBanner(worker) {
+    state.waitingWorker = worker;
+    syncInstallButtons();
+    $('update-banner').classList.remove('hidden');
+  }
+
+  function initServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (state.reloadingForSw) return;
+      state.reloadingForSw = true;
+      window.location.reload();
+    });
+
+    navigator.serviceWorker.register('./sw.js').then(function (reg) {
+      if (reg.waiting) showUpdateBanner(reg.waiting);
+
+      reg.addEventListener('updatefound', function () {
+        var newWorker = reg.installing;
+        if (!newWorker) return;
+        newWorker.addEventListener('statechange', function () {
+          if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            showUpdateBanner(newWorker);
+          }
+        });
+      });
+    }).catch(function () {});
+  }
+
+  function checkPostUpdateNotice() {
+    var meta = Storage.getMeta();
+    if (meta.seenVersion && meta.seenVersion !== Core.APP_VERSION) {
+      if (!isStandaloneMode()) {
+        showToast('SkyCast обновлён до v' + Core.APP_VERSION + '!', 'Установить ярлык', triggerInstall);
+      } else {
+        showToast('SkyCast обновлён до v' + Core.APP_VERSION + '!');
+      }
+    }
+    Storage.saveMeta({ seenVersion: Core.APP_VERSION });
+  }
+
+  function handleHashShortcut() {
+    var hash = (window.location.hash || '').toLowerCase();
+    if (hash === '#geo') {
+      requestGeolocation(false);
+    } else if (hash === '#search') {
+      var input = $('city-input');
+      input.focus();
+      input.select();
+    }
+  }
+
+  /* ============ BINDINGS ============ */
+  function initEvents() {
+    var input = $('city-input');
+    var dd = $('autocomplete-dropdown');
+
+    $('search-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (state.searchIdx >= 0 && state.searchResults[state.searchIdx]) {
+        var chosen = state.searchResults[state.searchIdx];
+        input.value = chosen.name;
+        loadCityWeather({ name: chosen.name, country: chosen.country, lat: chosen.lat, lon: chosen.lon });
+      } else if (input.value.trim()) {
+        searchAndLoad(input.value.trim());
+      }
+    });
+
+    input.addEventListener('input', function () {
+      var q = input.value.trim();
+      clearTimeout(state.searchTimer);
+      if (state.searchAbort) state.searchAbort.abort();
+      if (q.length < 2) {
+        closeAutocomplete();
+        return;
+      }
+      var reqId = ++state.searchReqId;
+      state.searchTimer = setTimeout(async function () {
+        var controller = new AbortController();
+        state.searchAbort = controller;
+        try {
+          var res = await Api.searchCities(q, { signal: controller.signal });
+          if (reqId !== state.searchReqId) return;
+          renderAutocomplete(res);
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          closeAutocomplete();
+        }
+      }, 280);
+    });
+
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' && state.searchResults.length) {
+        e.preventDefault();
+        state.searchIdx = (state.searchIdx + 1) % state.searchResults.length;
+        highlightAutocomplete();
+      } else if (e.key === 'ArrowUp' && state.searchResults.length) {
+        e.preventDefault();
+        state.searchIdx = (state.searchIdx - 1 + state.searchResults.length) % state.searchResults.length;
+        highlightAutocomplete();
+      } else if (e.key === 'Escape') {
+        closeAutocomplete();
+      }
+    });
+
+    dd.addEventListener('click', function (e) {
+      var btn = e.target.closest('.autocomplete-item');
+      if (!btn) return;
+      var city = state.searchResults[Number(btn.dataset.index)];
+      if (!city) return;
+      input.value = city.name;
+      loadCityWeather({ name: city.name, country: city.country, lat: city.lat, lon: city.lon });
+    });
+
+    document.addEventListener('click', function (e) {
+      if (!input.contains(e.target) && !dd.contains(e.target)) {
+        closeAutocomplete();
+      }
+    });
+
+    $('favorites-bar').addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      var favs = Storage.getFavorites();
+      var city = favs[Number(btn.dataset.index)];
+      if (!city) return;
+
+      if (btn.dataset.action === 'open') {
+        loadCityWeather(city);
+      } else if (btn.dataset.action === 'remove') {
+        Storage.removeFavorite(city);
+        renderFavorites();
+        syncFavoriteButton();
+      }
+    });
+
+    $('favorite-btn').addEventListener('click', function () {
+      if (!state.city) return;
+      if (Storage.isFavorite(state.city)) {
+        Storage.removeFavorite(state.city);
+        showToast('Удалено из избранного.');
+      } else {
+        Storage.addFavorite(state.city);
+        showToast('Добавлено в избранное.');
+      }
+      syncFavoriteButton();
+      renderFavorites();
+    });
+
+    $('aqi-toggle').addEventListener('click', function () {
+      var details = $('aqi-details');
+      var isOpen = details.classList.toggle('open');
+      $('aqi-toggle').setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      details.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+      $('aqi-chevron').textContent = isOpen ? '▴' : '▾';
+    });
+
+    $('geo-btn').addEventListener('click', function () {
+      requestGeolocation(false);
+    });
+
+    $('theme-toggle').addEventListener('click', function () {
+      var nextTheme = Storage.getSettings().theme === 'dark' ? 'light' : 'dark';
+      Storage.saveSettings({ theme: nextTheme });
+      applyTheme(nextTheme);
+      if (state.weather) renderWeather(state.weather, state.aqi);
+    });
+
+    document.querySelectorAll('.unit-option').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var unit = btn.dataset.unit === 'imperial' ? 'imperial' : 'metric';
+        Storage.saveSettings({ units: unit });
+        applyUnitsUI(unit);
+        if (state.weather) renderWeather(state.weather, state.aqi);
+      });
+    });
+
+    function retryCurrent() {
+      var target = state.city || Storage.getSettings().lastCity || DEFAULT_CITY;
+      loadCityWeather(target);
+    }
+
+    $('retry-btn').addEventListener('click', retryCurrent);
+    $('offline-retry-btn').addEventListener('click', retryCurrent);
+
+    // Install & Update handlers
+    $('install-btn').addEventListener('click', triggerInstall);
+    $('update-install-btn').addEventListener('click', triggerInstall);
+    $('install-native-btn').addEventListener('click', triggerInstall);
+    $('install-modal-close').addEventListener('click', closeInstallModal);
+    $('install-modal-ok').addEventListener('click', closeInstallModal);
+    $('install-modal').addEventListener('click', function (e) {
+      if (e.target === $('install-modal')) closeInstallModal();
+    });
+
+    $('update-apply-btn').addEventListener('click', function () {
+      if (state.waitingWorker) {
+        state.waitingWorker.postMessage('SKIP_WAITING');
+      } else {
+        window.location.reload();
+      }
+    });
+
+    $('update-dismiss-btn').addEventListener('click', function () {
+      $('update-banner').classList.add('hidden');
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !$('install-modal').classList.contains('hidden')) {
+        closeInstallModal();
+      }
+    });
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+      syncInstallButtons();
+    });
+
+    window.addEventListener('appinstalled', function () {
+      state.deferredInstallPrompt = null;
+      closeInstallModal();
+      syncInstallButtons();
+      showToast('SkyCast установлен! Ярлык добавлен на рабочий стол.');
+    });
+
+    window.addEventListener('hashchange', handleHashShortcut);
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    $('app-version').textContent = 'SkyCast v' + Core.APP_VERSION;
+    var settings = Storage.getSettings();
+    applyTheme(settings.theme);
+    applyUnitsUI(settings.units);
+    syncInstallButtons();
+    renderFavorites();
+    initEvents();
+    initServiceWorker();
+    checkPostUpdateNotice();
+
+    var hash = (window.location.hash || '').toLowerCase();
+    if (hash === '#geo') {
+      requestGeolocation(true);
+    } else if (settings.lastCity) {
+      loadCityWeather(settings.lastCity);
+    } else {
+      loadCityWeather(DEFAULT_CITY);
+    }
+
+    if (hash === '#search') {
+      $('city-input').focus();
+    }
+  });
+})();
