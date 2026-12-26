@@ -1,5 +1,11 @@
 # 📜 История изменений (CHANGELOG): SkyCast Weather PWA
 
+## [1.2.6] — 2026-12-26
+### 🐛 Исправленные баги (Fixed)
+- **Принудительный сброс закэшированного сломанного `css/app.css` из `skycast-static-1.2.5`** (`sw.js`, `VERSION`, `js/core.js`, `index.html`):
+  - версия Service Worker поднята до `1.2.6`, чтобы автоматически удалить устаревший кэш `skycast-static-1.2.5` у пользователей, попавших на кратковременную выкладку усечённого `css/app.css` (без `.hidden { display: none !important; }`);
+  - в обработчике `install` Service Worker предзагрузка `STATIC_ASSETS` переведена на `new Request(url, { cache: 'reload' })`, чтобы обходить дисковый HTTP-кэш браузера при обновлениях.
+
 ## [1.2.5] — 2026-12-26
 ### 🐛 Исправленные баги (Fixed)
 - **Устранено мерцание экрана при частых нажатиях на детализацию AQI** (`css/app.css`, `js/app.js`, `js/chart.js`):

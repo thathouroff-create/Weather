@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = '1.2.5';
+const APP_VERSION = '1.2.6';
 const CACHE_NAME = 'skycast-static-' + APP_VERSION;
 const API_CACHE_NAME = 'skycast-api-' + APP_VERSION;
 const MAX_API_ENTRIES = 20;
@@ -40,7 +40,9 @@ async function trimCache(cacheName, maxEntries) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.addAll(STATIC_ASSETS.map((url) => new Request(url, { cache: 'reload' })))
+    )
   );
 });
 

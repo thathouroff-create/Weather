@@ -1,6 +1,6 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.2.5`
+- **Актуальная версия**: `v1.2.6`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
 
@@ -9,6 +9,10 @@
 - [x] Исправлен `sw.js` (удалены несуществующие пути из `STATIC_ASSETS`, добавлена network-first навигация).
 - [x] Оптимизированы иконки `icon-192.png`, `icon-512.png`, добавлен `icon-maskable.svg`.
 - [x] Добавлены `VERSION`, `CHANGELOG.md` и стартовый `tests/weather.test.html`.
+
+## ✅ Milestone 2.6 — `v1.2.6` (Сброс кэша Service Worker и усиленный `cache: 'reload'`)
+- [x] Поднятие `APP_VERSION` до `1.2.6` для принудительного удаления `skycast-static-1.2.5`.
+- [x] Предзагрузка `STATIC_ASSETS` через `new Request(url, { cache: 'reload' })` в `sw.js`.
 
 ## ✅ Milestone 2.5 — `v1.2.5` (Прерываемая WAAPI-анимация AQI и ноль мерцаний при спам-кликах)
 - [x] `scrollbar-gutter: stable` на `html`, защита `ResizeObserver` (`lastWidth`/`lastHeight`) в `js/chart.js` и `user-select: none` на `button`.
