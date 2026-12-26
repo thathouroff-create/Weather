@@ -110,14 +110,6 @@
     btn.setAttribute('aria-label', isDark ? 'Переключить на светлую тему' : 'Переключить на тёмную тему');
   }
 
-  function applyUnitsUI(units) {
-    document.querySelectorAll('.unit-option').forEach(function (btn) {
-      var active = btn.dataset.unit === units;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-  }
-
   function syncFavoriteButton() {
     var btn = $('favorite-btn');
     var active = state.city ? Storage.isFavorite(state.city) : false;
@@ -274,9 +266,8 @@
     if (!readout || !state.weather || !state.weather.daily || !state.weather.daily.length) return;
     var safeIdx = Math.max(0, Math.min(state.weather.daily.length - 1, idx));
     var d = state.weather.daily[safeIdx];
-    var units = Storage.getSettings().units;
-    var tMax = Core.convertTemp(d.tempMax, units);
-    var tMin = Core.convertTemp(d.tempMin, units);
+    var tMax = Core.convertTemp(d.tempMax);
+    var tMin = Core.convertTemp(d.tempMin);
     var wmo = Core.getWmoMeta(d.weatherCode, true);
     var parts = [
       Core.formatWeekdayShort(d.date) + ', ' + Core.formatDayShort(d.date),
@@ -304,7 +295,6 @@
 
   function renderWeather(weather, aqi) {
     var settings = Storage.getSettings();
-    var units = settings.units;
     var isDark = settings.theme !== 'light';
     var cur = weather.current;
     var wmo = Core.getWmoMeta(cur.weatherCode, cur.isDay);
@@ -325,21 +315,21 @@
     $('city-meta').textContent = metaParts.join(' · ');
 
     $('current-desc').textContent = wmo.desc;
-    var curTemp = Core.convertTemp(cur.temp, units);
-    var feelsTemp = Core.convertTemp(cur.feelsLike, units);
+    var curTemp = Core.convertTemp(cur.temp);
+    var feelsTemp = Core.convertTemp(cur.feelsLike);
     $('current-temp').textContent = curTemp === null ? '—°' : curTemp + '°';
     $('feels-like').textContent = feelsTemp === null ? '—°' : feelsTemp + '°';
     $('clouds').textContent = cur.clouds === null ? '—' : cur.clouds + '%';
     $('humidity').textContent = cur.humidity === null ? '—' : cur.humidity + '%';
-    $('pressure').textContent = Core.convertPressure(cur.pressureHpa, units);
+    $('pressure').textContent = Core.convertPressure(cur.pressureHpa);
 
-    var windSpd = Core.convertWind(cur.windSpeedMs, units);
+    var windSpd = Core.convertWind(cur.windSpeedMs);
     $('wind-speed').textContent = windSpd === null ? '—' : String(windSpd);
-    $('wind-unit').textContent = Core.windUnit(units);
+    $('wind-unit').textContent = Core.windUnit();
     $('wind-dir-text').textContent = Core.windDirectionText(cur.windDeg);
     $('wind-arrow').className = 'wind-arrow wind-rot-' + Core.windRotationBucket(cur.windDeg);
 
-    $('visibility').textContent = Core.convertVisibility(cur.visibilityM, units);
+    $('visibility').textContent = Core.convertVisibility(cur.visibilityM);
     $('uv-value').textContent = Core.formatUvLabel(cur.uvIndex);
     $('precip-value').textContent = cur.precipProb === null ? 'Осадки: —' : 'Осадки: ' + cur.precipProb + '%';
 
@@ -372,7 +362,7 @@
 
       var tempEl = document.createElement('span');
       tempEl.className = 'hourly-temp';
-      var ht = Core.convertTemp(h.temp, units);
+      var ht = Core.convertTemp(h.temp);
       tempEl.textContent = ht === null ? '—°' : ht + '°';
 
       card.appendChild(timeEl);
@@ -388,7 +378,7 @@
       hourlyGrid.appendChild(card);
     });
 
-    // 5-day interactive cards synced with chart
+    // 6-day interactive cards synced with chart
     var dailyGrid = $('forecast-grid');
     dailyGrid.replaceChildren();
     if (state.selectedDayIndex >= weather.daily.length) state.selectedDayIndex = 0;
@@ -413,8 +403,8 @@
 
       var tempEl = document.createElement('span');
       tempEl.className = 'daily-temp';
-      var tMax = Core.convertTemp(d.tempMax, units);
-      var tMin = Core.convertTemp(d.tempMin, units);
+      var tMax = Core.convertTemp(d.tempMax);
+      var tMin = Core.convertTemp(d.tempMin);
       tempEl.textContent = tMax === null ? '—°' : tMax + '°';
 
       var rangeEl = document.createElement('span');
@@ -438,7 +428,7 @@
 
     hideLoader();
     updateChartReadout(state.selectedDayIndex);
-    Chart.render($('tempChart'), weather.daily, units, isDark, {
+    Chart.render($('tempChart'), weather.daily, isDark, {
       selectedIndex: state.selectedDayIndex,
       onSelect: selectDay
     });
@@ -871,15 +861,6 @@
       if (state.weather) renderWeather(state.weather, state.aqi);
     });
 
-    document.querySelectorAll('.unit-option').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var unit = btn.dataset.unit === 'imperial' ? 'imperial' : 'metric';
-        Storage.saveSettings({ units: unit });
-        applyUnitsUI(unit);
-        if (state.weather) renderWeather(state.weather, state.aqi);
-      });
-    });
-
     function retryCurrent() {
       var target = state.city || Storage.getSettings().lastCity || DEFAULT_CITY;
       loadCityWeather(target);
@@ -936,7 +917,6 @@
     $('app-version').textContent = 'SkyCast v' + Core.APP_VERSION;
     var settings = Storage.getSettings();
     applyTheme(settings.theme);
-    applyUnitsUI(settings.units);
     syncInstallButtons();
     renderFavorites();
     initEvents();
