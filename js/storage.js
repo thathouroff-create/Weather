@@ -18,7 +18,6 @@
   var CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
   var DEFAULT_SETTINGS = {
-    units: 'metric',
     theme: 'dark',
     lastCity: null
   };
@@ -85,7 +84,6 @@
       var legacySet = safeReadJson(LEGACY_KEYS.SET, null);
       if (legacySet && typeof legacySet === 'object') {
         safeWriteJson(KEYS.SET, {
-          units: legacySet.units === 'imperial' ? 'imperial' : 'metric',
           theme: legacySet.theme === 'light' ? 'light' : 'dark',
           lastCity: sanitizeCity(legacySet.lastCity)
         });
@@ -141,9 +139,8 @@
 
   function getSettings() {
     var raw = safeReadJson(KEYS.SET, {});
-    if (!raw || typeof raw !== 'object') return { units: 'metric', theme: 'dark', lastCity: null };
+    if (!raw || typeof raw !== 'object') return { theme: 'dark', lastCity: null };
     return {
-      units: raw.units === 'imperial' ? 'imperial' : 'metric',
       theme: raw.theme === 'light' ? 'light' : 'dark',
       lastCity: sanitizeCity(raw.lastCity)
     };
@@ -152,7 +149,6 @@
   function saveSettings(patch) {
     var current = getSettings();
     var next = {
-      units: patch && (patch.units === 'imperial' || patch.units === 'metric') ? patch.units : current.units,
       theme: patch && (patch.theme === 'light' || patch.theme === 'dark') ? patch.theme : current.theme,
       lastCity: patch && Object.prototype.hasOwnProperty.call(patch, 'lastCity')
         ? sanitizeCity(patch.lastCity)

@@ -83,14 +83,13 @@
 
     var colors = palette(lastState.isDark);
     var Core = root.SkyCast.Core;
-    var units = lastState.units;
     var days = lastState.days;
 
     if (selectedIndex >= days.length) selectedIndex = days.length - 1;
     if (selectedIndex < 0) selectedIndex = 0;
 
-    var maxVals = days.map(function (d) { return Core.convertTemp(d.tempMax, units); });
-    var minVals = days.map(function (d) { return Core.convertTemp(d.tempMin, units); });
+    var maxVals = days.map(function (d) { return Core.convertTemp(d.tempMax); });
+    var minVals = days.map(function (d) { return Core.convertTemp(d.tempMin); });
     var allVals = maxVals.concat(minVals);
     var dataMin = Math.min.apply(null, allVals);
     var dataMax = Math.max.apply(null, allVals);
@@ -379,7 +378,7 @@
     }
   }
 
-  function render(canvas, days, units, isDark, opts) {
+  function render(canvas, days, isDark, opts) {
     if (!canvas || !Array.isArray(days) || !days.length) return;
     bindEvents(canvas);
     var options = opts || {};
@@ -393,9 +392,9 @@
     }
     animX = null;
     animStartTime = 0;
+    var maxDays = root.SkyCast.Core.FORECAST_DAYS || 6;
     lastState = {
-      days: days.slice(0, 5),
-      units: units === 'imperial' ? 'imperial' : 'metric',
+      days: days.slice(0, maxDays),
       isDark: Boolean(isDark),
       _pts: []
     };

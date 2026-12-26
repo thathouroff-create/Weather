@@ -88,7 +88,7 @@
       'daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max',
       'wind_speed_unit=ms',
       'timezone=auto',
-      'forecast_days=5'
+      'forecast_days=6'
     ].join('&');
     var url = 'https://api.open-meteo.com/v1/forecast?' + params;
     var key = 'wx_' + Number(lat).toFixed(2) + '_' + Number(lon).toFixed(2);

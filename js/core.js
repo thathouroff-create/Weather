@@ -1,7 +1,8 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.2.2';
+  var APP_VERSION = '1.2.3';
+  var FORECAST_DAYS = 6;
 
   var WMO_MAP = {
     0: { desc: 'Ясно', iconDay: 'clear-day', iconNight: 'clear-night', effect: 'clear' },
@@ -240,7 +241,7 @@
     var dPrecip = Array.isArray(raw.daily.precipitation_probability_max) ? raw.daily.precipitation_probability_max : [];
 
     var daily = [];
-    var dayCount = Math.min(5, dTimes.length);
+    var dayCount = Math.min(FORECAST_DAYS, dTimes.length);
     for (var k = 0; k < dayCount; k++) {
       var tMax = isFiniteNum(dMax[k]) ? dMax[k] : 0;
       var tMin = isFiniteNum(dMin[k]) ? dMin[k] : 0;
@@ -391,33 +392,27 @@
     };
   }
 
-  function convertTemp(c, units) {
+  function convertTemp(c) {
     if (!isFiniteNum(c)) return null;
-    return units === 'imperial' ? Math.round((c * 9) / 5 + 32) : Math.round(c);
+    return Math.round(c);
   }
 
-  function convertWind(ms, units) {
+  function convertWind(ms) {
     if (!isFiniteNum(ms)) return null;
-    return units === 'imperial' ? Math.round(ms * 2.23694) : Math.round(ms);
+    return Math.round(ms);
   }
 
-  function windUnit(units) {
-    return units === 'imperial' ? 'миль/ч' : 'м/с';
+  function windUnit() {
+    return 'м/с';
   }
 
-  function convertPressure(hpa, units) {
+  function convertPressure(hpa) {
     if (!isFiniteNum(hpa)) return '—';
-    if (units === 'imperial') {
-      return (hpa * 0.02953).toFixed(2) + ' inHg';
-    }
     return Math.round(hpa * 0.750062) + ' мм рт.ст.';
   }
 
-  function convertVisibility(meters, units) {
+  function convertVisibility(meters) {
     if (!isFiniteNum(meters) || meters < 0) return '—';
-    if (units === 'imperial') {
-      return (meters / 1609.344).toFixed(1) + ' миль';
-    }
     return (meters / 1000).toFixed(1) + ' км';
   }
 
@@ -464,6 +459,7 @@
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Core = {
     APP_VERSION: APP_VERSION,
+    FORECAST_DAYS: FORECAST_DAYS,
     WMO_MAP: WMO_MAP,
     AQI_LEVELS: AQI_LEVELS,
     POLLUTANT_META: POLLUTANT_META,
