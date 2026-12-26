@@ -1,0 +1,21 @@
+# Logs and OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# QA artifacts & screenshots
+qa_screenshots/
+.qa_artifacts/
+
+# Backups and temporary files
+*.bak
+*.orig
+*.tmp
+temp_*.html
+temp_*.js
+
+# Local secrets & tooling
+.env
+.env.*
+.agents/
+node_modules/

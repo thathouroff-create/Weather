@@ -1,0 +1,130 @@
+'use strict';
+
+const APP_VERSION = '1.2.0';
+const CACHE_NAME = 'skycast-static-' + APP_VERSION;
+const API_CACHE_NAME = 'skycast-api-' + APP_VERSION;
+const MAX_API_ENTRIES = 20;
+
+const STATIC_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './css/app.css',
+  './js/core.js',
+  './js/icons.js',
+  './js/storage.js',
+  './js/api.js',
+  './js/chart.js',
+  './js/app.js',
+  './icons/icon.svg',
+  './icons/icon-maskable.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png'
+];
+
+// Cache only forecast & air-quality API responses (not autocomplete or reverse geocoding).
+const CACHEABLE_API_ORIGINS = [
+  'https://api.open-meteo.com',
+  'https://air-quality-api.open-meteo.com'
+];
+
+async function trimCache(cacheName, maxEntries) {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  if (keys.length <= maxEntries) return;
+  const excess = keys.length - maxEntries;
+  for (let i = 0; i < excess; i++) {
+    await cache.delete(keys[i]);
+  }
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
+  );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING' || (event.data && event.data.type === 'SKIP_WAITING')) {
+    self.skipWaiting();
+  }
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys
+          .filter((k) => k.startsWith('skycast-') && k !== CACHE_NAME && k !== API_CACHE_NAME)
+          .map((k) => caches.delete(k))
+      ))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+
+  // Network-first with bounded cache for weather & AQI APIs
+  if (CACHEABLE_API_ORIGINS.includes(url.origin)) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.ok) {
+            const clone = response.clone();
+            caches.open(API_CACHE_NAME)
+              .then((cache) => cache.put(event.request, clone))
+              .then(() => trimCache(API_CACHE_NAME, MAX_API_ENTRIES))
+              .catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request).then((cached) =>
+          cached || new Response(JSON.stringify({ error: 'offline' }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' }
+          })
+        ))
+    );
+    return;
+  }
+
+  // Pass through other cross-origin requests natively (geocoding, nominatim)
+  if (url.origin !== self.location.origin) return;
+
+  // Network-first for HTML document navigations
+  if (event.request.mode === 'navigate' || event.request.destination === 'document') {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  // Cache-first for same-origin static assets with destination-aware fallback
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached;
+      return fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => {
+          if (event.request.destination === 'image') return Response.error();
+          return new Response('', { status: 503, statusText: 'Offline' });
+        });
+    })
+  );
+});
