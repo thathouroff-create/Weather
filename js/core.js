@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.2.0';
+  var APP_VERSION = '1.2.1';
 
   var WMO_MAP = {
     0: { desc: 'Ясно', iconDay: 'clear-day', iconNight: 'clear-night', effect: 'clear' },
@@ -37,20 +37,86 @@
   var DEFAULT_WMO = { desc: 'Облачно', iconDay: 'cloudy', iconNight: 'cloudy', effect: 'cloudy' };
 
   var AQI_LEVELS = {
-    1: { label: 'Чисто', badgeClass: 'badge-good', dotClass: 'aqi-good' },
-    2: { label: 'Норма', badgeClass: 'badge-fair', dotClass: 'aqi-fair' },
-    3: { label: 'Средне', badgeClass: 'badge-moderate', dotClass: 'aqi-moderate' },
-    4: { label: 'Плохо', badgeClass: 'badge-poor', dotClass: 'aqi-poor' },
-    5: { label: 'Опасно', badgeClass: 'badge-hazardous', dotClass: 'aqi-hazardous' }
+    1: {
+      label: 'Чисто',
+      statusLabel: 'Хорошо',
+      badgeClass: 'badge-good',
+      dotClass: 'aqi-good',
+      advice: 'Воздух чистый, отлично подходит для прогулок, проветривания и спорта на улице.'
+    },
+    2: {
+      label: 'Норма',
+      statusLabel: 'Норма',
+      badgeClass: 'badge-fair',
+      dotClass: 'aqi-fair',
+      advice: 'Приемлемое качество воздуха для большинства людей. Особых ограничений нет.'
+    },
+    3: {
+      label: 'Средне',
+      statusLabel: 'Умеренно',
+      badgeClass: 'badge-moderate',
+      dotClass: 'aqi-moderate',
+      advice: 'Умеренное загрязнение — чувствительным людям лучше снизить длительные нагрузки на улице.'
+    },
+    4: {
+      label: 'Плохо',
+      statusLabel: 'Плохо',
+      badgeClass: 'badge-poor',
+      dotClass: 'aqi-poor',
+      advice: 'Плохой воздух — сократите время на улице и по возможности держите окна закрытыми.'
+    },
+    5: {
+      label: 'Опасно',
+      statusLabel: 'Опасно',
+      badgeClass: 'badge-hazardous',
+      dotClass: 'aqi-hazardous',
+      advice: 'Опасный уровень загрязнения — избегайте нагрузок на улице, используйте очиститель воздуха.'
+    }
   };
 
   var POLLUTANT_META = {
-    pm2_5: { label: 'PM2.5', unit: 'мкг/м³', limits: [10, 20, 25, 50] },
-    pm10: { label: 'PM10', unit: 'мкг/м³', limits: [20, 40, 50, 100] },
-    no2: { label: 'NO₂', unit: 'мкг/м³', limits: [40, 90, 120, 230] },
-    o3: { label: 'O₃', unit: 'мкг/м³', limits: [50, 100, 130, 240] },
-    so2: { label: 'SO₂', unit: 'мкг/м³', limits: [100, 200, 350, 500] },
-    co: { label: 'CO', unit: 'мкг/м³', limits: [4000, 7000, 10000, 15000] }
+    pm2_5: {
+      label: 'PM2.5',
+      title: 'Мелкая пыль',
+      hint: 'Проникает глубоко в лёгкие (выхлопы, дым, отопление).',
+      unit: 'мкг/м³',
+      limits: [10, 20, 25, 50]
+    },
+    pm10: {
+      label: 'PM10',
+      title: 'Крупная пыль',
+      hint: 'Дорожная пыль, песок и пыльца — раздражают дыхательные пути.',
+      unit: 'мкг/м³',
+      limits: [20, 40, 50, 100]
+    },
+    no2: {
+      label: 'NO₂',
+      title: 'Диоксид азота',
+      hint: 'Образуется в основном от транспорта и ТЭЦ.',
+      unit: 'мкг/м³',
+      limits: [40, 90, 120, 230]
+    },
+    o3: {
+      label: 'O₃',
+      title: 'Приземный озон',
+      hint: 'Растёт в солнечную жару, при избытке вызывает першение.',
+      unit: 'мкг/м³',
+      limits: [50, 100, 130, 240]
+    },
+    so2: {
+      label: 'SO₂',
+      title: 'Диоксид серы',
+      hint: 'Промышленные выбросы и сжигание угля/топлива.',
+      unit: 'мкг/м³',
+      limits: [100, 200, 350, 500]
+    },
+    co: {
+      label: 'CO',
+      title: 'Угарный газ',
+      hint: 'Снижает перенос кислорода кровью при высоких концентрациях.',
+      unit: 'мкг/м³',
+      limits: [4000, 7000, 10000, 15000]
+    }
   };
 
   var WIND_DIRS = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
@@ -60,6 +126,15 @@
 
   function isFiniteNum(v) {
     return typeof v === 'number' && Number.isFinite(v);
+  }
+
+  function getTempBand(tempC) {
+    if (!isFiniteNum(tempC)) return 'mild';
+    if (tempC <= -5) return 'freezing';
+    if (tempC <= 5) return 'cold';
+    if (tempC <= 17) return 'mild';
+    if (tempC <= 26) return 'warm';
+    return 'hot';
   }
 
   function getWmoMeta(code, isDay) {
@@ -225,15 +300,39 @@
     };
   }
 
-  function classifyPollutant(key, value) {
+  function getPollutantAssessment(key, value) {
     var meta = POLLUTANT_META[key];
-    if (!meta || !isFiniteNum(value)) return 'aqi-unknown';
+    if (!meta || !isFiniteNum(value)) {
+      return {
+        level: 0,
+        statusLabel: 'Нет данных',
+        badgeClass: 'badge-neutral',
+        dotClass: 'aqi-unknown',
+        normMax: meta ? meta.limits[1] : null,
+        isWithinNorm: false
+      };
+    }
     var l = meta.limits;
-    if (value <= l[0]) return 'aqi-good';
-    if (value <= l[1]) return 'aqi-fair';
-    if (value <= l[2]) return 'aqi-moderate';
-    if (value <= l[3]) return 'aqi-poor';
-    return 'aqi-hazardous';
+    var level = 1;
+    if (value <= l[0]) level = 1;
+    else if (value <= l[1]) level = 2;
+    else if (value <= l[2]) level = 3;
+    else if (value <= l[3]) level = 4;
+    else level = 5;
+
+    var lvMeta = AQI_LEVELS[level];
+    return {
+      level: level,
+      statusLabel: lvMeta.statusLabel,
+      badgeClass: lvMeta.badgeClass,
+      dotClass: lvMeta.dotClass,
+      normMax: l[1],
+      isWithinNorm: value <= l[1]
+    };
+  }
+
+  function classifyPollutant(key, value) {
+    return getPollutantAssessment(key, value).dotClass;
   }
 
   function normalizeAqi(raw) {
@@ -262,12 +361,21 @@
     Object.keys(POLLUTANT_META).forEach(function (k) {
       var val = rawMap[k];
       if (isFiniteNum(val)) {
+        var metaItem = POLLUTANT_META[k];
+        var assessment = getPollutantAssessment(k, val);
         components.push({
           key: k,
-          label: POLLUTANT_META[k].label,
-          unit: POLLUTANT_META[k].unit,
+          label: metaItem.label,
+          title: metaItem.title,
+          hint: metaItem.hint,
+          unit: metaItem.unit,
           value: Math.round(val * 10) / 10,
-          levelClass: classifyPollutant(k, val)
+          level: assessment.level,
+          statusLabel: assessment.statusLabel,
+          badgeClass: assessment.badgeClass,
+          levelClass: assessment.dotClass,
+          normMax: assessment.normMax,
+          isWithinNorm: assessment.isWithinNorm
         });
       }
     });
@@ -278,6 +386,7 @@
       level: level,
       label: meta.label,
       badgeClass: meta.badgeClass,
+      advice: meta.advice,
       components: components
     };
   }
@@ -358,6 +467,7 @@
     WMO_MAP: WMO_MAP,
     AQI_LEVELS: AQI_LEVELS,
     POLLUTANT_META: POLLUTANT_META,
+    getTempBand: getTempBand,
     getWmoMeta: getWmoMeta,
     extractHHMM: extractHHMM,
     formatDayShort: formatDayShort,
@@ -366,6 +476,7 @@
     coordKey: coordKey,
     normalizeOpenMeteo: normalizeOpenMeteo,
     normalizeAqi: normalizeAqi,
+    getPollutantAssessment: getPollutantAssessment,
     classifyPollutant: classifyPollutant,
     convertTemp: convertTemp,
     convertWind: convertWind,

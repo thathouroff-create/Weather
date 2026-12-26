@@ -2,7 +2,9 @@
   'use strict';
 
   var lastState = null;
-  var activeIndex = -1;
+  var selectedIndex = 0;
+  var hoverIndex = -1;
+  var onSelectCallback = null;
   var boundCanvas = null;
   var resizeObserver = null;
   var rafId = 0;
@@ -11,32 +13,30 @@
     if (isDark) {
       return {
         grid: 'rgba(148, 163, 184, 0.14)',
-        text: '#cbd5e1',
+        text: '#f1f5f9',
         muted: '#94a3b8',
         maxLine: '#60a5fa',
         minLine: '#38bdf8',
-        fillTop: 'rgba(59, 130, 246, 0.30)',
-        fillBottom: 'rgba(59, 130, 246, 0.02)',
+        fillTop: 'rgba(59, 130, 246, 0.34)',
+        fillBottom: 'rgba(56, 189, 248, 0.04)',
         pointBorder: '#0f172a',
-        rangeBand: 'rgba(56, 189, 248, 0.12)',
-        tooltipBg: 'rgba(15, 23, 42, 0.96)',
-        tooltipBorder: 'rgba(96, 165, 250, 0.5)',
-        tooltipText: '#f1f5f9'
+        guide: 'rgba(56, 189, 248, 0.65)',
+        halo: 'rgba(56, 189, 248, 0.25)',
+        bandBg: 'rgba(56, 189, 248, 0.09)'
       };
     }
     return {
       grid: 'rgba(15, 23, 42, 0.09)',
-      text: '#1e293b',
+      text: '#0f172a',
       muted: '#475569',
       maxLine: '#1d4ed8',
-      minLine: '#0369a1',
-      fillTop: 'rgba(37, 99, 235, 0.22)',
-      fillBottom: 'rgba(37, 99, 235, 0.02)',
+      minLine: '#0284c7',
+      fillTop: 'rgba(37, 99, 235, 0.24)',
+      fillBottom: 'rgba(2, 132, 199, 0.03)',
       pointBorder: '#ffffff',
-      rangeBand: 'rgba(14, 116, 144, 0.11)',
-      tooltipBg: 'rgba(255, 255, 255, 0.97)',
-      tooltipBorder: 'rgba(37, 99, 235, 0.35)',
-      tooltipText: '#0f172a'
+      guide: 'rgba(29, 78, 216, 0.55)',
+      halo: 'rgba(29, 78, 216, 0.18)',
+      bandBg: 'rgba(29, 78, 216, 0.07)'
     };
   }
 
@@ -80,6 +80,9 @@
     var units = lastState.units;
     var days = lastState.days;
 
+    if (selectedIndex >= days.length) selectedIndex = days.length - 1;
+    if (selectedIndex < 0) selectedIndex = 0;
+
     var maxVals = days.map(function (d) { return Core.convertTemp(d.tempMax, units); });
     var minVals = days.map(function (d) { return Core.convertTemp(d.tempMin, units); });
     var allVals = maxVals.concat(minVals);
@@ -92,14 +95,14 @@
       span = dataMax - dataMin;
     } else {
       dataMin -= span * 0.16;
-      dataMax += span * 0.22;
+      dataMax += span * 0.24;
       span = dataMax - dataMin;
     }
 
     var padL = w < 380 ? 34 : 44;
     var padR = w < 380 ? 18 : 26;
-    var padT = 28;
-    var padB = 42;
+    var padT = 22;
+    var padB = 44;
     var plotW = Math.max(10, w - padL - padR);
     var plotH = Math.max(20, h - padT - padB);
 
@@ -114,6 +117,8 @@
       maxPts.push({ x: x, y: yFor(maxVals[i]), v: maxVals[i] });
       minPts.push({ x: x, y: yFor(minVals[i]), v: minVals[i] });
     }
+
+    var displayIdx = hoverIndex !== -1 && hoverIndex < days.length ? hoverIndex : selectedIndex;
 
     // Horizontal grid
     ctx.font = '600 11px system-ui, -apple-system, sans-serif';
@@ -133,6 +138,17 @@
       ctx.fillStyle = colors.muted;
       ctx.fillText(Math.round(gv) + '°', padL - 8, gy);
     }
+
+    // Subtle column highlight behind selected/hovered day
+    var colHalf = days.length > 1 ? Math.min(28, plotW / (days.length * 2.2)) : 28;
+    ctx.fillStyle = colors.bandBg;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(maxPts[displayIdx].x - colHalf, padT - 4, colHalf * 2, plotH + 8, 10);
+    } else {
+      ctx.rect(maxPts[displayIdx].x - colHalf, padT - 4, colHalf * 2, plotH + 8);
+    }
+    ctx.fill();
 
     // Range band between max and min
     if (maxPts.length > 1) {
@@ -158,38 +174,49 @@
     ctx.beginPath();
     traceSmoothLine(ctx, minPts);
     ctx.strokeStyle = colors.minLine;
-    ctx.globalAlpha = 0.72;
-    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.82;
+    ctx.lineWidth = 2.2;
     ctx.setLineDash([5, 4]);
     ctx.stroke();
     ctx.restore();
 
-    // Max primary line
+    // Max solid line
     ctx.beginPath();
     traceSmoothLine(ctx, maxPts);
     ctx.strokeStyle = colors.maxLine;
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Active vertical guide
-    if (activeIndex >= 0 && activeIndex < days.length) {
-      ctx.save();
-      ctx.strokeStyle = colors.tooltipBorder;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(maxPts[activeIndex].x, padT - 6);
-      ctx.lineTo(maxPts[activeIndex].x, padT + plotH + 4);
-      ctx.stroke();
-      ctx.restore();
-    }
+    // Stable vertical guide line for selected/hovered day
+    ctx.save();
+    ctx.strokeStyle = colors.guide;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(maxPts[displayIdx].x, padT - 4);
+    ctx.lineTo(maxPts[displayIdx].x, padT + plotH + 4);
+    ctx.stroke();
+    ctx.restore();
 
     // Points & labels
     for (var k = 0; k < days.length; k++) {
-      var isActive = k === activeIndex;
+      var isFocused = k === displayIdx;
+
+      if (isFocused) {
+        ctx.beginPath();
+        ctx.arc(maxPts[k].x, maxPts[k].y, 12, 0, Math.PI * 2);
+        ctx.fillStyle = colors.halo;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(minPts[k].x, minPts[k].y, 9, 0, Math.PI * 2);
+        ctx.fillStyle = colors.halo;
+        ctx.fill();
+      }
+
       // Max point
       ctx.beginPath();
-      ctx.arc(maxPts[k].x, maxPts[k].y, isActive ? 7 : 5, 0, Math.PI * 2);
+      ctx.arc(maxPts[k].x, maxPts[k].y, isFocused ? 6.5 : 4.5, 0, Math.PI * 2);
       ctx.fillStyle = colors.maxLine;
       ctx.fill();
       ctx.lineWidth = 2.5;
@@ -198,59 +225,30 @@
 
       // Min point
       ctx.beginPath();
-      ctx.arc(minPts[k].x, minPts[k].y, isActive ? 5 : 3.5, 0, Math.PI * 2);
+      ctx.arc(minPts[k].x, minPts[k].y, isFocused ? 5 : 3.5, 0, Math.PI * 2);
       ctx.fillStyle = colors.minLine;
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = colors.pointBorder;
       ctx.stroke();
 
-      // Temp labels
+      // Max temp label above point
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.font = '700 12px system-ui, -apple-system, sans-serif';
+      ctx.font = isFocused ? '800 13px system-ui, -apple-system, sans-serif' : '700 12px system-ui, -apple-system, sans-serif';
       ctx.fillStyle = colors.text;
-      ctx.fillText(maxPts[k].v + '°', maxPts[k].x, maxPts[k].y - 10);
+      ctx.fillText(maxPts[k].v + '°', maxPts[k].x, maxPts[k].y - (isFocused ? 11 : 9));
 
-      // Day label
+      // Weekday & min temp below axis
       ctx.textBaseline = 'top';
-      ctx.font = isActive ? '700 12px system-ui, -apple-system, sans-serif' : '600 11px system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = isActive ? colors.text : colors.muted;
+      ctx.font = isFocused ? '800 12px system-ui, -apple-system, sans-serif' : '600 11px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = isFocused ? colors.text : colors.muted;
       ctx.fillText(Core.formatWeekdayShort(days[k].date), maxPts[k].x, padT + plotH + 10);
-      ctx.font = '500 10px system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = colors.muted;
+      ctx.font = isFocused ? '700 11px system-ui, -apple-system, sans-serif' : '500 10px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = isFocused ? colors.minLine : colors.muted;
       ctx.fillText(minPts[k].v + '°', maxPts[k].x, padT + plotH + 25);
     }
 
-    // Hover/touch tooltip pill
-    if (activeIndex >= 0 && activeIndex < days.length) {
-      var d = days[activeIndex];
-      var dayTitle = Core.formatWeekdayShort(d.date) + ', ' + Core.formatDayShort(d.date);
-      var line = dayTitle + '  ·  ' + maxVals[activeIndex] + '° / ' + minVals[activeIndex] + '°';
-      ctx.font = '600 11px system-ui, -apple-system, sans-serif';
-      var tw = ctx.measureText(line).width + 20;
-      var th = 24;
-      var tx = Math.min(Math.max(maxPts[activeIndex].x - tw / 2, 6), w - tw - 6);
-      var ty = 4;
-      ctx.fillStyle = colors.tooltipBg;
-      ctx.strokeStyle = colors.tooltipBorder;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      if (typeof ctx.roundRect === 'function') {
-        ctx.roundRect(tx, ty, tw, th, 8);
-      } else {
-        ctx.rect(tx, ty, tw, th);
-      }
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = colors.tooltipText;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(line, tx + tw / 2, ty + th / 2);
-    }
-
-    // Store geometry for pointer hit-testing
     lastState._pts = maxPts;
   }
 
@@ -262,10 +260,10 @@
     });
   }
 
-  function handlePointerMove(ev) {
-    if (!boundCanvas || !lastState || !lastState._pts || !lastState._pts.length) return;
+  function findNearestIndex(clientX) {
+    if (!boundCanvas || !lastState || !lastState._pts || !lastState._pts.length) return -1;
     var rect = boundCanvas.getBoundingClientRect();
-    var px = ev.clientX - rect.left;
+    var px = clientX - rect.left;
     var best = 0;
     var bestDist = Infinity;
     for (var i = 0; i < lastState._pts.length; i++) {
@@ -275,16 +273,57 @@
         best = i;
       }
     }
-    if (best !== activeIndex) {
-      activeIndex = best;
+    return best;
+  }
+
+  function commitSelection(idx) {
+    if (!lastState || !lastState.days || !lastState.days.length) return;
+    var clamped = Math.max(0, Math.min(lastState.days.length - 1, idx));
+    selectedIndex = clamped;
+    hoverIndex = -1;
+    scheduleDraw();
+    if (typeof onSelectCallback === 'function') {
+      onSelectCallback(clamped);
+    }
+  }
+
+  function handlePointerMove(ev) {
+    if (ev.pointerType && ev.pointerType !== 'mouse') return;
+    var best = findNearestIndex(ev.clientX);
+    if (best !== -1 && best !== hoverIndex) {
+      hoverIndex = best;
       scheduleDraw();
     }
   }
 
   function handlePointerLeave() {
-    if (activeIndex !== -1) {
-      activeIndex = -1;
+    if (hoverIndex !== -1) {
+      hoverIndex = -1;
       scheduleDraw();
+    }
+  }
+
+  function handlePointerDown(ev) {
+    var best = findNearestIndex(ev.clientX);
+    if (best !== -1) {
+      commitSelection(best);
+    }
+  }
+
+  function handleKeyDown(ev) {
+    if (!lastState || !lastState.days || !lastState.days.length) return;
+    if (ev.key === 'ArrowRight') {
+      ev.preventDefault();
+      commitSelection(selectedIndex + 1);
+    } else if (ev.key === 'ArrowLeft') {
+      ev.preventDefault();
+      commitSelection(selectedIndex - 1);
+    } else if (ev.key === 'Home') {
+      ev.preventDefault();
+      commitSelection(0);
+    } else if (ev.key === 'End') {
+      ev.preventDefault();
+      commitSelection(lastState.days.length - 1);
     }
   }
 
@@ -293,6 +332,8 @@
     if (boundCanvas) {
       boundCanvas.removeEventListener('pointermove', handlePointerMove);
       boundCanvas.removeEventListener('pointerleave', handlePointerLeave);
+      boundCanvas.removeEventListener('pointerdown', handlePointerDown);
+      boundCanvas.removeEventListener('keydown', handleKeyDown);
     }
     if (resizeObserver) {
       resizeObserver.disconnect();
@@ -301,6 +342,8 @@
     boundCanvas = canvas;
     boundCanvas.addEventListener('pointermove', handlePointerMove);
     boundCanvas.addEventListener('pointerleave', handlePointerLeave);
+    boundCanvas.addEventListener('pointerdown', handlePointerDown);
+    boundCanvas.addEventListener('keydown', handleKeyDown);
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(scheduleDraw);
       resizeObserver.observe(canvas);
@@ -309,22 +352,42 @@
     }
   }
 
-  function render(canvas, days, units, isDark) {
+  function setSelected(index) {
+    if (!lastState || !lastState.days || !lastState.days.length) return;
+    var clamped = Math.max(0, Math.min(lastState.days.length - 1, Number(index) || 0));
+    if (clamped !== selectedIndex) {
+      selectedIndex = clamped;
+      hoverIndex = -1;
+      scheduleDraw();
+    }
+  }
+
+  function render(canvas, days, units, isDark, opts) {
     if (!canvas || !Array.isArray(days) || !days.length) return;
     bindEvents(canvas);
+    var options = opts || {};
+    if (typeof options.onSelect === 'function') {
+      onSelectCallback = options.onSelect;
+    }
+    if (typeof options.selectedIndex === 'number') {
+      selectedIndex = Math.max(0, Math.min(days.length - 1, options.selectedIndex));
+    } else if (selectedIndex >= days.length) {
+      selectedIndex = 0;
+    }
+    hoverIndex = -1;
     lastState = {
       days: days.slice(0, 5),
       units: units === 'imperial' ? 'imperial' : 'metric',
       isDark: Boolean(isDark),
       _pts: []
     };
-    activeIndex = -1;
     scheduleDraw();
   }
 
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Chart = {
     render: render,
+    setSelected: setSelected,
     redraw: scheduleDraw
   };
 })(window);
