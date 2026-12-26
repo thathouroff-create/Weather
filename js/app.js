@@ -25,11 +25,17 @@
     searchAbort: null,
     deferredInstallPrompt: null,
     waitingWorker: null,
-    reloadingForSw: false
+    reloadingForSw: false,
+    aqiAnim: null,
+    aqiOpen: false
   };
 
   function $(id) {
     return document.getElementById(id);
+  }
+
+  function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
   function isStandaloneMode() {
@@ -838,10 +844,42 @@
 
     $('aqi-toggle').addEventListener('click', function () {
       var details = $('aqi-details');
-      var isOpen = details.classList.toggle('open');
+      var startHeight = details.getBoundingClientRect().height;
+      if (state.aqiAnim) {
+        state.aqiAnim.cancel();
+        state.aqiAnim = null;
+      }
+
+      state.aqiOpen = !state.aqiOpen;
+      var isOpen = state.aqiOpen;
       $('aqi-toggle').setAttribute('aria-expanded', isOpen ? 'true' : 'false');
       details.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
       $('aqi-chevron').textContent = isOpen ? '▴' : '▾';
+
+      var canAnimate = !prefersReducedMotion() && typeof details.animate === 'function';
+      if (isOpen) {
+        details.classList.add('open');
+        var endHeight = details.scrollHeight;
+        if (canAnimate && Math.abs(endHeight - startHeight) > 1) {
+          state.aqiAnim = details.animate(
+            [{ height: startHeight + 'px' }, { height: endHeight + 'px' }],
+            { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          );
+          state.aqiAnim.onfinish = function () { state.aqiAnim = null; };
+        }
+      } else {
+        details.classList.remove('open');
+        if (canAnimate && startHeight > 1) {
+          state.aqiAnim = details.animate(
+            [
+              { height: startHeight + 'px', visibility: 'visible' },
+              { height: '0px', visibility: 'visible' }
+            ],
+            { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          );
+          state.aqiAnim.onfinish = function () { state.aqiAnim = null; };
+        }
+      }
     });
 
     $('forecast-grid').addEventListener('click', function (e) {

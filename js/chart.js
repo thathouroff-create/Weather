@@ -12,6 +12,8 @@
   var boundCanvas = null;
   var resizeObserver = null;
   var rafId = 0;
+  var lastWidth = 0;
+  var lastHeight = 0;
 
   function prefersReducedMotion() {
     return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -69,6 +71,8 @@
     var w = Math.floor(rect.width);
     var h = Math.floor(rect.height);
     if (w < 60 || h < 80) return false;
+    lastWidth = w;
+    lastHeight = h;
 
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (boundCanvas.width !== Math.round(w * dpr) || boundCanvas.height !== Math.round(h * dpr)) {
@@ -359,6 +363,13 @@
     boundCanvas.addEventListener('keydown', handleKeyDown);
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(function () {
+        if (!boundCanvas) return;
+        var r = boundCanvas.getBoundingClientRect();
+        var w = Math.floor(r.width);
+        var h = Math.floor(r.height);
+        if (w === lastWidth && h === lastHeight) return;
+        lastWidth = w;
+        lastHeight = h;
         animX = null;
         animStartTime = 0;
         scheduleDraw();
