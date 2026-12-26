@@ -1,6 +1,6 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.2.3`
+- **Актуальная версия**: `v1.2.4`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
 
@@ -9,6 +9,11 @@
 - [x] Исправлен `sw.js` (удалены несуществующие пути из `STATIC_ASSETS`, добавлена network-first навигация).
 - [x] Оптимизированы иконки `icon-192.png`, `icon-512.png`, добавлен `icon-maskable.svg`.
 - [x] Добавлены `VERSION`, `CHANGELOG.md` и стартовый `tests/weather.test.html`.
+
+## ✅ Milestone 2.4 — `v1.2.4` (Плавная анимация AQI без мерцаний и скачков)
+- [x] Перенос `margin-top: 1rem` на `.aqi-panel`, замена `opacity` на `visibility` и плавный `cubic-bezier(0.22, 1, 0.36, 1)`.
+- [x] Фиксированный фон `body::before`, изоляция `.weather-bg` (`height: 480px`, `contain: strict`, нижняя маска) и GPU-пульсация `.live-dot::after`.
+- [x] Регрессионный тест на отсутствие скачка `marginTop` при открытии/закрытии AQI.
 
 ## ✅ Milestone 2.3 — `v1.2.3` (Полноширинный AQI, компактная шапка без °F и прогноз на 6 дней)
 - [x] Полноширинное раскрытие `#aqi-details` (сетка 3×2 на десктопе) без тёмной полосы справа; фоновые слои расширены (`inset: -14%`).

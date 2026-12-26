@@ -194,6 +194,13 @@
           assert('GPS button embedded inside search form', Boolean(doc.querySelector('#search-form #geo-btn')));
           assert('AQI details spans full main-card width', Boolean(doc.querySelector('.main-card-content > #aqi-details')));
 
+          var aqiDetailsEl = doc.getElementById('aqi-details');
+          var closedMargin = aqiDetailsEl ? win.getComputedStyle(aqiDetailsEl).marginTop : '';
+          if (aqiDetailsEl) aqiDetailsEl.classList.add('open');
+          var openMargin = aqiDetailsEl ? win.getComputedStyle(aqiDetailsEl).marginTop : '';
+          if (aqiDetailsEl) aqiDetailsEl.classList.remove('open');
+          assert('AQI details marginTop stays 0px closed & open (no jump on close)', closedMargin === '0px' && openMargin === '0px', closedMargin + '/' + openMargin);
+
           fetch('../manifest.json')
             .then(function (r) { return r.json(); })
             .then(function (man) {
