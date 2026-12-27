@@ -164,28 +164,163 @@
     });
   }
 
+  function isCoordString(s) {
+    return /^\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*$/.test(String(s || ''));
+  }
+
+  function cleanPlaceName(raw) {
+    if (typeof raw !== 'string') return '';
+    var s = raw.replace(/\s+/g, ' ').trim();
+    if (!s || isCoordString(s)) return '';
+    var stripped = s
+      .replace(/^(?:городской|муниципальный)\s+округ\s+/i, '')
+      .replace(/^(?:сельское|городское)\s+поселение\s+/i, '')
+      .trim();
+    if (stripped && !isCoordString(stripped)) return stripped;
+    return s;
+  }
+
+  function isAdminDistrictName(raw) {
+    if (typeof raw !== 'string') return false;
+    var low = raw.toLowerCase();
+    var keywords = [
+      'район', 'округ', 'поселение', 'улус', 'кожуун', 'область', 'край', 'республика',
+      'county', 'district', 'municipality', 'township', 'borough', 'prefecture', 'oblast'
+    ];
+    for (var i = 0; i < keywords.length; i++) {
+      if (low.indexOf(keywords[i]) !== -1) return true;
+    }
+    return false;
+  }
+
+  function parseBigDataCloudReverse(data) {
+    if (!data || typeof data !== 'object') return null;
+    var rawCity = typeof data.city === 'string' ? data.city.trim() : '';
+    var rawLoc = typeof data.locality === 'string' ? data.locality.trim() : '';
+    var rawSub = typeof data.principalSubdivision === 'string' ? data.principalSubdivision.trim() : '';
+    var country = typeof data.countryName === 'string' ? data.countryName.trim() : '';
+
+    var name = '';
+    if (rawCity && !isCoordString(rawCity) && !isAdminDistrictName(rawCity)) {
+      name = cleanPlaceName(rawCity);
+    }
+    if (!name && rawLoc && !isCoordString(rawLoc) && !isAdminDistrictName(rawLoc)) {
+      name = cleanPlaceName(rawLoc);
+    }
+    if (!name) {
+      name = cleanPlaceName(rawLoc) || cleanPlaceName(rawCity) || cleanPlaceName(rawSub);
+    }
+    if (!name && data.localityInfo && Array.isArray(data.localityInfo.administrative)) {
+      var admins = data.localityInfo.administrative.slice().sort(function (a, b) {
+        return (Number(b && b.adminLevel) || 0) - (Number(a && a.adminLevel) || 0);
+      });
+      for (var i = 0; i < admins.length; i++) {
+        var adm = admins[i];
+        if (adm && Number(adm.adminLevel) >= 4) {
+          var cand = cleanPlaceName(adm.name);
+          if (cand) {
+            name = cand;
+            break;
+          }
+        }
+      }
+    }
+    if (!name) {
+      name = cleanPlaceName(country);
+    }
+    if (!name) return null;
+    return { name: name, country: country };
+  }
+
+  function parsePhotonReverse(data) {
+    if (!data || !Array.isArray(data.features) || !data.features[0] || !data.features[0].properties) return null;
+    var p = data.features[0].properties;
+    var allowedNameTypes = ['city', 'town', 'village', 'hamlet', 'suburb', 'isolated_dwelling'];
+    var candidates = [p.city, p.town, p.village, p.hamlet, p.locality, p.district, p.county, p.state];
+    if (typeof p.osm_value === 'string' && allowedNameTypes.indexOf(p.osm_value) !== -1) {
+      candidates.push(p.name);
+    }
+    var name = '';
+    for (var i = 0; i < candidates.length; i++) {
+      var cand = cleanPlaceName(candidates[i]);
+      if (cand) {
+        name = cand;
+        break;
+      }
+    }
+    if (!name) return null;
+    return { name: name, country: typeof p.country === 'string' ? p.country.trim() : '' };
+  }
+
+  function parseNominatimReverse(data) {
+    if (!data || !data.address || typeof data.address !== 'object') return null;
+    var a = data.address;
+    var candidates = [
+      a.city, a.town, a.village, a.hamlet, a.isolated_dwelling,
+      a.suburb, a.city_district, a.municipality, a.county, a.state, data.name
+    ];
+    var name = '';
+    for (var i = 0; i < candidates.length; i++) {
+      var cand = cleanPlaceName(candidates[i]);
+      if (cand) {
+        name = cand;
+        break;
+      }
+    }
+    if (!name) return null;
+    return { name: name, country: typeof a.country === 'string' ? a.country.trim() : '' };
+  }
+
   async function reverseGeocode(lat, lon, opts) {
     var options = opts || {};
     var rLat = roundCoord(lat);
     var rLon = roundCoord(lon);
-    var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' +
-      encodeURIComponent(String(rLat)) + '&lon=' + encodeURIComponent(String(rLon)) +
-      '&accept-language=ru';
-    try {
-      var data = await fetchJson(url, {
-        signal: options.signal,
-        timeoutMs: 6000,
-        cacheKey: 'rev_' + rLat.toFixed(3) + '_' + rLon.toFixed(3),
-        force: Boolean(options.force)
-      });
-      if (!data || !data.address) return null;
-      var addr = data.address;
-      var city = addr.city || addr.town || addr.village || addr.municipality || addr.state || data.name || '';
-      if (!city) return null;
-      return { name: city, country: addr.country || '' };
-    } catch (e) {
-      return null;
+    var cacheKey = 'rev_' + rLat.toFixed(3) + '_' + rLon.toFixed(3);
+    if (!options.force) {
+      var hit = getMem(cacheKey);
+      if (hit) return hit;
     }
+
+    var providers = [
+      {
+        url: 'https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' +
+          encodeURIComponent(String(rLat)) + '&longitude=' + encodeURIComponent(String(rLon)) +
+          '&localityLanguage=ru',
+        parse: parseBigDataCloudReverse
+      },
+      {
+        url: 'https://photon.komoot.io/reverse?lat=' +
+          encodeURIComponent(String(rLat)) + '&lon=' + encodeURIComponent(String(rLon)),
+        parse: parsePhotonReverse
+      },
+      {
+        url: 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' +
+          encodeURIComponent(String(rLat)) + '&lon=' + encodeURIComponent(String(rLon)) +
+          '&accept-language=ru&zoom=12',
+        parse: parseNominatimReverse
+      }
+    ];
+
+    for (var i = 0; i < providers.length; i++) {
+      if (options.signal && options.signal.aborted) break;
+      try {
+        var raw = await fetchJson(providers[i].url, {
+          signal: options.signal,
+          timeoutMs: 5000,
+          force: Boolean(options.force)
+        });
+        var parsed = providers[i].parse(raw);
+        if (parsed && parsed.name) {
+          setMem(cacheKey, parsed);
+          return parsed;
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError' && options.signal && options.signal.aborted) {
+          return null;
+        }
+      }
+    }
+    return null;
   }
 
   async function fetchCurrentBatch(cities, opts) {
@@ -304,6 +439,9 @@
     fetchCurrentBatch: fetchCurrentBatch,
     fetchAqi: fetchAqi,
     searchCities: searchCities,
-    reverseGeocode: reverseGeocode
+    reverseGeocode: reverseGeocode,
+    parseBigDataCloudReverse: parseBigDataCloudReverse,
+    parsePhotonReverse: parsePhotonReverse,
+    parseNominatimReverse: parseNominatimReverse
   };
 })(window);

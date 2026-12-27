@@ -306,6 +306,60 @@
     return next;
   }
 
+  function isCoordString(str) {
+    return /^\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*$/.test(String(str || ''));
+  }
+
+  function getAllCachedCities() {
+    var map = pruneCache(readCacheMap(), Date.now());
+    if (map._dirty) {
+      delete map._dirty;
+      safeWriteJson(KEYS.CACHE, map);
+    }
+    var out = [];
+    Object.keys(map.entries).forEach(function (k) {
+      var item = map.entries[k];
+      if (item && item.weather && item.weather.city) {
+        var c = sanitizeCity(item.weather.city);
+        if (c && !out.some(function (x) { return citiesMatch(x, c); })) {
+          out.push(c);
+        }
+      }
+    });
+    return out;
+  }
+
+  function upgradeCoordinateFavorite(lat, lon, newName, newCountry) {
+    var cleanName = typeof newName === 'string' ? newName.trim().slice(0, 80) : '';
+    if (!cleanName || isCoordString(cleanName) || cleanName === 'Моё местоположение') {
+      return getFavorites();
+    }
+    var list = getFavorites();
+    var target = { lat: lat, lon: lon };
+    var changed = false;
+    var updated = list.map(function (item) {
+      if (citiesMatch(item, target) && (isCoordString(item.name) || item.name === 'Моё местоположение')) {
+        changed = true;
+        return {
+          name: cleanName,
+          country: (typeof newCountry === 'string' && newCountry.trim()) ? newCountry.trim().slice(0, 60) : item.country,
+          lat: item.lat,
+          lon: item.lon
+        };
+      }
+      return item;
+    });
+    if (!changed) return list;
+    var deduped = [];
+    updated.forEach(function (item) {
+      if (!deduped.some(function (x) { return citiesMatch(x, item); })) {
+        deduped.push(item);
+      }
+    });
+    safeWriteJson(KEYS.FAV, deduped);
+    return deduped;
+  }
+
   migrateLegacy();
 
   root.SkyCast = root.SkyCast || {};
@@ -325,6 +379,8 @@
     cacheWeather: cacheWeather,
     getCachedWeather: getCachedWeather,
     getLastCached: getLastCached,
+    getAllCachedCities: getAllCachedCities,
+    upgradeCoordinateFavorite: upgradeCoordinateFavorite,
     getMeta: getMeta,
     saveMeta: saveMeta,
     migrateLegacy: migrateLegacy

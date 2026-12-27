@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://nominatim.openstreetmap.org; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://photon.komoot.io https://nominatim.openstreetmap.org; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>SkyCast — Прогноз погоды</title>
   <meta name="description" content="SkyCast — быстрое офлайн PWA прогноза погоды: текущие условия, качество воздуха (AQI), почасовой прогноз и тренд на 6 дней на базе Open-Meteo.">
   <meta name="theme-color" content="#0f172a">
@@ -226,12 +226,14 @@
                   <p id="sunrise-sunset-row" class="sunrise-sunset">
                     <span class="sun-event">
                       <svg class="sun-event-icon sun-event-rise" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity="0.25"></circle><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"></line><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"></line><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"></line></svg>
-                      <span id="sunrise">—</span>
+                      <span class="sun-event-label">Восход</span>
+                      <span id="sunrise" class="sun-event-time">—</span>
                     </span>
                     <span class="sep" aria-hidden="true">|</span>
                     <span class="sun-event">
                       <svg class="sun-event-icon sun-event-set" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" fill="currentColor" fill-opacity="0.22"></path></svg>
-                      <span id="sunset">—</span>
+                      <span class="sun-event-label">Закат</span>
+                      <span id="sunset" class="sun-event-time">—</span>
                     </span>
                   </p>
                   <div id="astro-meta" class="astro-meta">
@@ -335,7 +337,7 @@
                 <span id="legend-max-label">Днём (макс.)</span>
               </span>
               <span class="legend-item">
-                <span id="legend-min-swatch" class="legend-swatch legend-swatch-min" aria-hidden="true"></span>
+                <span class="legend-swatch legend-swatch-min" aria-hidden="true"></span>
                 <span id="legend-min-label">Ночью (мин.)</span>
               </span>
             </div>
@@ -365,7 +367,7 @@
 
     <footer class="footer">
       <p>
-        <span id="app-version">SkyCast v1.5.2</span>
+        <span id="app-version">SkyCast v1.5.3</span>
         <span class="sep">·</span>
         Данные:
         <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>

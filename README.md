@@ -1,13 +1,13 @@
-# SkyCast — Weather PWA (`v1.5.2`)
+# SkyCast — Weather PWA (`v1.5.3`)
 
 Быстрое, автономное и безопасное прогрессивное веб-приложение прогноза погоды без рекламных трекеров, ключей API и сторонних CDN.
 
 - **Открыть онлайн**: https://thathouroff-create.github.io/Weather/
-- **Версия**: `1.5.2` (см. [CHANGELOG.md](CHANGELOG.md) и [ROADMAP.md](ROADMAP.md))
+- **Версия**: `1.5.3` (см. [CHANGELOG.md](CHANGELOG.md) и [ROADMAP.md](ROADMAP.md))
 
 ## ✨ Возможности
 
-- **Точные данные без ключей**: прогноз, качество воздуха (AQI) и поиск городов на базе **Open-Meteo**, обратный геокодинг по координатам через **OpenStreetMap Nominatim**.
+- **Точные данные без ключей**: прогноз, качество воздуха (AQI) и поиск городов на базе **Open-Meteo**, каскадный обратный геокодинг по координатам через **BigDataCloud**, **Photon** и **OpenStreetMap Nominatim**.
 - **Полная автономность и RU/DPI-устойчивость**: локальные анимированные SVG-иконки (`js/icons.js`), собственный HiDPI `<canvas>` график на 6 дней (`js/chart.js`) и системный стек шрифтов — **ноль внешних CDN**.
 - **Умный почасовой и 6-дневный прогноз**:
   - 12 ближайших часов, начиная строго с текущего часа выбранного города (с дневными/ночными иконками);
@@ -36,7 +36,7 @@
 Weather/
 ├── index.html                  # Семантическая разметка и строгий CSP
 ├── manifest.json               # Web App Manifest, иконки и ярлыки (#geo, #search)
-├── sw.js                       # Service Worker (APP_VERSION 1.5.2, network-first navigate)
+├── sw.js                       # Service Worker (APP_VERSION 1.5.3, network-first navigate)
 ├── css/
 │   └── app.css                 # Темы Dark/Light, погодные слои, WCAG AA, 16 углов ветра
 ├── js/
