@@ -1,9 +1,9 @@
-# SkyCast — Weather PWA (`v1.2.6`)
+# SkyCast — Weather PWA (`v1.3.0`)
 
 Быстрое, автономное и безопасное прогрессивное веб-приложение прогноза погоды без рекламных трекеров, ключей API и сторонних CDN.
 
 - **Открыть онлайн**: https://thathouroff-create.github.io/Weather/
-- **Версия**: `1.2.6` (см. [CHANGELOG.md](CHANGELOG.md) и [ROADMAP.md](ROADMAP.md))
+- **Версия**: `1.3.0` (см. [CHANGELOG.md](CHANGELOG.md) и [ROADMAP.md](ROADMAP.md))
 
 ## ✨ Возможности
 
@@ -36,7 +36,7 @@
 Weather/
 ├── index.html                  # Семантическая разметка и строгий CSP
 ├── manifest.json               # Web App Manifest, иконки и ярлыки (#geo, #search)
-├── sw.js                       # Service Worker (APP_VERSION 1.2.6, network-first navigate)
+├── sw.js                       # Service Worker (APP_VERSION 1.3.0, network-first navigate)
 ├── css/
 │   └── app.css                 # Темы Dark/Light, погодные слои, WCAG AA, 16 углов ветра
 ├── js/
@@ -50,14 +50,17 @@ Weather/
 │   ├── icon.svg                # Эталонная векторная иконка
 │   ├── icon-maskable.svg       # Maskable-иконка для адаптивных лаунчеров
 │   ├── icon-192.png            # Генерируется автоматически в GitHub Actions
-│   └── icon-512.png            # Генерируется автоматически в GitHub Actions
+│   ├── icon-512.png            # Генерируется автоматически в GitHub Actions
+│   ├── icon-maskable-192.png   # Maskable PNG для Android WebAPK (из CI)
+│   └── icon-maskable-512.png   # Maskable PNG для Android WebAPK (из CI)
 ├── tests/
 │   └── weather.test.html       # Unit- и Black-Box тесты ядра, хранилища, CSP и UI
 ├── docs/
 │   ├── SPEC.md                 # Спецификация и критерии приёмки AC-1..AC-12
 │   └── ADR.md                  # Архитектурные решения
 └── .github/workflows/
-    └── sync-icons.yml          # Автогенерация PNG-иконок из icons/icon.svg
+    ├── ci.yml                  # CI-шлюз: версии, JS-парсинг, CSP, CSS и ассеты
+    └── sync-icons.yml          # Автогенерация PNG и maskable PNG из SVG
 ```
 
 Все JS-файлы написаны как классические IIFE-модули (`window.SkyCast.*`), поэтому проект работает без сборщика, Node.js или транспиляции.

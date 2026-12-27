@@ -31,6 +31,12 @@
   - В `js/app.js`: полноценный UX установки ярлыка (`beforeinstallprompt` + `#install-modal` для iOS/desktop) и баннер/тост обновлений с предложением установки.
 
 ## ADR-005: Автоматическая генерация PNG-иконок в GitHub Actions
-- **Статус**: Принято (`v1.2.0`)
-- **Контекст**: Текстовые API-вызовы `push_files` не подходят для бинарных PNG-файлов.
-- **Решение**: Хранить эталонный `icons/icon.svg` и `icons/icon-maskable.svg` в репозитории, а `icons/icon-192.png` и `icons/icon-512.png` рендерить через `.github/workflows/sync-icons.yml` (`rsvg-convert`) с `concurrency:` и коммитом `[skip ci]`.
+- **Статус**: Принято (`v1.2.0`, обновлено в `v1.3.0`)
+- **Контекст**: Текстовые API-вызовы `push_files` не подходят для бинарных PNG-файлов, а Android WebAPK игнорирует SVG-иконки с `"purpose": "maskable"`.
+- **Решение**: Хранить эталонный `icons/icon.svg` и `icons/icon-maskable.svg` в репозитории, а `icons/icon-192.png`, `icons/icon-512.png`, `icons/icon-maskable-192.png` и `icons/icon-maskable-512.png` рендерить через `.github/workflows/sync-icons.yml` (`rsvg-convert`) с закреплённым по SHA `actions/checkout`, `concurrency:` и коммитом `[skip ci]`.
+
+## ADR-006: Защита Service Worker от отравления HTML-оболочки и приватность GPS
+- **Статус**: Принято (`v1.3.0`)
+- **Контекст**: Безусловная запись любого `navigate`/`document` ответа в `./index.html` позволяла тестам или вложенным HTML-страницам перезаписать офлайн-оболочку; сырые 7-значные GPS-координаты раскрывали точный адрес и дробили кэш Service Worker.
+- **Решение**: Обновлять `./index.html` только для корневого маршрута приложения (`isAppShellPath`), округлять все координаты внешних запросов до 3 знаков (`~110 м`) в `js/api.js`, поддерживать `{ force: true }` для честного обновления в обход `memCache` и валидировать схему кэша в `js/storage.js` с автоэвикцией при `QuotaExceededError`.
+- **Последствия**: Офлайн-оболочка защищена, приватность GPS соблюдена, а `.github/workflows/ci.yml` блокирует любые неполные выкладки до публикации.

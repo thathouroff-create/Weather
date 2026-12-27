@@ -1,6 +1,6 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.2.6`
+- **Актуальная версия**: `v1.3.0`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
 
@@ -9,6 +9,17 @@
 - [x] Исправлен `sw.js` (удалены несуществующие пути из `STATIC_ASSETS`, добавлена network-first навигация).
 - [x] Оптимизированы иконки `icon-192.png`, `icon-512.png`, добавлен `icon-maskable.svg`.
 - [x] Добавлены `VERSION`, `CHANGELOG.md` и стартовый `tests/weather.test.html`.
+
+## ✅ Milestone 3.0 — `v1.3.0` (Полный аудит, надёжность, Light Theme, векторный UI и CI)
+- [x] Защита кэша `index.html` в `sw.js` (строго для корневого маршрута), безопасный HTML-фолбэк и `maskable` PNG в `STATIC_ASSETS`.
+- [x] `{ force: true }` обход `memCache`, округление координат до 3 знаков (~110 м), русские ошибки сети/Captive Portal и автоповтор на `online`.
+- [x] Единая защита от гонок (`weatherReqId` + `AbortController`) в `searchAndLoad`/`requestGeolocation` и сброс `aqiAnim`.
+- [x] Валидация схемы `isValidCachedWeather()`, автоэвикция при `QuotaExceededError`, очистка legacy-ключей и `prefers-color-scheme`.
+- [x] Сохранение `null` (без фейковых `0°C`), синхронизация слота «Сейчас», дробный рендер графика и `innerPadX`.
+- [x] Высококонтрастная Светлая тема, векторные SVG-иконки UI, кнопка ручного обновления, `theme-color`, сетка 12×1 на десктопе, ровные шкалы AQI и метки «Сегодня» / «Завтра».
+- [x] `Focus Trap` + возврат фокуса в `#install-modal` и эталонный ARIA 1.2 Combobox (`aria-activedescendant`).
+- [x] Растровые `icon-maskable-192.png` / `icon-maskable-512.png`, pinned `actions/checkout` SHA и новый `.github/workflows/ci.yml`.
+- [x] Расширение автотестов (`110+` проверок в `tests/weather.test.html`).
 
 ## ✅ Milestone 2.6 — `v1.2.6` (Сброс кэша Service Worker и усиленный `cache: 'reload'`)
 - [x] Поднятие `APP_VERSION` до `1.2.6` для принудительного удаления `skycast-static-1.2.5`.
@@ -51,8 +62,8 @@
 - [x] Расширенный набор unit/black-box тестов (35+ проверок), `README.md`, `docs/SPEC.md`, `docs/ADR.md`, `.gitignore`, `.github/workflows/sync-icons.yml`.
 - [x] Очистка устаревших файлов в GitHub-репозитории.
 
-## ⏳ Milestone 3 — `v1.3.0` (Расширенные погодные возможности)
+## ⏳ Milestone 4 — `v1.4.0` (Расширенные погодные возможности)
 - [ ] Интерактивная погодная карта осадков (RainViewer / тайлы без API-ключей) с опциональным ленивым подключением.
 - [ ] Уведомления о неблагоприятной погоде (сильный ветер, ливень, заморозки) внутри приложения.
-- [ ] Почасовой график температуры и вероятности осадков (переключатель «5 дней / 24 часа»).
+- [ ] Почасовой график температуры и вероятности осадков (переключатель «6 дней / 24 часа»).
 - [ ] Сравнение нескольких избранных городов на одном компактном экране.
