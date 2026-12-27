@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.5.0';
+  var APP_VERSION = '1.5.1';
   var FORECAST_DAYS = 6;
 
   var WMO_MAP = {
@@ -630,36 +630,62 @@
     return '';
   }
 
-  function dayOfYearUtc(dateUtc) {
-    var start = Date.UTC(dateUtc.getUTCFullYear(), 0, 1);
-    return Math.floor((dateUtc.getTime() - start) / 86400000) + 1;
+  function computeSolarEphemeris(utcMs) {
+    var rad = Math.PI / 180;
+    var deg = 180 / Math.PI;
+    var jd = utcMs / 86400000 + 2440587.5;
+    var T = (jd - 2451545.0) / 36525.0;
+    var L0 = ((280.46646 + T * (36000.76983 + 0.0003032 * T)) % 360 + 360) % 360;
+    var M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
+    var e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
+    var Mr = M * rad;
+    var C = Math.sin(Mr) * (1.914602 - T * (0.004817 + 0.000014 * T)) +
+      Math.sin(2 * Mr) * (0.019993 - 0.000101 * T) +
+      Math.sin(3 * Mr) * 0.000289;
+    var trueLon = L0 + C;
+    var omega = 125.04 - 1934.136 * T;
+    var appLon = trueLon - 0.00569 - 0.00478 * Math.sin(omega * rad);
+    var eps0 = 23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - 0.001813 * T))) / 60) / 60;
+    var eps = eps0 + 0.00256 * Math.cos(omega * rad);
+    var declRad = Math.asin(Math.max(-1, Math.min(1, Math.sin(eps * rad) * Math.sin(appLon * rad))));
+    var declDeg = declRad * deg;
+    var y = Math.pow(Math.tan((eps / 2) * rad), 2);
+    var L0r = L0 * rad;
+    var eotMin = 4 * deg * (
+      y * Math.sin(2 * L0r) -
+      2 * e * Math.sin(Mr) +
+      4 * e * y * Math.sin(Mr) * Math.cos(2 * L0r) -
+      0.5 * y * y * Math.sin(4 * L0r) -
+      1.25 * e * e * Math.sin(2 * Mr)
+    );
+    return {
+      declRad: declRad,
+      declDeg: declDeg,
+      eotMin: eotMin
+    };
   }
 
   function solarDeclinationDeg(dateUtc) {
     if (!(dateUtc instanceof Date) || Number.isNaN(dateUtc.getTime())) return 0;
-    var doy = dayOfYearUtc(dateUtc);
-    var gamma = (2 * Math.PI / 365.25) * (doy - 1 + 0.5);
-    var declRad = 0.006918 -
-      0.399912 * Math.cos(gamma) +
-      0.070257 * Math.sin(gamma) -
-      0.006758 * Math.cos(2 * gamma) +
-      0.000907 * Math.sin(2 * gamma) -
-      0.002697 * Math.cos(3 * gamma) +
-      0.00148 * Math.sin(3 * gamma);
-    return (declRad * 180) / Math.PI;
+    return computeSolarEphemeris(dateUtc.getTime()).declDeg;
   }
 
   function equationOfTimeMin(dateUtc) {
     if (!(dateUtc instanceof Date) || Number.isNaN(dateUtc.getTime())) return 0;
-    var doy = dayOfYearUtc(dateUtc);
-    var gamma = (2 * Math.PI / 365.25) * (doy - 1 + 0.5);
-    return 229.18 * (
-      0.000075 +
-      0.001868 * Math.cos(gamma) -
-      0.032077 * Math.sin(gamma) -
-      0.014615 * Math.cos(2 * gamma) -
-      0.040849 * Math.sin(2 * gamma)
-    );
+    return computeSolarEphemeris(dateUtc.getTime()).eotMin;
+  }
+
+  function parseLocalIsoToUtcMs(curTimeIso, utcOffsetSec) {
+    if (typeof curTimeIso !== 'string') return null;
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(curTimeIso.trim());
+    if (!m) return null;
+    var yyyy = Number(m[1]);
+    var mm = Number(m[2]);
+    var dd = Number(m[3]);
+    var hh = m[4] !== undefined ? Number(m[4]) : 12;
+    var mi = m[5] !== undefined ? Number(m[5]) : 0;
+    var offSec = isFiniteNum(utcOffsetSec) ? utcOffsetSec : 0;
+    return Date.UTC(yyyy, mm - 1, dd, hh, mi) - offSec * 1000;
   }
 
   function getCityNowIso(utcOffsetSec, fallbackTimeIso, nowMs) {
@@ -676,25 +702,101 @@
     return typeof fallbackTimeIso === 'string' ? fallbackTimeIso : '';
   }
 
-  function getSolarAltitudeDeg(latDeg, lonDeg, curTimeIso, utcOffsetSec) {
+  function getSolarPosition(latDeg, lonDeg, curTimeIso, utcOffsetSec) {
     if (!isFiniteNum(latDeg)) return null;
-    var dateUtc = parseIsoDateUtc(curTimeIso);
     var curMin = parseMinutesOfDay(curTimeIso);
-    if (!dateUtc || curMin === null) return null;
-
-    var rad = Math.PI / 180;
-    var declDeg = solarDeclinationDeg(dateUtc);
-    var eot = equationOfTimeMin(dateUtc);
+    if (curMin === null) return null;
     var tzHours = isFiniteNum(utcOffsetSec)
       ? (utcOffsetSec / 3600)
       : (isFiniteNum(lonDeg) ? Math.round(lonDeg / 15) : 0);
     var lon = isFiniteNum(lonDeg) ? lonDeg : tzHours * 15;
-    var trueSolarMin = (((curMin + eot + 4 * lon - 60 * tzHours) % 1440) + 1440) % 1440;
-    var haDeg = trueSolarMin / 4 - 180;
-    var sinAlt = Math.sin(latDeg * rad) * Math.sin(declDeg * rad) +
-      Math.cos(latDeg * rad) * Math.cos(declDeg * rad) * Math.cos(haDeg * rad);
-    var clamped = Math.max(-1, Math.min(1, sinAlt));
-    return Math.round(((Math.asin(clamped) * 180) / Math.PI) * 10) / 10;
+    var utcMs = parseLocalIsoToUtcMs(curTimeIso, tzHours * 3600);
+    if (utcMs === null) return null;
+
+    var rad = Math.PI / 180;
+    var deg = 180 / Math.PI;
+    var eph = computeSolarEphemeris(utcMs);
+    var declRad = eph.declRad;
+    var latRad = latDeg * rad;
+
+    var trueSolarMin = (((curMin + eph.eotMin + 4 * lon - tzHours * 60) % 1440) + 1440) % 1440;
+    var hourAngleDeg = trueSolarMin / 4 - 180;
+    var haRad = hourAngleDeg * rad;
+
+    var sinGeomAlt = Math.max(-1, Math.min(1,
+      Math.sin(latRad) * Math.sin(declRad) +
+      Math.cos(latRad) * Math.cos(declRad) * Math.cos(haRad)
+    ));
+    var geomAltDeg = Math.asin(sinGeomAlt) * deg;
+
+    var refrDeg = 0;
+    if (geomAltDeg > 85) {
+      refrDeg = 0;
+    } else if (geomAltDeg > 5) {
+      var t = Math.tan(geomAltDeg * rad);
+      refrDeg = (58.1 / t - 0.07 / (t * t * t) + 0.000086 / Math.pow(t, 5)) / 3600;
+    } else if (geomAltDeg > -0.575) {
+      var h = geomAltDeg;
+      refrDeg = (1735 + h * (-518.2 + h * (103.4 + h * (-12.79 + h * 0.711)))) / 3600;
+    }
+    var altitudeDeg = Math.round((geomAltDeg + refrDeg) * 10) / 10;
+
+    var east = -Math.cos(declRad) * Math.sin(haRad);
+    var north = Math.cos(latRad) * Math.sin(declRad) - Math.sin(latRad) * Math.cos(declRad) * Math.cos(haRad);
+    var azimuthDeg = Math.round((((Math.atan2(east, north) * deg) + 360) % 360) * 10) / 10;
+    var compassRu = windDirectionText(azimuthDeg);
+
+    var noonSin = Math.max(-1, Math.min(1, Math.sin(latRad) * Math.sin(declRad) + Math.cos(latRad) * Math.cos(declRad)));
+    var midSin = Math.max(-1, Math.min(1, Math.sin(latRad) * Math.sin(declRad) - Math.cos(latRad) * Math.cos(declRad)));
+    var noonAltitudeDeg = Math.round((Math.asin(noonSin) * deg) * 10) / 10;
+    var midnightAltitudeDeg = Math.round((Math.asin(midSin) * deg) * 10) / 10;
+
+    var denom = Math.cos(latRad) * Math.cos(declRad);
+    var cosH0 = Math.abs(denom) > 1e-6
+      ? (Math.sin(-0.833 * rad) - Math.sin(latRad) * Math.sin(declRad)) / denom
+      : 0;
+    var solarNoonMin = (((720 - 4 * lon - eph.eotMin + tzHours * 60) % 1440) + 1440) % 1440;
+
+    var twilightPhase = 'night';
+    var twilightLabelRu = '';
+    if (geomAltDeg >= -0.833) {
+      twilightPhase = 'day';
+    } else if (geomAltDeg >= -6) {
+      twilightPhase = 'civil';
+      twilightLabelRu = 'сумерки';
+    } else if (geomAltDeg >= -12) {
+      twilightPhase = 'nautical';
+      twilightLabelRu = 'нав. сумерки';
+    } else if (geomAltDeg >= -18) {
+      twilightPhase = 'astronomical';
+      twilightLabelRu = 'астр. сумерки';
+    }
+
+    return {
+      altitudeDeg: altitudeDeg,
+      geomAltitudeDeg: Math.round(geomAltDeg * 10) / 10,
+      azimuthDeg: azimuthDeg,
+      compassRu: compassRu,
+      hourAngleDeg: Math.round(hourAngleDeg * 10) / 10,
+      declinationDeg: Math.round(eph.declDeg * 100) / 100,
+      eotMin: Math.round(eph.eotMin * 10) / 10,
+      noonAltitudeDeg: noonAltitudeDeg,
+      midnightAltitudeDeg: midnightAltitudeDeg,
+      cosH0: cosH0,
+      solarNoonMin: Math.round(solarNoonMin),
+      twilightPhase: twilightPhase,
+      twilightLabelRu: twilightLabelRu,
+      orbitCenterY: -Math.sin(latRad) * Math.sin(declRad),
+      orbitRx: Math.cos(declRad),
+      orbitRy: Math.abs(Math.cos(latRad) * Math.cos(declRad)),
+      sunX: Math.cos(declRad) * Math.sin(haRad),
+      sunY: -sinGeomAlt
+    };
+  }
+
+  function getSolarAltitudeDeg(latDeg, lonDeg, curTimeIso, utcOffsetSec) {
+    var pos = getSolarPosition(latDeg, lonDeg, curTimeIso, utcOffsetSec);
+    return pos ? pos.altitudeDeg : null;
   }
 
   function getAstroPolarStateForDate(latDeg, dateUtc) {
@@ -748,7 +850,7 @@
 
     if (!isFiniteNum(latDeg)) return null;
     for (var i = 1; i <= 200; i++) {
-      var dt = new Date(baseMs + i * 86400000);
+      var dt = new Date(baseMs + i * 86400000 + 43200000);
       if (getAstroPolarStateForDate(latDeg, dt) !== currentPolarState) {
         return {
           dateIso: dt.toISOString().slice(0, 10),
@@ -761,12 +863,52 @@
     return null;
   }
 
+  function buildAstroFields(solarPos) {
+    if (!solarPos) {
+      return {
+        altitudeDeg: null,
+        geomAltitudeDeg: null,
+        azimuthDeg: null,
+        compassRu: '',
+        hourAngleDeg: null,
+        noonAltitudeDeg: null,
+        midnightAltitudeDeg: null,
+        twilightPhase: 'night',
+        twilightLabelRu: '',
+        orbitCenterY: 0,
+        orbitRx: 1,
+        orbitRy: 1,
+        sunX: 0,
+        sunY: 1,
+        hasAstroProj: false
+      };
+    }
+    return {
+      altitudeDeg: solarPos.altitudeDeg,
+      geomAltitudeDeg: solarPos.geomAltitudeDeg,
+      azimuthDeg: solarPos.azimuthDeg,
+      compassRu: solarPos.compassRu,
+      hourAngleDeg: solarPos.hourAngleDeg,
+      noonAltitudeDeg: solarPos.noonAltitudeDeg,
+      midnightAltitudeDeg: solarPos.midnightAltitudeDeg,
+      twilightPhase: solarPos.twilightPhase,
+      twilightLabelRu: solarPos.twilightLabelRu,
+      orbitCenterY: solarPos.orbitCenterY,
+      orbitRx: solarPos.orbitRx,
+      orbitRy: solarPos.orbitRy,
+      sunX: solarPos.sunX,
+      sunY: solarPos.sunY,
+      hasAstroProj: true
+    };
+  }
+
   function getSunProgress(curTimeIso, sunriseIso, sunsetIso, daylightSec, daylightDeltaMin, opts) {
     var options = opts || {};
     var curMin = parseMinutesOfDay(curTimeIso);
     var riseMin = parseMinutesOfDay(sunriseIso);
     var setMin = parseMinutesOfDay(sunsetIso);
-    var altitudeDeg = getSolarAltitudeDeg(options.lat, options.lon, curTimeIso, options.utcOffsetSec);
+    var solarPos = getSolarPosition(options.lat, options.lon, curTimeIso, options.utcOffsetSec);
+    var astro = buildAstroFields(solarPos);
     var cityClockLabel = extractHHMM(curTimeIso);
     var isPolarNight = (isFiniteNum(daylightSec) && daylightSec <= 0) ||
       (riseMin !== null && setMin !== null && riseMin === setMin && typeof sunriseIso === 'string' && sunriseIso === sunsetIso);
@@ -774,16 +916,28 @@
 
     if (isPolarNight) {
       var pnPhase = curMin !== null ? (curMin / 1440) : 0.5;
-      var pnOrbitAngle = Math.PI / 2 - (pnPhase - 0.5) * Math.PI * 2;
+      var pnOrbitAngle = solarPos
+        ? Math.atan2(-solarPos.sunY, solarPos.sunX)
+        : (Math.PI / 2 - (pnPhase - 0.5) * Math.PI * 2);
+      if (pnOrbitAngle > 0) pnOrbitAngle = solarPos && solarPos.sunX >= 0 ? 0 : -Math.PI;
       var pnTr = findPolarTransitionDate(options.lat, curTimeIso || sunriseIso, 'polar-night', options.daily);
       var pnNextLabel = pnTr
         ? ('Первый восход ' + formatDayShort(pnTr.dateIso) + ' (через ' + formatDaysRu(pnTr.daysUntil) + ')')
         : '';
-      return {
+      if (!solarPos) {
+        var pnHaDeg = (pnPhase - 0.5) * 360;
+        var pnHaRad = (pnHaDeg * Math.PI) / 180;
+        astro.hourAngleDeg = pnHaDeg;
+        astro.orbitCenterY = 0.56;
+        astro.orbitRx = 0.88;
+        astro.orbitRy = 0.34;
+        astro.sunX = 0.88 * Math.sin(pnHaRad);
+        astro.sunY = 0.56 - 0.34 * Math.cos(pnHaRad);
+      }
+      return Object.assign({
         progress: 0,
         nightProgress: pnPhase,
         orbitAngleRad: pnOrbitAngle,
-        altitudeDeg: altitudeDeg,
         cityClockLabel: cityClockLabel,
         isDaylight: false,
         polarState: 'polar-night',
@@ -798,21 +952,32 @@
         summaryLabel: pnTr
           ? ('Полярная ночь · первый восход ' + formatDayShort(pnTr.dateIso) + ' (через ' + formatDaysRu(pnTr.daysUntil) + ')')
           : 'Полярная ночь · солнце за горизонтом'
-      };
+      }, astro);
     }
 
     if (isPolarDay) {
       var pdPhase = curMin !== null ? (curMin / 1440) : 0.5;
-      var pdOrbitAngle = Math.PI / 2 - (pdPhase - 0.5) * Math.PI * 2;
+      var pdOrbitAngle = solarPos
+        ? Math.atan2(-solarPos.sunY, solarPos.sunX)
+        : (Math.PI / 2 - (pdPhase - 0.5) * Math.PI * 2);
       var pdTr = findPolarTransitionDate(options.lat, curTimeIso || sunriseIso, 'polar-day', options.daily);
       var pdNextLabel = pdTr
         ? ('Первый закат ' + formatDayShort(pdTr.dateIso) + ' (через ' + formatDaysRu(pdTr.daysUntil) + ')')
         : '';
-      return {
+      if (!solarPos) {
+        var pdHaDeg = (pdPhase - 0.5) * 360;
+        var pdHaRad = (pdHaDeg * Math.PI) / 180;
+        astro.hourAngleDeg = pdHaDeg;
+        astro.orbitCenterY = -0.56;
+        astro.orbitRx = 0.88;
+        astro.orbitRy = 0.34;
+        astro.sunX = 0.88 * Math.sin(pdHaRad);
+        astro.sunY = -0.56 - 0.34 * Math.cos(pdHaRad);
+      }
+      return Object.assign({
         progress: Math.max(0.05, Math.min(0.95, pdPhase)),
         nightProgress: 0,
         orbitAngleRad: pdOrbitAngle,
-        altitudeDeg: altitudeDeg,
         cityClockLabel: cityClockLabel,
         isDaylight: true,
         polarState: 'polar-day',
@@ -827,7 +992,7 @@
         summaryLabel: pdTr
           ? ('Полярный день · первый закат ' + formatDayShort(pdTr.dateIso) + ' (через ' + formatDaysRu(pdTr.daysUntil) + ')')
           : 'Полярный день · солнце не заходит (24ч)'
-      };
+      }, astro);
     }
 
     var durationMin = isFiniteNum(daylightSec)
@@ -844,11 +1009,10 @@
     if (curMin === null || riseMin === null || setMin === null || setMin <= riseMin) {
       var fallbackParts = [];
       if (durationLabel) fallbackParts.push('день ' + durationLabel + (deltaLabel ? ' (' + deltaLabel + ')' : ''));
-      return {
+      return Object.assign({
         progress: 0,
         nightProgress: 0.5,
         orbitAngleRad: -Math.PI / 2,
-        altitudeDeg: altitudeDeg,
         cityClockLabel: cityClockLabel,
         isDaylight: false,
         polarState: 'normal',
@@ -861,7 +1025,7 @@
         durationLabel: durationLabel,
         deltaLabel: deltaLabel,
         summaryLabel: fallbackParts.join(' · ')
-      };
+      }, astro);
     }
 
     var isDaylight = curMin >= riseMin && curMin <= setMin;
@@ -883,15 +1047,34 @@
       remainingLabel = 'До рассвета ' + formatDurationMinutes(toRise);
     }
 
+    if (solarPos) {
+      var rawAng = Math.atan2(-solarPos.sunY, solarPos.sunX);
+      if (isDaylight) {
+        orbitAngleRad = rawAng >= 0 ? rawAng : (solarPos.sunX >= 0 ? 0 : Math.PI);
+      } else {
+        orbitAngleRad = rawAng <= 0 ? rawAng : (solarPos.sunX >= 0 ? 0 : -Math.PI);
+      }
+    } else {
+      var midday = (riseMin + setMin) / 2;
+      var fbHaDeg = (((curMin - midday) / 4 + 540) % 360) - 180;
+      var fbHaRad = (fbHaDeg * Math.PI) / 180;
+      var h0Rad = Math.max(0.05, Math.min(Math.PI - 0.05, ((setMin - riseMin) / 1440) * Math.PI));
+      astro.hourAngleDeg = Math.round(fbHaDeg * 10) / 10;
+      astro.orbitRx = 0.94;
+      astro.orbitRy = 0.70;
+      astro.orbitCenterY = 0.70 * Math.cos(h0Rad);
+      astro.sunX = astro.orbitRx * Math.sin(fbHaRad);
+      astro.sunY = astro.orbitCenterY - astro.orbitRy * Math.cos(fbHaRad);
+    }
+
     var summaryParts = [];
     if (remainingLabel) summaryParts.push(remainingLabel);
     if (durationLabel) summaryParts.push('день ' + durationLabel + (deltaLabel ? ' (' + deltaLabel + ')' : ''));
 
-    return {
+    return Object.assign({
       progress: progress,
       nightProgress: nightProgress,
       orbitAngleRad: orbitAngleRad,
-      altitudeDeg: altitudeDeg,
       cityClockLabel: cityClockLabel,
       isDaylight: isDaylight,
       polarState: 'normal',
@@ -904,7 +1087,7 @@
       durationLabel: durationLabel,
       deltaLabel: deltaLabel,
       summaryLabel: summaryParts.join(' · ')
-    };
+    }, astro);
   }
 
   var MOON_PHASE_NAMES = [
@@ -950,6 +1133,7 @@
     // 1. Precipitation timing in next 12 hours
     var precipSlotIdx = -1;
     var isSnow = false;
+    var isDrizzle = false;
     var hasFreezing = cur.weatherCode === 56 || cur.weatherCode === 57 || cur.weatherCode === 66 || cur.weatherCode === 67;
     var hasPrecipAny = false;
     var minH = isFiniteNum(cur.temp) ? cur.temp : Infinity;
@@ -973,19 +1157,30 @@
         hasPrecipAny = true;
         if (precipSlotIdx === -1) {
           precipSlotIdx = i;
-          isSnow = Core_isSnowCode(h.weatherCode) || (isFiniteNum(h.temp) && h.temp <= 0.5);
+          var curHasPrecipCode = Core_isSnowCode(cur.weatherCode) || Core_isLiquidPrecipCode(cur.weatherCode);
+          var codeToUse = (i === 0 && curHasPrecipCode) ? cur.weatherCode : h.weatherCode;
+          isSnow = Core_isSnowCode(codeToUse) || (!Core_isLiquidPrecipCode(codeToUse) && isFiniteNum(h.temp) && h.temp <= 0.5);
+          isDrizzle = !isSnow && Core_isDrizzleCode(codeToUse);
         }
       }
     }
 
     if (precipSlotIdx === 0) {
-      var nowLabel = isSnow ? 'Сейчас снег' : 'Сейчас дождь';
+      var nowLabel = isSnow ? 'Сейчас снег' : (isDrizzle ? 'Сейчас морось' : 'Сейчас дождь');
       chips.push({ text: nowLabel, tone: 'info' });
-      summaryParts.push(isSnow ? 'Ожидается снег, одевайтесь теплее.' : 'Идут осадки — пригодится зонт.');
+      summaryParts.push(
+        isSnow
+          ? 'Ожидается снег, одевайтесь теплее.'
+          : (isDrizzle ? 'Идёт морось — пригодится капюшон или зонт.' : 'Идут осадки — пригодится зонт.')
+      );
     } else if (precipSlotIdx > 0) {
       var whenTime = hourly[precipSlotIdx].label;
-      chips.push({ text: (isSnow ? 'Снег с ' : 'Дождь с ') + whenTime, tone: 'info' });
-      summaryParts.push((isSnow ? 'Снег возможен около ' : 'Дождь вероятен с ') + whenTime + ' — возьмите зонт.');
+      chips.push({ text: (isSnow ? 'Снег с ' : (isDrizzle ? 'Морось с ' : 'Дождь с ')) + whenTime, tone: 'info' });
+      summaryParts.push(
+        isSnow
+          ? ('Снег возможен около ' + whenTime + ' — одевайтесь теплее.')
+          : (isDrizzle ? ('Морось вероятна с ' + whenTime + ' — пригодится капюшон или зонт.') : ('Дождь вероятен с ' + whenTime + ' — возьмите зонт.'))
+      );
     }
 
     // 2. Black ice / freezing rain risk
@@ -1213,6 +1408,14 @@
     return (code >= 71 && code <= 77) || code === 85 || code === 86;
   }
 
+  function Core_isDrizzleCode(code) {
+    return code >= 51 && code <= 57;
+  }
+
+  function Core_isLiquidPrecipCode(code) {
+    return (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 95 && code <= 99);
+  }
+
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Core = {
     APP_VERSION: APP_VERSION,
@@ -1229,7 +1432,9 @@
     formatClockFromTimestamp: formatClockFromTimestamp,
     formatPressureTrend: formatPressureTrend,
     solarDeclinationDeg: solarDeclinationDeg,
+    equationOfTimeMin: equationOfTimeMin,
     getCityNowIso: getCityNowIso,
+    getSolarPosition: getSolarPosition,
     getSolarAltitudeDeg: getSolarAltitudeDeg,
     findPolarTransitionDate: findPolarTransitionDate,
     formatDaysRu: formatDaysRu,
