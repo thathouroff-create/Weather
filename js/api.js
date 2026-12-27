@@ -231,11 +231,76 @@
     });
   }
 
+  async function fetchExtendedForecast(lat, lon, opts) {
+    var options = opts || {};
+    var rLat = roundCoord(lat);
+    var rLon = roundCoord(lon);
+    var detParams = [
+      'latitude=' + encodeURIComponent(String(rLat)),
+      'longitude=' + encodeURIComponent(String(rLon)),
+      'daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max',
+      'wind_speed_unit=ms',
+      'timezone=auto',
+      'forecast_days=16'
+    ].join('&');
+    var ensParams = [
+      'latitude=' + encodeURIComponent(String(rLat)),
+      'longitude=' + encodeURIComponent(String(rLon)),
+      'daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code,wind_speed_10m_max',
+      'models=gfs_seamless',
+      'wind_speed_unit=ms',
+      'timezone=auto',
+      'forecast_days=30'
+    ].join('&');
+
+    var detUrl = 'https://api.open-meteo.com/v1/forecast?' + detParams;
+    var ensUrl = 'https://ensemble-api.open-meteo.com/v1/ensemble?' + ensParams;
+    var detKey = 'det16_' + rLat.toFixed(3) + '_' + rLon.toFixed(3);
+    var ensKey = 'ens30_' + rLat.toFixed(3) + '_' + rLon.toFixed(3);
+
+    var detErr = null;
+    var ensErr = null;
+    var detPromise = fetchJson(detUrl, {
+      signal: options.signal,
+      timeoutMs: 9000,
+      cacheKey: detKey,
+      force: Boolean(options.force)
+    }).then(function (raw) {
+      if (raw && raw.error) throw new Error(raw.reason || 'Ошибка Open-Meteo 16d');
+      return raw;
+    }).catch(function (err) {
+      if (err && err.name === 'AbortError') throw err;
+      detErr = err;
+      return null;
+    });
+
+    var ensPromise = fetchJson(ensUrl, {
+      signal: options.signal,
+      timeoutMs: 10000,
+      cacheKey: ensKey,
+      force: Boolean(options.force)
+    }).then(function (raw) {
+      if (raw && raw.error) throw new Error(raw.reason || 'Ошибка Open-Meteo 30d');
+      return raw;
+    }).catch(function (err) {
+      if (err && err.name === 'AbortError') throw err;
+      ensErr = err;
+      return null;
+    });
+
+    var res = await Promise.all([detPromise, ensPromise]);
+    if (!res[0] && !res[1]) {
+      throw detErr || ensErr || new Error('Не удалось загрузить расширенный прогноз');
+    }
+    return { det: res[0], ens: res[1] };
+  }
+
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Api = {
     roundCoord: roundCoord,
     clearMemCache: clearMemCache,
     fetchWeather: fetchWeather,
+    fetchExtendedForecast: fetchExtendedForecast,
     fetchCurrentBatch: fetchCurrentBatch,
     fetchAqi: fetchAqi,
     searchCities: searchCities,
