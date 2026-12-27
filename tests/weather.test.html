@@ -340,6 +340,13 @@
           }
           assert('AQI rapid 4x toggle keeps aria-expanded=false and marginTop=0px', rapidOk);
 
+          var fxAurora = doc.querySelector('.fx-aurora');
+          var fxAuroraStyle = fxAurora ? win.getComputedStyle(fxAurora) : null;
+          assert('Atmospheric .fx-aurora uses bounded ellipse gradients and bottom=0px (no 480px seam)',
+            Boolean(fxAuroraStyle && /radial-gradient\((?:ellipse\s+)?\d+%\s+\d+%\s+at\s+/i.test(fxAuroraStyle.backgroundImage) && fxAuroraStyle.backgroundImage.indexOf('circle') === -1 && fxAuroraStyle.bottom === '0px'),
+            fxAuroraStyle ? (fxAuroraStyle.bottom + ' / ' + fxAuroraStyle.backgroundImage) : 'missing'
+          );
+
           fetch('../manifest.json')
             .then(function (r) { return r.json(); })
             .then(function (man) {

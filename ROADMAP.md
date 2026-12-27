@@ -1,8 +1,12 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.3.0`
+- **Актуальная версия**: `v1.3.1`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
+
+## ✅ Milestone 3.1 — `v1.3.1` (Удаление горизонтального шва `.weather-bg` на мобильных)
+- [x] Ограничены по высоте градиенты `.fx-aurora`, `.fx-clouds`, `.fx-glow`, `.fx-fog`, `.fx-lightning` и добавлено мягкое затухание `.fx-rain`/`.fx-snow` — при раскрытии AQI на мобильных нет стыка на `480px`.
+- [x] Добавлен регрессионный тест в `tests/weather.test.html`.
 
 ## ✅ Milestone 1 — `v1.1.0` (Hardening & PWA Compliance)
 - [x] Добавлен `<meta http-equiv="Content-Security-Policy">` и удалён `index.html.bak`.
