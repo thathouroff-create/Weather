@@ -296,6 +296,7 @@ button {
   padding: 0.55rem 0.8rem;
   border-radius: 0.7rem;
   text-align: left;
+  cursor: pointer;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -331,6 +332,8 @@ button {
 .btn:active { transform: scale(0.97); }
 .btn-sm { min-height: 38px; padding: 0.35rem 0.75rem; font-size: 0.82rem; }
 .btn-icon { width: 44px; height: 44px; padding: 0; border-radius: 50%; flex-shrink: 0; }
+.theme-icon-slot { display: inline-flex; align-items: center; justify-content: center; color: #fbbf24; }
+[data-theme="light"] .theme-icon-slot { color: #1d4ed8; }
 .btn-primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
 .btn-primary:hover { filter: brightness(1.08); border-color: transparent; }
 .btn-ghost { background: transparent; border-color: transparent; }
@@ -548,6 +551,16 @@ button {
   animation: snowDrift 6.5s linear infinite;
 }
 
+[data-theme="light"] .main-card[data-weather="snow"] .fx-snow {
+  opacity: 0.82;
+  background-image:
+    radial-gradient(2.5px 2.5px at 18% 24%, rgba(14, 165, 233, 0.45) 50%, transparent 100%),
+    radial-gradient(3.5px 3.5px at 56% 12%, rgba(2, 132, 199, 0.36) 50%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 82% 38%, rgba(14, 165, 233, 0.42) 50%, transparent 100%),
+    radial-gradient(3px 3px at 34% 66%, rgba(2, 132, 199, 0.38) 50%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 72% 78%, rgba(14, 165, 233, 0.42) 50%, transparent 100%);
+}
+
 .main-card[data-weather="fog"] .fx-fog {
   opacity: 0.68;
   background: linear-gradient(180deg, transparent 0%, rgba(148, 163, 184, 0.24) 58%, rgba(148, 163, 184, 0.38) 100%);
@@ -642,6 +655,43 @@ button {
 
 .city-meta:empty { display: none; }
 
+.refresh-inline-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-subtle);
+  flex-shrink: 0;
+  transition: color var(--transition), background var(--transition);
+}
+
+.refresh-inline-btn:hover {
+  color: var(--accent-secondary);
+  background: var(--surface-subtle);
+}
+
+.refresh-inline-btn.is-spinning svg {
+  animation: slowSpin 0.8s linear infinite;
+}
+
+.aqi-chevron-svg {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  transition: transform 0.22s ease;
+}
+
+.mini-card-btn[aria-expanded="true"] .aqi-chevron-svg {
+  transform: rotate(180deg);
+}
+
+.ui-svg {
+  display: inline-block;
+  flex-shrink: 0;
+}
+
 .favorite-btn {
   min-width: 44px;
   min-height: 44px;
@@ -716,6 +766,7 @@ button {
 }
 
 .wx-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+[data-theme="light"] .wx-svg { filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.12)); }
 #main-icon-slot .wx-svg .icon-sun { transform-origin: center; animation: slowFloat 5.5s ease-in-out infinite; }
 #main-icon-slot .wx-svg .icon-rays { transform-origin: 32px 32px; animation: slowSpin 24s linear infinite; }
 #main-icon-slot .wx-svg .icon-cloud-front { animation: cloudSwayFront 5s ease-in-out infinite; }
@@ -760,7 +811,23 @@ button {
   font-size: 0.85rem;
   color: var(--text-muted);
   margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
 }
+
+.sun-event {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.sun-event-icon { flex-shrink: 0; }
+.sun-event-rise { color: #f59e0b; }
+.sun-event-set { color: #94a3b8; }
+[data-theme="light"] .sun-event-set { color: #475569; }
 
 .sep { margin: 0 0.45rem; opacity: 0.65; }
 
@@ -860,9 +927,10 @@ button {
 }
 
 .aqi-component {
-  display: flex;
-  flex-direction: column;
-  gap: 0.32rem;
+  display: grid;
+  grid-template-rows: auto auto 6px 1fr;
+  align-items: start;
+  gap: 0.36rem;
   padding: 0.65rem 0.75rem;
   border-radius: 0.7rem;
   background: var(--surface);
@@ -892,20 +960,27 @@ button {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.45rem;
-  flex-wrap: wrap;
+  gap: 0.35rem;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .aqi-component-value {
   font-weight: 800;
   font-family: var(--font-mono);
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .aqi-component-norm {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: var(--text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .aqi-meter {
@@ -1019,10 +1094,46 @@ button {
   gap: 0.25rem;
 }
 
+@media (min-width: 1200px) {
+  .hourly-scroll {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 0.55rem;
+    overflow-x: visible;
+    padding-bottom: 0.15rem;
+  }
+  .hourly-card {
+    min-width: 0;
+    padding: 0.75rem 0.35rem;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (max-width: 1199px) {
+  .hourly-scroll.no-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--glass-border) transparent;
+  }
+  .hourly-scroll.no-scrollbar::-webkit-scrollbar {
+    display: block;
+    height: 6px;
+  }
+  .hourly-scroll.no-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--glass-border);
+    border-radius: 999px;
+  }
+}
+
 .hourly-time { font-size: 0.76rem; color: var(--text-muted); font-weight: 600; }
 .hourly-icon { width: 42px; height: 42px; }
 .hourly-temp { font-weight: 800; font-size: 1.05rem; }
-.hourly-precip { font-size: 0.72rem; color: var(--accent-secondary); font-weight: 600; }
+.hourly-precip {
+  font-size: 0.72rem;
+  color: var(--accent-secondary);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
 
 /* Chart */
 .chart-section { padding: 1.15rem 1rem 1rem; }
@@ -1143,7 +1254,18 @@ button {
 .daily-icon { width: 48px; height: 48px; }
 .daily-temp { font-weight: 800; font-size: 1.25rem; }
 .daily-range { font-size: 0.78rem; color: var(--text-subtle); }
-.daily-precip { font-size: 0.74rem; color: var(--accent-secondary); font-weight: 600; }
+.daily-precip {
+  font-size: 0.74rem;
+  color: var(--accent-secondary);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+}
+.daily-precip.is-dry {
+  color: var(--text-subtle);
+  font-weight: 500;
+}
 
 /* Skeletons */
 .skeleton {
@@ -1166,7 +1288,12 @@ button {
   margin: 2rem auto;
 }
 
-.error-icon { font-size: 2.6rem; margin-bottom: 0.75rem; }
+.error-icon {
+  color: #f59e0b;
+  margin-bottom: 0.75rem;
+  display: flex;
+  justify-content: center;
+}
 .error-message { color: var(--text-muted); margin-bottom: 1.25rem; }
 
 /* Install Modal */
