@@ -26,6 +26,16 @@
 </head>
 <body data-weather="cloudy" data-night="false" data-temp-band="mild">
   <div class="container">
+    <div id="ptr-indicator" class="ptr-indicator" aria-hidden="true">
+      <span id="ptr-icon" class="ptr-icon">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="4" x2="12" y2="19"></line>
+          <polyline points="6 13 12 19 18 13"></polyline>
+        </svg>
+      </span>
+      <span id="ptr-text" class="ptr-text">Потяните вниз для обновления</span>
+    </div>
+
     <header class="header">
       <a href="./" class="logo" aria-label="SkyCast — на главную">
         <span class="logo-accent">Sky</span>Cast
@@ -114,6 +124,7 @@
     </div>
 
     <nav id="favorites-bar" class="favorites-bar hidden" aria-label="Избранные города"></nav>
+    <section id="favorites-compare" class="favorites-compare hidden" aria-label="Сравнение избранных городов"></section>
 
     <div id="loader" aria-live="polite" aria-busy="true">
       <span class="sr-only">Загрузка прогноза погоды…</span>
@@ -208,6 +219,7 @@
                 <div class="main-card-weather">
                   <div id="main-icon-slot" class="weather-icon-slot"></div>
                   <div id="current-temp" class="temp-display">—°</div>
+                  <div id="solar-arc-slot" class="solar-arc-slot"></div>
                   <p class="sunrise-sunset">
                     <span class="sun-event">
                       <svg class="sun-event-icon sun-event-rise" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity="0.25"></circle><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"></line><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"></line><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"></line></svg>
@@ -219,7 +231,16 @@
                       <span id="sunset">—</span>
                     </span>
                   </p>
+                  <div id="astro-meta" class="astro-meta">
+                    <span id="astro-summary"></span>
+                    <span id="moon-badge" class="moon-badge"></span>
+                  </div>
                 </div>
+              </div>
+
+              <div id="weather-briefing" class="weather-briefing hidden">
+                <p id="briefing-summary" class="briefing-summary"></p>
+                <div id="briefing-chips" class="briefing-chips"></div>
               </div>
 
               <div id="aqi-details" class="aqi-details" aria-hidden="true">
@@ -237,6 +258,8 @@
                   </div>
                 </div>
               </div>
+
+              <div id="swipe-dots" class="swipe-dots hidden" aria-hidden="true"></div>
             </div>
           </article>
         </div>
@@ -253,16 +276,19 @@
                 <span id="wind-speed">—</span>
                 <span id="wind-unit" class="detail-unit">м/с</span>
               </div>
+              <div id="wind-gusts" class="detail-sub"></div>
             </div>
 
             <div class="detail-card glass">
               <span class="detail-label">Давление</span>
               <div id="pressure" class="detail-value-sm">—</div>
+              <div id="pressure-trend" class="detail-sub"></div>
             </div>
 
             <div class="detail-card glass">
               <span class="detail-label">Влажность</span>
               <div id="humidity" class="detail-value">—</div>
+              <div id="dew-point" class="detail-sub"></div>
             </div>
 
             <div class="detail-card glass">
@@ -292,15 +318,21 @@
       <section class="mb-lg" aria-labelledby="chart-title">
         <div class="glass-lg chart-section">
           <div class="chart-head">
-            <h2 id="chart-title" class="section-title">Температурный тренд на 6 дней</h2>
+            <div class="chart-title-row">
+              <h2 id="chart-title" class="section-title">Температурный тренд на 6 дней</h2>
+              <div id="chart-mode-tabs" class="segmented-control" role="tablist" aria-label="Режим графика">
+                <button id="chart-tab-24h" type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="hourly">24 часа</button>
+                <button id="chart-tab-6d" type="button" class="seg-btn is-active" role="tab" aria-selected="true" data-mode="daily">6 дней</button>
+              </div>
+            </div>
             <div class="chart-legend" aria-label="Обозначения линий графика">
               <span class="legend-item">
                 <span class="legend-swatch legend-swatch-max" aria-hidden="true"></span>
-                Днём (макс.)
+                <span id="legend-max-label">Днём (макс.)</span>
               </span>
               <span class="legend-item">
                 <span class="legend-swatch legend-swatch-min" aria-hidden="true"></span>
-                Ночью (мин.)
+                <span id="legend-min-label">Ночью (мин.)</span>
               </span>
             </div>
           </div>
@@ -316,12 +348,13 @@
       <section class="mb-lg" aria-labelledby="daily-title">
         <h2 id="daily-title" class="section-title">Прогноз на 6 дней</h2>
         <div id="forecast-grid" class="daily-grid" role="list"></div>
+        <div id="day-breakdown" class="day-breakdown glass hidden" aria-live="polite"></div>
       </section>
     </main>
 
     <footer class="footer">
       <p>
-        <span id="app-version">SkyCast v1.3.1</span>
+        <span id="app-version">SkyCast v1.4.0</span>
         <span class="sep">·</span>
         Данные:
         <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>

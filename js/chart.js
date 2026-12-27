@@ -66,7 +66,10 @@
   }
 
   function draw(nowTs) {
-    if (!boundCanvas || !lastState || !lastState.days || !lastState.days.length) return false;
+    var hasData = lastState && (lastState.mode === 'hourly'
+      ? (Array.isArray(lastState.hourly) && lastState.hourly.length)
+      : (Array.isArray(lastState.days) && lastState.days.length));
+    if (!boundCanvas || !hasData) return false;
     var rect = boundCanvas.getBoundingClientRect();
     var w = Math.floor(rect.width);
     var h = Math.floor(rect.height);
@@ -84,6 +87,10 @@
     if (!ctx) return false;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+
+    if (lastState.mode === 'hourly') {
+      return drawHourly(ctx, w, h, nowTs);
+    }
 
     var colors = palette(lastState.isDark);
     var Core = root.SkyCast.Core;
@@ -283,6 +290,209 @@
     return stillAnimating;
   }
 
+  function drawHourly(ctx, w, h, nowTs) {
+    var items = lastState.hourly || [];
+    if (!items.length) return false;
+    var colors = palette(lastState.isDark);
+    var Core = root.SkyCast.Core;
+
+    if (selectedIndex >= items.length) selectedIndex = items.length - 1;
+    if (selectedIndex < 0) selectedIndex = 0;
+
+    var validVals = [];
+    for (var vi = 0; vi < items.length; vi++) {
+      if (typeof items[vi].temp === 'number' && Number.isFinite(items[vi].temp)) {
+        validVals.push(items[vi].temp);
+      }
+    }
+    if (!validVals.length) return false;
+
+    var dataMin = Math.min.apply(null, validVals);
+    var dataMax = Math.max.apply(null, validVals);
+    var midVal = (dataMin + dataMax) / 2;
+    var span = dataMax - dataMin;
+    if (span < 2) {
+      dataMin -= 1.5;
+      dataMax += 1.5;
+      span = dataMax - dataMin;
+    } else {
+      dataMin -= span * 0.22;
+      dataMax += span * 0.24;
+      span = dataMax - dataMin;
+    }
+
+    var padL = w < 380 ? 34 : 44;
+    var padR = w < 380 ? 16 : 24;
+    var padT = 26;
+    var padB = 42;
+    var plotW = Math.max(10, w - padL - padR);
+    var plotH = Math.max(20, h - padT - padB);
+    var innerPadX = w < 420 ? 12 : 18;
+    var pointSpanW = Math.max(10, plotW - innerPadX * 2);
+
+    function yFor(val) {
+      return padT + ((dataMax - val) / span) * plotH;
+    }
+
+    var pts = [];
+    var minIdx = 0;
+    var maxIdx = 0;
+    for (var i = 0; i < items.length; i++) {
+      var x = items.length === 1 ? padL + plotW / 2 : padL + innerPadX + (i / (items.length - 1)) * pointSpanW;
+      var rawT = (typeof items[i].temp === 'number' && Number.isFinite(items[i].temp)) ? items[i].temp : null;
+      var plotT = rawT !== null ? rawT : midVal;
+      if (rawT !== null) {
+        if (typeof items[minIdx].temp !== 'number' || rawT < items[minIdx].temp) minIdx = i;
+        if (typeof items[maxIdx].temp !== 'number' || rawT > items[maxIdx].temp) maxIdx = i;
+      }
+      pts.push({
+        x: x,
+        y: yFor(plotT),
+        v: Core.convertTemp(rawT),
+        prob: typeof items[i].precipProb === 'number' ? items[i].precipProb : 0,
+        mm: typeof items[i].precipMm === 'number' ? items[i].precipMm : 0
+      });
+    }
+
+    var targetX = pts[selectedIndex].x;
+    var stillAnimating = false;
+    if (animX === null || prefersReducedMotion()) {
+      animX = targetX;
+      animTargetX = targetX;
+      animStartTime = 0;
+    } else if (animStartTime > 0) {
+      var elapsed = (nowTs || performance.now()) - animStartTime;
+      var t = Math.min(1, Math.max(0, elapsed / ANIM_DURATION_MS));
+      var eased = 1 - Math.pow(1 - t, 3);
+      animX = animFromX + (targetX - animFromX) * eased;
+      if (t < 1) {
+        stillAnimating = true;
+      } else {
+        animX = targetX;
+        animStartTime = 0;
+      }
+    } else {
+      animX = targetX;
+    }
+
+    // Horizontal grid
+    ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    var steps = 3;
+    for (var s = 0; s <= steps; s++) {
+      var gv = dataMin + (span * s) / steps;
+      var gy = yFor(gv);
+      ctx.strokeStyle = colors.grid;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, gy);
+      ctx.lineTo(w - padR, gy);
+      ctx.stroke();
+
+      ctx.fillStyle = colors.muted;
+      ctx.fillText(Math.round(gv) + '°', padL - 8, gy);
+    }
+
+    // Precipitation probability & mm bars at bottom of plot area
+    var barMaxH = plotH * 0.36;
+    var barW = Math.max(5, Math.min(14, pointSpanW / Math.max(1, items.length) * 0.56));
+    var baseY = padT + plotH;
+    for (var bi = 0; bi < pts.length; bi++) {
+      var pObj = pts[bi];
+      if (pObj.prob < 15 && pObj.mm < 0.1) continue;
+      var ratio = Math.max(pObj.prob / 100, Math.min(1, pObj.mm / 4));
+      var bh = Math.max(4, barMaxH * ratio);
+      var bx = pObj.x - barW / 2;
+      var by = baseY - bh;
+      ctx.fillStyle = bi === selectedIndex
+        ? (lastState.isDark ? 'rgba(56, 189, 248, 0.52)' : 'rgba(2, 132, 199, 0.42)')
+        : (lastState.isDark ? 'rgba(56, 189, 248, 0.28)' : 'rgba(2, 132, 199, 0.20)');
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(bx, by, barW, bh, [3, 3, 0, 0]);
+      } else {
+        ctx.rect(bx, by, barW, bh);
+      }
+      ctx.fill();
+    }
+
+    // Smooth temperature area fill
+    if (pts.length > 1) {
+      ctx.beginPath();
+      traceSmoothLine(ctx, pts);
+      ctx.lineTo(pts[pts.length - 1].x, baseY);
+      ctx.lineTo(pts[0].x, baseY);
+      ctx.closePath();
+      var grad = ctx.createLinearGradient(0, padT, 0, baseY);
+      grad.addColorStop(0, colors.fillTop);
+      grad.addColorStop(1, colors.fillBottom);
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    // Temperature curve
+    ctx.beginPath();
+    traceSmoothLine(ctx, pts);
+    ctx.strokeStyle = colors.maxLine;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Vertical glide guide line
+    ctx.save();
+    ctx.strokeStyle = colors.guide;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(animX, pts[selectedIndex].y + 8);
+    ctx.lineTo(animX, baseY + 4);
+    ctx.stroke();
+    ctx.restore();
+
+    // Points & adaptive labels
+    var stride = w < 380 ? 4 : 3;
+    for (var k = 0; k < items.length; k++) {
+      var isSel = k === selectedIndex;
+      if (isSel) {
+        ctx.beginPath();
+        ctx.arc(pts[k].x, pts[k].y, 11, 0, Math.PI * 2);
+        ctx.fillStyle = colors.halo;
+        ctx.fill();
+      }
+
+      if (isSel || k % stride === 0 || k === items.length - 1) {
+        ctx.beginPath();
+        ctx.arc(pts[k].x, pts[k].y, isSel ? 6 : 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = colors.maxLine;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = colors.pointBorder;
+        ctx.stroke();
+      }
+
+      var showTempLabel = isSel || (k === maxIdx && Math.abs(k - selectedIndex) >= 2) || (k === minIdx && Math.abs(k - selectedIndex) >= 2 && minIdx !== maxIdx);
+      if (showTempLabel) {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.font = isSel ? '800 13px system-ui, -apple-system, sans-serif' : '700 11px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = isSel ? colors.text : colors.muted;
+        ctx.fillText(pts[k].v === null ? '—°' : pts[k].v + '°', pts[k].x, pts[k].y - (isSel ? 10 : 7));
+      }
+
+      var showTimeLabel = isSel || (k % stride === 0 && Math.abs(k - selectedIndex) >= 2) || (k === items.length - 1 && Math.abs(k - selectedIndex) >= 2);
+      if (showTimeLabel) {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = isSel ? '800 11.5px system-ui, -apple-system, sans-serif' : '600 10.5px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = isSel ? colors.text : colors.muted;
+        ctx.fillText(items[k].label, pts[k].x, baseY + 10);
+      }
+    }
+
+    lastState._pts = pts;
+    return stillAnimating;
+  }
+
   function frameStep(ts) {
     rafId = 0;
     var more = draw(ts);
@@ -325,8 +535,9 @@
   }
 
   function commitSelection(idx) {
-    if (!lastState || !lastState.days || !lastState.days.length) return;
-    var clamped = Math.max(0, Math.min(lastState.days.length - 1, idx));
+    var list = lastState ? (lastState.mode === 'hourly' ? lastState.hourly : lastState.days) : null;
+    if (!list || !list.length) return;
+    var clamped = Math.max(0, Math.min(list.length - 1, idx));
     if (clamped === selectedIndex) return;
     selectedIndex = clamped;
     startGlideTo(clamped);
@@ -343,7 +554,8 @@
   }
 
   function handleKeyDown(ev) {
-    if (!lastState || !lastState.days || !lastState.days.length) return;
+    var list = lastState ? (lastState.mode === 'hourly' ? lastState.hourly : lastState.days) : null;
+    if (!list || !list.length) return;
     if (ev.key === 'ArrowRight') {
       ev.preventDefault();
       commitSelection(selectedIndex + 1);
@@ -355,7 +567,7 @@
       commitSelection(0);
     } else if (ev.key === 'End') {
       ev.preventDefault();
-      commitSelection(lastState.days.length - 1);
+      commitSelection(list.length - 1);
     }
   }
 
@@ -392,8 +604,9 @@
   }
 
   function setSelected(index) {
-    if (!lastState || !lastState.days || !lastState.days.length) return;
-    var clamped = Math.max(0, Math.min(lastState.days.length - 1, Number(index) || 0));
+    var list = lastState ? (lastState.mode === 'hourly' ? lastState.hourly : lastState.days) : null;
+    if (!list || !list.length) return;
+    var clamped = Math.max(0, Math.min(list.length - 1, Number(index) || 0));
     if (clamped !== selectedIndex) {
       selectedIndex = clamped;
       startGlideTo(clamped);
@@ -416,7 +629,34 @@
     animStartTime = 0;
     var maxDays = root.SkyCast.Core.FORECAST_DAYS || 6;
     lastState = {
+      mode: 'daily',
       days: days.slice(0, maxDays),
+      hourly: [],
+      isDark: Boolean(isDark),
+      _pts: []
+    };
+    scheduleDraw();
+  }
+
+  function renderHourly(canvas, hourly24, isDark, opts) {
+    if (!canvas || !Array.isArray(hourly24) || !hourly24.length) return;
+    bindEvents(canvas);
+    var options = opts || {};
+    if (typeof options.onSelect === 'function') {
+      onSelectCallback = options.onSelect;
+    }
+    var slice = hourly24.slice(0, 24);
+    if (typeof options.selectedIndex === 'number') {
+      selectedIndex = Math.max(0, Math.min(slice.length - 1, options.selectedIndex));
+    } else if (selectedIndex >= slice.length) {
+      selectedIndex = 0;
+    }
+    animX = null;
+    animStartTime = 0;
+    lastState = {
+      mode: 'hourly',
+      days: [],
+      hourly: slice,
       isDark: Boolean(isDark),
       _pts: []
     };
@@ -426,6 +666,7 @@
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Chart = {
     render: render,
+    renderHourly: renderHourly,
     setSelected: setSelected,
     redraw: scheduleDraw
   };
