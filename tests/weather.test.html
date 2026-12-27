@@ -162,6 +162,92 @@
       assert('getSunProgress detects Polar Day (daylightSec=86400)',
         sunPolarDay.polarState === 'polar-day' && sunPolarDay.isDaylight === true && /Полярный день/.test(sunPolarDay.summaryLabel)
       );
+
+      // ---- 3c. v1.5.0 360° Solar Orbit, Polar Transition Dates & 30-Day Normalization ----
+      var declWinter = Core.solarDeclinationDeg(new Date(Date.UTC(2026, 11, 21)));
+      assert('solarDeclinationDeg winter solstice near -23.4°', declWinter < -22.5 && declWinter > -24.0, String(declWinter));
+      var cityNow = Core.getCityNowIso(10800, '', Date.UTC(2026, 11, 27, 17, 4));
+      assert('getCityNowIso formats UTC+3 clock cleanly', cityNow === '2026-12-27T20:04', cityNow);
+      var altNoon = Core.getSolarAltitudeDeg(55.756, 37.617, '2026-06-21T12:30', 10800);
+      var altNight = Core.getSolarAltitudeDeg(55.756, 37.617, '2026-12-27T20:04', 10800);
+      assert('getSolarAltitudeDeg positive at June noon and negative at Dec night', altNoon > 50 && altNight < -20, altNoon + '/' + altNight);
+
+      var murmanskNext = Core.findPolarTransitionDate(68.971, '2026-12-27', 'polar-night');
+      assert('findPolarTransitionDate Murmansk polar-night -> 2027-01-11 (15d)',
+        Boolean(murmanskNext && murmanskNext.dateIso === '2027-01-11' && murmanskNext.daysUntil === 15),
+        murmanskNext ? (murmanskNext.dateIso + '/' + murmanskNext.daysUntil) : 'null'
+      );
+      var mcMurdoNext = Core.findPolarTransitionDate(-77.842, '2026-12-27', 'polar-day');
+      assert('findPolarTransitionDate McMurdo polar-day -> 2027-02-20 (55d)',
+        Boolean(mcMurdoNext && mcMurdoNext.dateIso === '2027-02-20' && mcMurdoNext.daysUntil === 55),
+        mcMurdoNext ? (mcMurdoNext.dateIso + '/' + mcMurdoNext.daysUntil) : 'null'
+      );
+
+      var sunPolarNightWithOpts = Core.getSunProgress('2026-12-27T17:30', '2026-12-27T00:00', '2026-12-27T00:00', 0, 0, {
+        lat: 68.971, lon: 33.075, utcOffsetSec: 10800
+      });
+      assert('getSunProgress Polar Night includes first sunrise date caption',
+        /первый восход 11 янв/.test(sunPolarNightWithOpts.summaryLabel) && /через 15 дней/.test(sunPolarNightWithOpts.summaryLabel),
+        sunPolarNightWithOpts.summaryLabel
+      );
+      var sunPolarDayWithOpts = Core.getSunProgress('2026-12-27T12:00', '2026-12-27T00:00', '2026-12-28T00:00', 86400, 0, {
+        lat: -77.842, lon: 166.67, utcOffsetSec: 46800
+      });
+      assert('getSunProgress Polar Day includes first sunset date caption',
+        /первый закат 20 фев/.test(sunPolarDayWithOpts.summaryLabel) && /через 55 дней/.test(sunPolarDayWithOpts.summaryLabel),
+        sunPolarDayWithOpts.summaryLabel
+      );
+      assert('getSunProgress 360 orbitAngleRad in [0,pi] day and [-pi,0] night',
+        sunDay.orbitAngleRad >= 0 && sunDay.orbitAngleRad <= Math.PI &&
+        sunNight.orbitAngleRad <= 0 && sunNight.orbitAngleRad >= -Math.PI
+      );
+
+      // Extended 30-day normalization test (16d det + 14d ensemble)
+      var det16Times = [];
+      var det16Max = [];
+      var det16Min = [];
+      var det16Codes = [];
+      for (var d16 = 0; d16 < 16; d16++) {
+        var dt16 = new Date(Date.UTC(2026, 11, 26 + d16)).toISOString().slice(0, 10);
+        det16Times.push(dt16);
+        det16Max.push(1 + (d16 % 4));
+        det16Min.push(-4 - (d16 % 3));
+        det16Codes.push(3);
+      }
+      var ens30Times = [];
+      var ensM1 = [];
+      var ensM2 = [];
+      var ensMin1 = [];
+      var ensP1 = [];
+      var ensP2 = [];
+      var ensC1 = [];
+      for (var d30 = 0; d30 < 30; d30++) {
+        var dt30 = new Date(Date.UTC(2026, 11, 26 + d30)).toISOString().slice(0, 10);
+        ens30Times.push(dt30);
+        ensM1.push(2);
+        ensM2.push(4);
+        ensMin1.push(-3);
+        ensP1.push(0.5);
+        ensP2.push(0.0);
+        ensC1.push(71);
+      }
+      var ext30 = Core.normalizeExtendedForecast(
+        { daily: { time: det16Times, temperature_2m_max: det16Max, temperature_2m_min: det16Min, weather_code: det16Codes } },
+        { daily: { time: ens30Times, temperature_2m_max_member01: ensM1, temperature_2m_max_member02: ensM2, temperature_2m_min_member01: ensMin1, precipitation_sum_member01: ensP1, precipitation_sum_member02: ensP2, weather_code_member01: ensC1 } },
+        norm.daily
+      );
+      assert('normalizeExtendedForecast stitches 30 days (16 det + 14 ens)',
+        ext30.totalDays === 30 && ext30.detDaysCount === 16 && ext30.hasEnsemble === true &&
+        ext30.days[0].source === 'forecast' && ext30.days[16].source === 'ensemble' &&
+        ext30.days[16].tempMax === 3 && ext30.days[16].precipProb === 50,
+        ext30.totalDays + '/' + ext30.detDaysCount
+      );
+      var ext16Only = Core.normalizeExtendedForecast(
+        { daily: { time: det16Times, temperature_2m_max: det16Max, temperature_2m_min: det16Min, weather_code: det16Codes } },
+        null,
+        norm.daily
+      );
+      assert('normalizeExtendedForecast falls back to 16d if ensemble is null', ext16Only.totalDays === 16 && ext16Only.hasEnsemble === false);
       var moon = Core.getMoonPhase('2026-12-26T15:30');
       assert('getMoonPhase returns valid phaseIndex, illumination & Russian label',
         moon.phaseIndex >= 0 && moon.phaseIndex <= 7 && moon.illumination >= 0 && moon.illumination <= 100 && Boolean(moon.nameRu && moon.shortRu)
@@ -256,11 +342,14 @@
         return s && s.tagName.toLowerCase() === 'svg' && s.getAttribute('aria-hidden') === 'true' && s.childNodes.length > 0;
       }));
       var solarArcSvg = Icons.createSolarArc(sunDay);
+      var solarNightArcSvg = Icons.createSolarArc(sunNight);
       var polarNightArcSvg = Icons.createSolarArc(sunPolarNight);
       var polarDayArcSvg = Icons.createSolarArc(sunPolarDay);
       var moonSvg = Icons.createMoonPhaseIcon(3, 14);
-      assert('Icons creates Solar Arc (normal/polar) & Moon Phase SVGs without style=',
+      assert('Icons creates 360° Solar Orbit (day/night/polar) & Moon Phase SVGs without style=',
         solarArcSvg && solarArcSvg.tagName.toLowerCase() === 'svg' && !solarArcSvg.hasAttribute('style') &&
+        solarArcSvg.getAttribute('viewBox') === '0 0 180 132' &&
+        solarNightArcSvg && solarNightArcSvg.tagName.toLowerCase() === 'svg' && !solarNightArcSvg.hasAttribute('style') &&
         polarNightArcSvg && polarNightArcSvg.tagName.toLowerCase() === 'svg' && !polarNightArcSvg.hasAttribute('style') &&
         polarDayArcSvg && polarDayArcSvg.tagName.toLowerCase() === 'svg' && !polarDayArcSvg.hasAttribute('style') &&
         moonSvg && moonSvg.tagName.toLowerCase() === 'svg' && !moonSvg.hasAttribute('style')
@@ -269,7 +358,9 @@
       // ---- 6b. API privacy rounding & batch helper ----
       assert('Api.roundCoord rounds to 3 decimals (~110m)', Api.roundCoord(55.7558261) === 55.756 && Api.roundCoord(37.6172999) === 37.617);
       assert('Api.roundCoord handles invalid inputs safely', Api.roundCoord(NaN) === 0 && Api.roundCoord(Infinity) === 0);
-      assert('Api exposes clearMemCache & fetchCurrentBatch', typeof Api.clearMemCache === 'function' && typeof Api.fetchCurrentBatch === 'function');
+      assert('Api exposes clearMemCache, fetchCurrentBatch & fetchExtendedForecast',
+        typeof Api.clearMemCache === 'function' && typeof Api.fetchCurrentBatch === 'function' && typeof Api.fetchExtendedForecast === 'function'
+      );
 
       // ---- 6c. Chart 6d & 24h null/float handling ----
       var chartOk = false;
@@ -290,11 +381,14 @@
         Chart.renderHourly(tCanvas, norm.hourly24, true, { selectedIndex: 1 });
         Chart.setSelected(5);
         tCanvas.dispatchEvent(keyEv);
+        Chart.render(tCanvas, ext30.days, true, { maxDays: 30, detDaysCount: 16, selectedIndex: 10 });
+        Chart.setSelected(24);
+        tCanvas.dispatchEvent(keyEv);
         chartOk = true;
       } catch (e) {
         chartOk = false;
       }
-      assert('Chart renders 6d & 24h modes and handles ArrowRight without throwing', chartOk);
+      assert('Chart renders 6d, 24h & 30d modes and handles ArrowRight without throwing', chartOk);
 
       var axisCollisionFree = true;
       [290, 340].forEach(function (cw) {
@@ -376,7 +470,7 @@
 
           var csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]');
           var cspText = csp ? (csp.getAttribute('content') || '') : '';
-          assert('Strict CSP without unsafe-inline', Boolean(cspText) && cspText.indexOf("'unsafe-inline'") === -1 && cspText.indexOf('api.open-meteo.com') !== -1, cspText);
+          assert('Strict CSP without unsafe-inline', Boolean(cspText) && cspText.indexOf("'unsafe-inline'") === -1 && cspText.indexOf('api.open-meteo.com') !== -1 && cspText.indexOf('ensemble-api.open-meteo.com') !== -1, cspText);
 
           var vp = doc.querySelector('meta[name="viewport"]');
           assert('Viewport allows zoom (WCAG 1.4.4)', Boolean(vp && !/user-scalable\s*=\s*no|maximum-scale\s*=\s*1/i.test(vp.getAttribute('content') || '')));
@@ -409,6 +503,14 @@
           );
           assert('v1.4.1 mobile hero-temp-row wraps main icon & current temp cleanly',
             Boolean(doc.querySelector('.hero-temp-row #main-icon-slot') && doc.querySelector('.hero-temp-row #current-temp'))
+          );
+          assert('v1.5.0 DOM slots present (solar-live-meta, chart-tab-30d, forecast-tab-6d/30d)',
+            Boolean(
+              doc.getElementById('solar-live-meta') &&
+              doc.getElementById('chart-tab-30d') &&
+              doc.getElementById('forecast-tab-6d') &&
+              doc.getElementById('forecast-tab-30d')
+            )
           );
 
           // Chart 24h / 6d tab switching check
