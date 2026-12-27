@@ -1,6 +1,6 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.5.1`
+- **Актуальная версия**: `v1.5.2`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
 

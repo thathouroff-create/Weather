@@ -1036,6 +1036,7 @@ button {
 }
 
 .solar-orb-rays {
+  transform-origin: 0 0;
   animation: slowSpin 36s linear infinite;
 }
 
