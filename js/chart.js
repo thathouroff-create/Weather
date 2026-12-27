@@ -92,11 +92,16 @@
     if (selectedIndex >= days.length) selectedIndex = days.length - 1;
     if (selectedIndex < 0) selectedIndex = 0;
 
-    var maxVals = days.map(function (d) { return Core.convertTemp(d.tempMax); });
-    var minVals = days.map(function (d) { return Core.convertTemp(d.tempMin); });
-    var allVals = maxVals.concat(minVals);
-    var dataMin = Math.min.apply(null, allVals);
-    var dataMax = Math.max.apply(null, allVals);
+    var validVals = [];
+    for (var vi = 0; vi < days.length; vi++) {
+      if (typeof days[vi].tempMax === 'number' && Number.isFinite(days[vi].tempMax)) validVals.push(days[vi].tempMax);
+      if (typeof days[vi].tempMin === 'number' && Number.isFinite(days[vi].tempMin)) validVals.push(days[vi].tempMin);
+    }
+    if (!validVals.length) return false;
+
+    var dataMin = Math.min.apply(null, validVals);
+    var dataMax = Math.max.apply(null, validVals);
+    var midVal = (dataMin + dataMax) / 2;
     var span = dataMax - dataMin;
     if (span < 2) {
       dataMin -= 1.5;
@@ -109,11 +114,13 @@
     }
 
     var padL = w < 380 ? 34 : 44;
-    var padR = w < 380 ? 18 : 26;
+    var padR = w < 380 ? 16 : 24;
     var padT = 26;
     var padB = 44;
     var plotW = Math.max(10, w - padL - padR);
     var plotH = Math.max(20, h - padT - padB);
+    var innerPadX = w < 420 ? 14 : 22;
+    var pointSpanW = Math.max(10, plotW - innerPadX * 2);
 
     function yFor(val) {
       return padT + ((dataMax - val) / span) * plotH;
@@ -122,9 +129,13 @@
     var maxPts = [];
     var minPts = [];
     for (var i = 0; i < days.length; i++) {
-      var x = days.length === 1 ? padL + plotW / 2 : padL + (i / (days.length - 1)) * plotW;
-      maxPts.push({ x: x, y: yFor(maxVals[i]), v: maxVals[i] });
-      minPts.push({ x: x, y: yFor(minVals[i]), v: minVals[i] });
+      var x = days.length === 1 ? padL + plotW / 2 : padL + innerPadX + (i / (days.length - 1)) * pointSpanW;
+      var rawMax = (typeof days[i].tempMax === 'number' && Number.isFinite(days[i].tempMax)) ? days[i].tempMax : null;
+      var rawMin = (typeof days[i].tempMin === 'number' && Number.isFinite(days[i].tempMin)) ? days[i].tempMin : null;
+      var plotMax = rawMax !== null ? rawMax : (rawMin !== null ? rawMin : midVal);
+      var plotMin = rawMin !== null ? rawMin : plotMax;
+      maxPts.push({ x: x, y: yFor(plotMax), v: Core.convertTemp(rawMax) });
+      minPts.push({ x: x, y: yFor(plotMin), v: Core.convertTemp(rawMin) });
     }
 
     // Smoothly glide guide line X toward selected day
@@ -256,7 +267,7 @@
       ctx.textBaseline = 'bottom';
       ctx.font = isSelected ? '800 13px system-ui, -apple-system, sans-serif' : '700 12px system-ui, -apple-system, sans-serif';
       ctx.fillStyle = colors.text;
-      ctx.fillText(maxPts[k].v + '°', maxPts[k].x, maxPts[k].y - (isSelected ? 11 : 9));
+      ctx.fillText(maxPts[k].v === null ? '—°' : maxPts[k].v + '°', maxPts[k].x, maxPts[k].y - (isSelected ? 11 : 9));
 
       // Weekday & min temp below axis
       ctx.textBaseline = 'top';
@@ -265,7 +276,7 @@
       ctx.fillText(Core.formatWeekdayShort(days[k].date), maxPts[k].x, padT + plotH + 10);
       ctx.font = isSelected ? '700 11px system-ui, -apple-system, sans-serif' : '500 10px system-ui, -apple-system, sans-serif';
       ctx.fillStyle = isSelected ? colors.minLine : colors.muted;
-      ctx.fillText(minPts[k].v + '°', maxPts[k].x, padT + plotH + 25);
+      ctx.fillText(minPts[k].v === null ? '—°' : minPts[k].v + '°', maxPts[k].x, padT + plotH + 25);
     }
 
     lastState._pts = maxPts;

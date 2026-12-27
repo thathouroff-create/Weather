@@ -1,12 +1,11 @@
 'use strict';
 
-const APP_VERSION = '1.2.6';
+const APP_VERSION = '1.3.0';
 const CACHE_NAME = 'skycast-static-' + APP_VERSION;
 const API_CACHE_NAME = 'skycast-api-' + APP_VERSION;
 const MAX_API_ENTRIES = 20;
 
 const STATIC_ASSETS = [
-  './',
   './index.html',
   './manifest.json',
   './css/app.css',
@@ -19,7 +18,9 @@ const STATIC_ASSETS = [
   './icons/icon.svg',
   './icons/icon-maskable.svg',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './icons/icon-maskable-192.png',
+  './icons/icon-maskable-512.png'
 ];
 
 // Cache only forecast & air-quality API responses (not autocomplete or reverse geocoding).
@@ -27,6 +28,18 @@ const CACHEABLE_API_ORIGINS = [
   'https://api.open-meteo.com',
   'https://air-quality-api.open-meteo.com'
 ];
+
+function isAppShellPath(pathname) {
+  const scopePath = new URL('./', self.registration.scope).pathname;
+  return pathname === scopePath || pathname === scopePath + 'index.html';
+}
+
+function offlineHtmlResponse() {
+  return new Response(
+    '<!DOCTYPE html><html lang="ru"><meta charset="UTF-8"><title>SkyCast — Офлайн</title><body><h1>Нет подключения к интернету</h1></body></html>',
+    { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+  );
+}
 
 async function trimCache(cacheName, maxEntries) {
   const cache = await caches.open(cacheName);
@@ -95,19 +108,26 @@ self.addEventListener('fetch', (event) => {
   // Pass through other cross-origin requests natively (geocoding, nominatim)
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML document navigations
+  // Network-first for HTML document navigations (only cache app-shell into ./index.html)
   if (event.request.mode === 'navigate' || event.request.destination === 'document') {
-    event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          if (response && response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => caches.match('./index.html'))
-    );
+    if (isAppShellPath(url.pathname)) {
+      event.respondWith(
+        fetch(event.request)
+          .then((response) => {
+            if (response && response.ok) {
+              const clone = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone)).catch(() => {});
+            }
+            return response;
+          })
+          .catch(() => caches.match('./index.html').then((cached) => cached || offlineHtmlResponse()))
+      );
+    } else {
+      event.respondWith(
+        fetch(event.request)
+          .catch(() => caches.match(event.request).then((cached) => cached || new Response('Offline', { status: 503 })))
+      );
+    }
     return;
   }
 

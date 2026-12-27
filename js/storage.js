@@ -26,6 +26,25 @@
     return typeof v === 'number' && Number.isFinite(v);
   }
 
+  function detectSystemTheme() {
+    try {
+      if (root.matchMedia && root.matchMedia('(prefers-color-scheme: light)').matches) {
+        return 'light';
+      }
+    } catch (e) {
+      // ignore
+    }
+    return 'dark';
+  }
+
+  function safeRemove(key) {
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {
+      // ignore
+    }
+  }
+
   function safeReadJson(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -37,10 +56,26 @@
   }
 
   function safeWriteJson(key, value) {
+    var payload;
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      payload = JSON.stringify(value);
+      localStorage.setItem(key, payload);
       return true;
     } catch (e) {
+      // Evict legacy & weather cache on QuotaExceededError, then retry once
+      safeRemove(LEGACY_KEYS.FAV);
+      safeRemove(LEGACY_KEYS.SET);
+      if (key !== KEYS.CACHE) {
+        safeRemove(KEYS.CACHE);
+      }
+      try {
+        if (payload !== undefined) {
+          localStorage.setItem(key, payload);
+          return true;
+        }
+      } catch (retryErr) {
+        return false;
+      }
       return false;
     }
   }
@@ -63,31 +98,50 @@
     return Math.abs(a.lat - b.lat) < 0.05 && Math.abs(a.lon - b.lon) < 0.05;
   }
 
+  function isValidCachedWeather(w) {
+    return Boolean(
+      w &&
+      typeof w === 'object' &&
+      w.city &&
+      typeof w.city.name === 'string' &&
+      isFiniteNum(w.city.lat) &&
+      isFiniteNum(w.city.lon) &&
+      w.current &&
+      typeof w.current === 'object' &&
+      isFiniteNum(w.current.weatherCode) &&
+      Array.isArray(w.hourly) &&
+      Array.isArray(w.daily) &&
+      w.daily.length > 0
+    );
+  }
+
   function migrateLegacy() {
     var existingFav = safeReadJson(KEYS.FAV, null);
-    if (existingFav === null) {
-      var legacyFav = safeReadJson(LEGACY_KEYS.FAV, null);
-      if (Array.isArray(legacyFav)) {
-        var cleaned = [];
-        legacyFav.forEach(function (item) {
-          var c = sanitizeCity(item);
-          if (c && !cleaned.some(function (x) { return citiesMatch(x, c); })) {
-            cleaned.push(c);
-          }
-        });
-        safeWriteJson(KEYS.FAV, cleaned.slice(0, MAX_FAVORITES));
-      }
+    var legacyFav = safeReadJson(LEGACY_KEYS.FAV, null);
+    if (existingFav === null && Array.isArray(legacyFav)) {
+      var cleaned = [];
+      legacyFav.forEach(function (item) {
+        var c = sanitizeCity(item);
+        if (c && !cleaned.some(function (x) { return citiesMatch(x, c); })) {
+          cleaned.push(c);
+        }
+      });
+      safeWriteJson(KEYS.FAV, cleaned.slice(0, MAX_FAVORITES));
+    }
+    if (legacyFav !== null) {
+      safeRemove(LEGACY_KEYS.FAV);
     }
 
     var existingSet = safeReadJson(KEYS.SET, null);
-    if (existingSet === null) {
-      var legacySet = safeReadJson(LEGACY_KEYS.SET, null);
-      if (legacySet && typeof legacySet === 'object') {
-        safeWriteJson(KEYS.SET, {
-          theme: legacySet.theme === 'light' ? 'light' : 'dark',
-          lastCity: sanitizeCity(legacySet.lastCity)
-        });
-      }
+    var legacySet = safeReadJson(LEGACY_KEYS.SET, null);
+    if (existingSet === null && legacySet && typeof legacySet === 'object') {
+      safeWriteJson(KEYS.SET, {
+        theme: legacySet.theme === 'light' ? 'light' : 'dark',
+        lastCity: sanitizeCity(legacySet.lastCity)
+      });
+    }
+    if (legacySet !== null) {
+      safeRemove(LEGACY_KEYS.SET);
     }
   }
 
@@ -138,10 +192,12 @@
   }
 
   function getSettings() {
-    var raw = safeReadJson(KEYS.SET, {});
-    if (!raw || typeof raw !== 'object') return { theme: 'dark', lastCity: null };
+    var raw = safeReadJson(KEYS.SET, null);
+    if (!raw || typeof raw !== 'object') {
+      return { theme: detectSystemTheme(), lastCity: null };
+    }
     return {
-      theme: raw.theme === 'light' ? 'light' : 'dark',
+      theme: (raw.theme === 'light' || raw.theme === 'dark') ? raw.theme : detectSystemTheme(),
       lastCity: sanitizeCity(raw.lastCity)
     };
   }
@@ -169,11 +225,13 @@
   }
 
   function pruneCache(map, nowMs) {
+    var dirty = false;
     var keys = Object.keys(map.entries);
     keys.forEach(function (k) {
       var item = map.entries[k];
-      if (!item || typeof item !== 'object' || !isFiniteNum(item.t) || nowMs - item.t > CACHE_TTL_MS || !item.weather) {
+      if (!item || typeof item !== 'object' || !isFiniteNum(item.t) || nowMs - item.t > CACHE_TTL_MS || !isValidCachedWeather(item.weather)) {
         delete map.entries[k];
+        dirty = true;
       }
     });
     var remaining = Object.keys(map.entries);
@@ -184,6 +242,7 @@
       while (remaining.length > MAX_CACHE_CITIES) {
         var oldest = remaining.shift();
         delete map.entries[oldest];
+        dirty = true;
       }
     }
     if (map.lastKey && !map.entries[map.lastKey]) {
@@ -191,28 +250,39 @@
         return map.entries[b].t - map.entries[a].t;
       })[0];
       map.lastKey = newest || '';
+      dirty = true;
     }
+    map._dirty = dirty;
     return map;
   }
 
   function cacheWeather(key, weather, aqi) {
-    if (!key || !weather) return;
+    if (!key || !isValidCachedWeather(weather)) return;
     var nowMs = Date.now();
     var map = readCacheMap();
     map.entries[key] = { weather: weather, aqi: aqi || null, t: nowMs };
     map.lastKey = key;
     pruneCache(map, nowMs);
+    delete map._dirty;
     safeWriteJson(KEYS.CACHE, map);
   }
 
   function getCachedWeather(key) {
     var map = pruneCache(readCacheMap(), Date.now());
+    if (map._dirty) {
+      delete map._dirty;
+      safeWriteJson(KEYS.CACHE, map);
+    }
     if (key && map.entries[key]) return map.entries[key];
     return null;
   }
 
   function getLastCached() {
     var map = pruneCache(readCacheMap(), Date.now());
+    if (map._dirty) {
+      delete map._dirty;
+      safeWriteJson(KEYS.CACHE, map);
+    }
     if (map.lastKey && map.entries[map.lastKey]) return map.entries[map.lastKey];
     return null;
   }
@@ -245,6 +315,7 @@
     MAX_CACHE_CITIES: MAX_CACHE_CITIES,
     CACHE_TTL_MS: CACHE_TTL_MS,
     citiesMatch: citiesMatch,
+    isValidCachedWeather: isValidCachedWeather,
     getFavorites: getFavorites,
     addFavorite: addFavorite,
     removeFavorite: removeFavorite,
