@@ -648,6 +648,85 @@
             fxRainBg || 'missing'
           );
 
+          // ---- v1.5.3 Reverse geocoding & time labels ----
+          assert('Core.isCoordinateName detects raw coordinates vs city names',
+            Core.isCoordinateName('55.70, 37.81') &&
+            Core.isCoordinateName('-12.3, 45.6') &&
+            !Core.isCoordinateName('Москва') &&
+            !Core.isCoordinateName('Моё местоположение')
+          );
+          assert('Core.isPlaceholderLocationName detects empty, coords, and generic fallback',
+            Core.isPlaceholderLocationName('') &&
+            Core.isPlaceholderLocationName('55.70, 37.81') &&
+            Core.isPlaceholderLocationName('Моё местоположение') &&
+            !Core.isPlaceholderLocationName('Москва')
+          );
+          var distMskVykh = Core.distanceKm(55.7558, 37.6173, 55.70, 37.81);
+          assert('Core.distanceKm computes ~13-14 km Moscow-Vykhino and 0 for identical coords',
+            Core.distanceKm(55.7, 37.8, 55.7, 37.8) === 0 && distMskVykh > 10 && distMskVykh < 18,
+            String(distMskVykh)
+          );
+          var normEmptyName = Core.normalizeOpenMeteo(mockRaw, { name: '', country: 'Россия', lat: 55.70, lon: 37.81 });
+          var normCoordName = Core.normalizeOpenMeteo(mockRaw, { name: '55.70, 37.81', country: 'Россия', lat: 55.70, lon: 37.81 });
+          assert('Core.normalizeOpenMeteo never emits raw coordinates as city name',
+            normEmptyName.city.name === 'Моё местоположение' && normCoordName.city.name === 'Моё местоположение',
+            normEmptyName.city.name + '/' + normCoordName.city.name
+          );
+
+          var bdcVykh = Api.parseBigDataCloudReverse({ city: 'Москва', locality: 'Выхино-Жулебино', countryName: 'Россия' });
+          var bdcKot = Api.parseBigDataCloudReverse({ city: 'Котельники', locality: 'городской округ Котельники', countryName: 'Россия' });
+          var bdcRural = Api.parseBigDataCloudReverse({ city: 'Приморский район', locality: 'Боброво', countryName: 'Россия' });
+          var bdcOcean = Api.parseBigDataCloudReverse({ city: '', locality: 'Атлантический океан', countryName: '' });
+          assert('Api.parseBigDataCloudReverse resolves city, town, rural village, and ocean',
+            bdcVykh && bdcVykh.name === 'Москва' &&
+            bdcKot && bdcKot.name === 'Котельники' &&
+            bdcRural && bdcRural.name === 'Боброво' &&
+            bdcOcean && bdcOcean.name === 'Атлантический океан'
+          );
+
+          var phNyc = Api.parsePhotonReverse({ features: [{ properties: { name: 'Sephora', city: 'New York', osm_value: 'yes', country: 'United States' } }] });
+          var phVil = Api.parsePhotonReverse({ features: [{ properties: { village: 'Анос', country: 'Россия' } }] });
+          assert('Api.parsePhotonReverse ignores POI shop names and picks settlement',
+            phNyc && phNyc.name === 'New York' && phVil && phVil.name === 'Анос'
+          );
+
+          var nomVil = Api.parseNominatimReverse({ address: { village: 'Боброво', country: 'Россия' }, name: '55.70, 37.81' });
+          assert('Api.parseNominatimReverse resolves village and rejects raw coordinates',
+            nomVil && nomVil.name === 'Боброво' && Api.parseNominatimReverse({ address: {}, name: '55.70, 37.81' }) === null
+          );
+
+          var savedFavSnap = localStorage.getItem(Storage.KEYS.FAV);
+          localStorage.setItem(Storage.KEYS.FAV, JSON.stringify([
+            { name: '55.70, 37.81', country: '', lat: 55.70, lon: 37.81 },
+            { name: 'Нью-Йорк', country: 'США', lat: 40.71, lon: -74.01 }
+          ]));
+          var upgradedFavs = Storage.upgradeCoordinateFavorite(55.705, 37.812, 'Москва', 'Россия');
+          if (savedFavSnap === null) localStorage.removeItem(Storage.KEYS.FAV);
+          else localStorage.setItem(Storage.KEYS.FAV, savedFavSnap);
+          assert('Storage.upgradeCoordinateFavorite auto-heals coordinate-named favorites',
+            upgradedFavs.length === 2 && upgradedFavs[0].name === 'Москва' && upgradedFavs[0].country === 'Россия' && upgradedFavs[1].name === 'Нью-Йорк'
+          );
+
+          var cspMeta = doc.querySelector('meta[http-equiv="Content-Security-Policy"]');
+          var cspContent = cspMeta ? cspMeta.getAttribute('content') : '';
+          assert('CSP connect-src allows BigDataCloud and Photon reverse geocoders',
+            cspContent.indexOf('https://api.bigdatacloud.net') !== -1 && cspContent.indexOf('https://photon.komoot.io') !== -1
+          );
+
+          var sunRowEl = doc.getElementById('sunrise-sunset-row');
+          var sunRowText = sunRowEl ? sunRowEl.textContent : '';
+          assert('Sunrise/sunset row displays explicit Восход and Закат labels',
+            sunRowText.indexOf('Восход') !== -1 && sunRowText.indexOf('Закат') !== -1,
+            sunRowText
+          );
+
+          var solarMetaEl = doc.getElementById('solar-live-meta');
+          var solarMetaText = solarMetaEl ? solarMetaEl.textContent : '';
+          assert('Solar live meta displays explicit Местное local time label',
+            !solarMetaText || solarMetaText.indexOf('Местное ') !== -1,
+            solarMetaText
+          );
+
           fetch('../manifest.json')
             .then(function (r) { return r.json(); })
             .then(function (man) {

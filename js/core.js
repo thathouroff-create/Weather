@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.5.2';
+  var APP_VERSION = '1.5.3';
   var FORECAST_DAYS = 6;
 
   var WMO_MAP = {
@@ -426,9 +426,8 @@
     var safeMeta = cityMeta || {};
     var lat = isFiniteNum(safeMeta.lat) ? safeMeta.lat : (isFiniteNum(raw.latitude) ? raw.latitude : 0);
     var lon = isFiniteNum(safeMeta.lon) ? safeMeta.lon : (isFiniteNum(raw.longitude) ? raw.longitude : 0);
-    var name = typeof safeMeta.name === 'string' && safeMeta.name.trim()
-      ? safeMeta.name.trim()
-      : (lat.toFixed(2) + ', ' + lon.toFixed(2));
+    var rawName = typeof safeMeta.name === 'string' ? safeMeta.name.trim() : '';
+    var name = (rawName && !isCoordinateName(rawName)) ? rawName : 'Моё местоположение';
 
     return {
       city: {
@@ -1404,6 +1403,29 @@
     };
   }
 
+  function isCoordinateName(name) {
+    return typeof name === 'string' && /^\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*$/.test(name);
+  }
+
+  function isPlaceholderLocationName(name) {
+    if (typeof name !== 'string') return true;
+    var t = name.trim();
+    return !t || isCoordinateName(t) || t === 'Моё местоположение';
+  }
+
+  function distanceKm(lat1, lon1, lat2, lon2) {
+    if (!isFiniteNum(lat1) || !isFiniteNum(lon1) || !isFiniteNum(lat2) || !isFiniteNum(lon2)) {
+      return Infinity;
+    }
+    var toRad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * toRad;
+    var dLon = (lon2 - lon1) * toRad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
   function Core_isSnowCode(code) {
     return (code >= 71 && code <= 77) || code === 85 || code === 86;
   }
@@ -1443,6 +1465,9 @@
     buildWeatherBriefing: buildWeatherBriefing,
     normalizeExtendedForecast: normalizeExtendedForecast,
     coordKey: coordKey,
+    isCoordinateName: isCoordinateName,
+    isPlaceholderLocationName: isPlaceholderLocationName,
+    distanceKm: distanceKm,
     normalizeOpenMeteo: normalizeOpenMeteo,
     normalizeAqi: normalizeAqi,
     getPollutantAssessment: getPollutantAssessment,
