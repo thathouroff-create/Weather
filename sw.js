@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = '1.5.2';
+const APP_VERSION = '1.5.3';
 const CACHE_NAME = 'skycast-static-' + APP_VERSION;
 const API_CACHE_NAME = 'skycast-api-' + APP_VERSION;
 const MAX_API_ENTRIES = 20;
@@ -106,7 +106,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Pass through other cross-origin requests natively (geocoding, nominatim)
+  // Pass through other cross-origin requests natively (geocoding, reverse-geocoding)
   if (url.origin !== self.location.origin) return;
 
   // Network-first for HTML document navigations (only cache app-shell into ./index.html)
