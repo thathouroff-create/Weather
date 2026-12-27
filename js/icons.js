@@ -528,10 +528,12 @@
         cx: sx.toFixed(1), cy: sy.toFixed(1), r: '11.5',
         fill: '#fbbf24', 'fill-opacity': '0.24'
       }, svg);
-      var orbRays = el('g', {
-        class: 'solar-orb-rays',
+      var orbRaysWrap = el('g', {
         transform: 'translate(' + sx.toFixed(1) + ',' + sy.toFixed(1) + ')'
       }, svg);
+      var orbRays = el('g', {
+        class: 'solar-orb-rays'
+      }, orbRaysWrap);
       for (var ri = 0; ri < 8; ri++) {
         var rAng = (ri * Math.PI) / 4;
         el('line', {
