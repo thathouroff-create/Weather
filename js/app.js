@@ -27,7 +27,9 @@
     waitingWorker: null,
     reloadingForSw: false,
     aqiAnim: null,
-    aqiOpen: false
+    aqiOpen: false,
+    lastModalTrigger: null,
+    isRefreshing: false
   };
 
   function $(id) {
@@ -105,21 +107,33 @@
     banner.classList.remove('hidden');
   }
 
+  function setRefreshingUI(active) {
+    state.isRefreshing = Boolean(active);
+    var btn = $('refresh-btn');
+    if (!btn) return;
+    btn.classList.toggle('is-spinning', state.isRefreshing);
+    btn.setAttribute('aria-busy', state.isRefreshing ? 'true' : 'false');
+  }
+
   function applyTheme(theme) {
     var safeTheme = theme === 'light' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', safeTheme);
     var btn = $('theme-toggle');
     var icon = $('theme-icon');
     var isDark = safeTheme === 'dark';
-    icon.textContent = isDark ? '☀️' : '🌙';
+    icon.replaceChildren(Icons.createUiIcon(isDark ? 'sun' : 'moon', 18));
     btn.title = isDark ? 'Светлая тема' : 'Тёмная тема';
     btn.setAttribute('aria-label', isDark ? 'Переключить на светлую тему' : 'Переключить на тёмную тему');
+    var themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isDark ? '#0f172a' : '#dbeafe');
+    }
   }
 
   function syncFavoriteButton() {
     var btn = $('favorite-btn');
     var active = state.city ? Storage.isFavorite(state.city) : false;
-    btn.textContent = active ? '★' : '☆';
+    btn.replaceChildren(Icons.createUiIcon(active ? 'star-filled' : 'star-outline', 20));
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     btn.setAttribute('aria-label', active ? 'Удалить из избранного' : 'Добавить в избранное');
@@ -166,6 +180,10 @@
   }
 
   function renderAqi(aqi) {
+    if (state.aqiAnim) {
+      state.aqiAnim.cancel();
+      state.aqiAnim = null;
+    }
     var valEl = $('aqi-val');
     var textEl = $('aqi-text');
     var adviceEl = $('aqi-advice');
@@ -241,7 +259,7 @@
 
       var normSpan = document.createElement('span');
       normSpan.className = 'aqi-component-norm';
-      normSpan.textContent = comp.normMax !== null ? ('норма до ' + comp.normMax + ' ' + comp.unit) : '';
+      normSpan.textContent = comp.normMax !== null ? ('норма ≤ ' + comp.normMax) : '';
 
       nums.appendChild(valSpan);
       nums.appendChild(normSpan);
@@ -378,7 +396,8 @@
       if (h.precipProb !== null && h.precipProb >= 15) {
         var popEl = document.createElement('span');
         popEl.className = 'hourly-precip';
-        popEl.textContent = '💧 ' + h.precipProb + '%';
+        popEl.appendChild(Icons.createUiIcon('droplet', 12));
+        popEl.appendChild(document.createTextNode(h.precipProb + '%'));
         card.appendChild(popEl);
       }
       hourlyGrid.appendChild(card);
@@ -401,7 +420,7 @@
 
       var dateEl = document.createElement('span');
       dateEl.className = 'daily-date';
-      dateEl.textContent = Core.formatWeekdayShort(d.date) + ', ' + Core.formatDayShort(d.date);
+      dateEl.textContent = Core.formatDailyCardTitle(d.date, idx);
 
       var iconWrap = document.createElement('div');
       iconWrap.className = 'daily-icon';
@@ -424,8 +443,14 @@
 
       if (d.precipProb !== null) {
         var popEl = document.createElement('span');
-        popEl.className = 'daily-precip';
-        popEl.textContent = '💧 ' + d.precipProb + '%';
+        if (d.precipProb >= 10) {
+          popEl.className = 'daily-precip';
+          popEl.appendChild(Icons.createUiIcon('droplet', 12));
+          popEl.appendChild(document.createTextNode(d.precipProb + '%'));
+        } else {
+          popEl.className = 'daily-precip is-dry';
+          popEl.textContent = 'Без осадков';
+        }
         card.appendChild(popEl);
       }
 
@@ -446,15 +471,23 @@
     var input = $('city-input');
     dd.classList.add('hidden');
     input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
     state.searchIdx = -1;
   }
 
   function highlightAutocomplete() {
+    var input = $('city-input');
     var items = $('autocomplete-dropdown').querySelectorAll('.autocomplete-item');
     items.forEach(function (el, i) {
-      el.classList.toggle('active', i === state.searchIdx);
-      el.setAttribute('aria-selected', i === state.searchIdx ? 'true' : 'false');
+      var active = i === state.searchIdx;
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-selected', active ? 'true' : 'false');
     });
+    if (state.searchIdx >= 0 && items[state.searchIdx]) {
+      input.setAttribute('aria-activedescendant', items[state.searchIdx].id);
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
   }
 
   function renderAutocomplete(results) {
@@ -471,14 +504,11 @@
 
     state.searchResults.forEach(function (city, idx) {
       var li = document.createElement('li');
-      li.setAttribute('role', 'presentation');
-
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'autocomplete-item';
-      btn.setAttribute('role', 'option');
-      btn.setAttribute('aria-selected', 'false');
-      btn.dataset.index = String(idx);
+      li.id = 'ac-opt-' + idx;
+      li.className = 'autocomplete-item';
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', 'false');
+      li.dataset.index = String(idx);
 
       var nameSpan = document.createElement('span');
       nameSpan.className = 'autocomplete-item-city';
@@ -491,36 +521,38 @@
       if (city.country) parts.push(city.country);
       subSpan.textContent = parts.join(', ');
 
-      btn.appendChild(nameSpan);
-      btn.appendChild(subSpan);
-      li.appendChild(btn);
+      li.appendChild(nameSpan);
+      li.appendChild(subSpan);
       dd.appendChild(li);
     });
 
     dd.classList.remove('hidden');
     input.setAttribute('aria-expanded', 'true');
+    input.removeAttribute('aria-activedescendant');
   }
 
   async function loadCityWeather(cityObj, opts) {
     var options = opts || {};
     if (!cityObj || typeof cityObj.lat !== 'number' || typeof cityObj.lon !== 'number') return;
 
-    var reqId = ++state.weatherReqId;
+    var reqId = options.reqId || (++state.weatherReqId);
+    var force = Boolean(options.force);
     if (state.weatherAbort) state.weatherAbort.abort();
     var controller = new AbortController();
     state.weatherAbort = controller;
 
     closeAutocomplete();
+    setRefreshingUI(true);
     if (!options.silent) showLoader();
 
     try {
       var resolvedName = cityObj.name;
       var resolvedCountry = cityObj.country || '';
 
-      var wxPromise = Api.fetchWeather(cityObj.lat, cityObj.lon, { signal: controller.signal });
-      var aqiPromise = Api.fetchAqi(cityObj.lat, cityObj.lon, { signal: controller.signal }).catch(function () { return null; });
+      var wxPromise = Api.fetchWeather(cityObj.lat, cityObj.lon, { signal: controller.signal, force: force });
+      var aqiPromise = Api.fetchAqi(cityObj.lat, cityObj.lon, { signal: controller.signal, force: force }).catch(function () { return null; });
       var revPromise = !resolvedName
-        ? Api.reverseGeocode(cityObj.lat, cityObj.lon, { signal: controller.signal })
+        ? Api.reverseGeocode(cityObj.lat, cityObj.lon, { signal: controller.signal, force: force })
         : Promise.resolve(null);
 
       var results = await Promise.all([wxPromise, aqiPromise, revPromise]);
@@ -554,6 +586,7 @@
       };
       state.isOfflineData = false;
       state.cachedAt = Date.now();
+      $('city-input').value = '';
 
       Storage.saveSettings({ lastCity: state.city });
       Storage.cacheWeather(Core.coordKey(state.city.lat, state.city.lon), normalized, normalizedAqi);
@@ -562,9 +595,16 @@
       if (err && err.name === 'AbortError') return;
       if (reqId !== state.weatherReqId) return;
 
+      if (options.silent && state.weather) {
+        state.isOfflineData = true;
+        updateOfflineBanner();
+        showToast('Не удалось обновить прогноз. Показаны сохранённые данные.');
+        return;
+      }
+
       var key = Core.coordKey(cityObj.lat, cityObj.lon);
       var cached = Storage.getCachedWeather(key) || Storage.getLastCached();
-      if (cached && cached.weather) {
+      if (cached && Storage.isValidCachedWeather(cached.weather)) {
         state.weather = cached.weather;
         state.aqi = cached.aqi || null;
         state.city = {
@@ -579,26 +619,40 @@
       } else {
         showError((err && err.message) ? err.message : 'Не удалось загрузить данные');
       }
+    } finally {
+      if (reqId === state.weatherReqId) {
+        setRefreshingUI(false);
+      }
     }
   }
 
   async function searchAndLoad(query) {
     var q = String(query || '').trim();
     if (!q) return;
+    var reqId = ++state.weatherReqId;
+    if (state.weatherAbort) state.weatherAbort.abort();
+    var controller = new AbortController();
+    state.weatherAbort = controller;
+
+    closeAutocomplete();
     showLoader();
+    setRefreshingUI(true);
     try {
-      var list = await Api.searchCities(q);
+      var list = await Api.searchCities(q, { signal: controller.signal });
+      if (reqId !== state.weatherReqId) return;
       if (!list.length) {
+        setRefreshingUI(false);
         showError('Город «' + q + '» не найден. Попробуйте другое название.');
         return;
       }
       var first = list[0];
-      $('city-input').value = first.name;
-      await loadCityWeather({ name: first.name, country: first.country, lat: first.lat, lon: first.lon });
+      await loadCityWeather({ name: first.name, country: first.country, lat: first.lat, lon: first.lon }, { reqId: reqId });
     } catch (err) {
       if (err && err.name === 'AbortError') return;
+      if (reqId !== state.weatherReqId) return;
+      setRefreshingUI(false);
       var cached = Storage.getLastCached();
-      if (cached && cached.weather) {
+      if (cached && Storage.isValidCachedWeather(cached.weather)) {
         state.weather = cached.weather;
         state.aqi = cached.aqi || null;
         state.city = {
@@ -611,14 +665,18 @@
         state.cachedAt = cached.t;
         renderWeather(state.weather, state.aqi);
       } else {
-        showError('Нет сети для поиска города.');
+        showError((err && err.message) ? err.message : 'Нет сети для поиска города.');
       }
     }
   }
 
   function requestGeolocation(fallbackToDefault) {
+    var reqId = ++state.weatherReqId;
+    if (state.weatherAbort) state.weatherAbort.abort();
+    $('city-input').value = '';
+
     if (!navigator.geolocation) {
-      if (fallbackToDefault) loadCityWeather(DEFAULT_CITY);
+      if (fallbackToDefault) loadCityWeather(DEFAULT_CITY, { reqId: reqId });
       else showToast('Геолокация не поддерживается браузером.');
       return;
     }
@@ -629,16 +687,18 @@
 
     navigator.geolocation.getCurrentPosition(
       function (pos) {
+        if (reqId !== state.weatherReqId) return;
         loadCityWeather({
           name: '',
           country: '',
           lat: pos.coords.latitude,
           lon: pos.coords.longitude
-        });
+        }, { reqId: reqId });
       },
       function () {
+        if (reqId !== state.weatherReqId) return;
         if (fallbackToDefault) {
-          loadCityWeather(DEFAULT_CITY);
+          loadCityWeather(DEFAULT_CITY, { reqId: reqId });
         } else {
           showToast('Не удалось определить координаты. Проверьте разрешение геолокации.');
         }
@@ -660,13 +720,40 @@
   }
 
   function openInstallModal() {
+    state.lastModalTrigger = document.activeElement;
     syncInstallButtons();
     $('install-modal').classList.remove('hidden');
     $('install-modal-close').focus();
   }
 
   function closeInstallModal() {
-    $('install-modal').classList.add('hidden');
+    var modal = $('install-modal');
+    if (modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    var trigger = state.lastModalTrigger;
+    state.lastModalTrigger = null;
+    if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
+      trigger.focus();
+    }
+  }
+
+  function trapModalTab(e) {
+    var modal = $('install-modal');
+    var focusable = Array.prototype.slice.call(
+      modal.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])')
+    ).filter(function (el) {
+      return el.offsetParent !== null;
+    });
+    if (!focusable.length) return;
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   }
 
   async function triggerInstall() {
@@ -793,17 +880,21 @@
         e.preventDefault();
         state.searchIdx = (state.searchIdx - 1 + state.searchResults.length) % state.searchResults.length;
         highlightAutocomplete();
-      } else if (e.key === 'Escape') {
+      } else if (e.key === 'Escape' || e.key === 'Tab') {
         closeAutocomplete();
       }
     });
 
+    dd.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+    });
+
     dd.addEventListener('click', function (e) {
-      var btn = e.target.closest('.autocomplete-item');
-      if (!btn) return;
-      var city = state.searchResults[Number(btn.dataset.index)];
+      var item = e.target.closest('.autocomplete-item');
+      if (!item) return;
+      var city = state.searchResults[Number(item.dataset.index)];
       if (!city) return;
-      input.value = city.name;
+      input.value = '';
       loadCityWeather({ name: city.name, country: city.country, lat: city.lat, lon: city.lon });
     });
 
@@ -821,6 +912,7 @@
       if (!city) return;
 
       if (btn.dataset.action === 'open') {
+        $('city-input').value = '';
         loadCityWeather(city);
       } else if (btn.dataset.action === 'remove') {
         Storage.removeFavorite(city);
@@ -854,7 +946,6 @@
       var isOpen = state.aqiOpen;
       $('aqi-toggle').setAttribute('aria-expanded', isOpen ? 'true' : 'false');
       details.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
-      $('aqi-chevron').textContent = isOpen ? '▴' : '▾';
 
       var canAnimate = !prefersReducedMotion() && typeof details.animate === 'function';
       if (isOpen) {
@@ -901,11 +992,25 @@
 
     function retryCurrent() {
       var target = state.city || Storage.getSettings().lastCity || DEFAULT_CITY;
-      loadCityWeather(target);
+      loadCityWeather(target, { force: true });
     }
 
     $('retry-btn').addEventListener('click', retryCurrent);
     $('offline-retry-btn').addEventListener('click', retryCurrent);
+
+    var refreshBtn = $('refresh-btn');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', function () {
+        var target = state.city || Storage.getSettings().lastCity || DEFAULT_CITY;
+        loadCityWeather(target, { force: true, silent: Boolean(state.weather) });
+      });
+    }
+
+    window.addEventListener('online', function () {
+      if (state.isOfflineData || !$('error-container').classList.contains('hidden')) {
+        retryCurrent();
+      }
+    });
 
     // Install & Update handlers
     $('install-btn').addEventListener('click', triggerInstall);
@@ -930,8 +1035,11 @@
     });
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !$('install-modal').classList.contains('hidden')) {
+      if ($('install-modal').classList.contains('hidden')) return;
+      if (e.key === 'Escape') {
         closeInstallModal();
+      } else if (e.key === 'Tab') {
+        trapModalTab(e);
       }
     });
 
