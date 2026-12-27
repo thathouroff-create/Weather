@@ -284,6 +284,40 @@
       }
       assert('Chart renders 6d & 24h modes and handles ArrowRight without throwing', chartOk);
 
+      var axisCollisionFree = true;
+      [290, 340].forEach(function (cw) {
+        var pts = [];
+        var padL = 34;
+        var padR = 16;
+        var innerPadX = 12;
+        var spanW = (cw - padL - padR) - innerPadX * 2;
+        for (var i = 0; i < 24; i++) {
+          pts.push({ x: padL + innerPadX + (i / 23) * spanW });
+        }
+        for (var sel = 0; sel < 24; sel++) {
+          var layout = Chart.computeAxisLabelLayout(norm.hourly24, pts, sel, {
+            minX: padL - 6,
+            maxX: cw - padR + 4,
+            stride: 4,
+            minGap: 10,
+            measureFn: function (lbl) { return lbl === 'Сейчас' ? 42 : 31; }
+          });
+          if (!layout.selected || layout.selected.index !== sel) {
+            axisCollisionFree = false;
+            break;
+          }
+          var allBoxes = [layout.selected].concat(layout.ticks);
+          for (var a = 0; a < allBoxes.length; a++) {
+            for (var b = a + 1; b < allBoxes.length; b++) {
+              if (!(allBoxes[a].right + 10 <= allBoxes[b].left || allBoxes[b].right + 10 <= allBoxes[a].left)) {
+                axisCollisionFree = false;
+              }
+            }
+          }
+        }
+      });
+      assert('24h X-axis labels have zero overlaps across all 24 selected hours at 320px/390px', axisCollisionFree);
+
       // ---- 7. Security helpers ----
       var escaped = Core.esc('<img src=x onerror="alert(1)">\'');
       assert('esc escapes HTML & quotes', escaped.indexOf('<') === -1 && escaped.indexOf('"') === -1 && escaped.indexOf("'") === -1);
@@ -360,6 +394,9 @@
               doc.getElementById('dew-point') &&
               doc.getElementById('ptr-indicator')
             )
+          );
+          assert('v1.4.1 mobile hero-temp-row wraps main icon & current temp cleanly',
+            Boolean(doc.querySelector('.hero-temp-row #main-icon-slot') && doc.querySelector('.hero-temp-row #current-temp'))
           );
 
           // Chart 24h / 6d tab switching check
