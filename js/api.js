@@ -5,6 +5,16 @@
   var MAX_MEM_ENTRIES = 20;
   var memCache = new Map();
 
+  function roundCoord(v) {
+    var n = Number(v);
+    if (!Number.isFinite(n)) return 0;
+    return Math.round(n * 1000) / 1000;
+  }
+
+  function clearMemCache() {
+    memCache.clear();
+  }
+
   function getMem(key) {
     var entry = memCache.get(key);
     if (!entry) return null;
@@ -31,7 +41,8 @@
     var options = opts || {};
     var timeoutMs = options.timeoutMs || 8000;
     var cacheKey = options.cacheKey || '';
-    if (cacheKey) {
+    var force = Boolean(options.force);
+    if (cacheKey && !force) {
       var hit = getMem(cacheKey);
       if (hit) return hit;
     }
@@ -58,16 +69,31 @@
     }
 
     try {
-      var res = await fetch(url, { signal: controller.signal });
+      var fetchOpts = { signal: controller.signal };
+      if (force) fetchOpts.cache = 'no-cache';
+      var res = await fetch(url, fetchOpts);
       if (!res.ok) {
         throw new Error('Ошибка сервера: ' + res.status);
       }
-      var data = await res.json();
+      var text = await res.text();
+      var data;
+      try {
+        data = JSON.parse(text);
+      } catch (parseErr) {
+        throw new Error('Некорректный ответ сети (проверьте подключение к Wi-Fi)');
+      }
       if (cacheKey) setMem(cacheKey, data);
       return data;
     } catch (err) {
-      if (err && err.name === 'AbortError' && timedOut) {
-        throw new Error('Сервер не отвечает (таймаут)');
+      if (err && err.name === 'AbortError') {
+        if (timedOut) {
+          throw new Error('Сервер погоды не отвечает (таймаут)');
+        }
+        throw err;
+      }
+      var msg = err && err.message ? String(err.message) : '';
+      if (/failed to fetch|load failed|networkerror|network request failed/i.test(msg)) {
+        throw new Error('Нет подключения к интернету');
       }
       throw err;
     } finally {
@@ -80,9 +106,11 @@
 
   async function fetchWeather(lat, lon, opts) {
     var options = opts || {};
+    var rLat = roundCoord(lat);
+    var rLon = roundCoord(lon);
     var params = [
-      'latitude=' + encodeURIComponent(String(lat)),
-      'longitude=' + encodeURIComponent(String(lon)),
+      'latitude=' + encodeURIComponent(String(rLat)),
+      'longitude=' + encodeURIComponent(String(rLon)),
       'current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,uv_index',
       'hourly=temperature_2m,weather_code,is_day,visibility,precipitation_probability',
       'daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max',
@@ -91,22 +119,24 @@
       'forecast_days=6'
     ].join('&');
     var url = 'https://api.open-meteo.com/v1/forecast?' + params;
-    var key = 'wx_' + Number(lat).toFixed(2) + '_' + Number(lon).toFixed(2);
-    var raw = await fetchJson(url, { signal: options.signal, cacheKey: key });
+    var key = 'wx_' + rLat.toFixed(3) + '_' + rLon.toFixed(3);
+    var raw = await fetchJson(url, { signal: options.signal, cacheKey: key, force: Boolean(options.force) });
     if (raw && raw.error) throw new Error(raw.reason || 'Ошибка Open-Meteo');
     return raw;
   }
 
   async function fetchAqi(lat, lon, opts) {
     var options = opts || {};
+    var rLat = roundCoord(lat);
+    var rLon = roundCoord(lon);
     var params = [
-      'latitude=' + encodeURIComponent(String(lat)),
-      'longitude=' + encodeURIComponent(String(lon)),
+      'latitude=' + encodeURIComponent(String(rLat)),
+      'longitude=' + encodeURIComponent(String(rLon)),
       'current=european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone'
     ].join('&');
     var url = 'https://air-quality-api.open-meteo.com/v1/air-quality?' + params;
-    var key = 'aqi_' + Number(lat).toFixed(2) + '_' + Number(lon).toFixed(2);
-    var raw = await fetchJson(url, { signal: options.signal, cacheKey: key });
+    var key = 'aqi_' + rLat.toFixed(3) + '_' + rLon.toFixed(3);
+    var raw = await fetchJson(url, { signal: options.signal, cacheKey: key, force: Boolean(options.force) });
     if (raw && raw.error) return null;
     return raw;
   }
@@ -117,7 +147,11 @@
     var options = opts || {};
     var url = 'https://geocoding-api.open-meteo.com/v1/search?name=' +
       encodeURIComponent(q) + '&count=5&language=ru&format=json';
-    var data = await fetchJson(url, { signal: options.signal, cacheKey: 'geo_' + q.toLowerCase() });
+    var data = await fetchJson(url, {
+      signal: options.signal,
+      cacheKey: 'geo_' + q.toLowerCase(),
+      force: Boolean(options.force)
+    });
     if (!data || !Array.isArray(data.results)) return [];
     return data.results.map(function (r) {
       return {
@@ -132,14 +166,17 @@
 
   async function reverseGeocode(lat, lon, opts) {
     var options = opts || {};
+    var rLat = roundCoord(lat);
+    var rLon = roundCoord(lon);
     var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' +
-      encodeURIComponent(String(lat)) + '&lon=' + encodeURIComponent(String(lon)) +
+      encodeURIComponent(String(rLat)) + '&lon=' + encodeURIComponent(String(rLon)) +
       '&accept-language=ru';
     try {
       var data = await fetchJson(url, {
         signal: options.signal,
         timeoutMs: 6000,
-        cacheKey: 'rev_' + Number(lat).toFixed(2) + '_' + Number(lon).toFixed(2)
+        cacheKey: 'rev_' + rLat.toFixed(3) + '_' + rLon.toFixed(3),
+        force: Boolean(options.force)
       });
       if (!data || !data.address) return null;
       var addr = data.address;
@@ -153,6 +190,8 @@
 
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Api = {
+    roundCoord: roundCoord,
+    clearMemCache: clearMemCache,
     fetchWeather: fetchWeather,
     fetchAqi: fetchAqi,
     searchCities: searchCities,

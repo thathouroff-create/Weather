@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.2.6';
+  var APP_VERSION = '1.3.0';
   var FORECAST_DAYS = 6;
 
   var WMO_MAP = {
@@ -178,6 +178,13 @@
     return WEEKDAYS_SHORT[dt.getUTCDay()];
   }
 
+  function formatDailyCardTitle(isoDate, index) {
+    var datePart = formatDayShort(isoDate);
+    if (index === 0) return 'Сегодня, ' + datePart;
+    if (index === 1) return 'Завтра, ' + datePart;
+    return formatWeekdayShort(isoDate) + ', ' + datePart;
+  }
+
   function formatClockFromTimestamp(tsMs) {
     if (!isFiniteNum(tsMs)) return '—';
     var d = new Date(tsMs);
@@ -221,12 +228,15 @@
     for (var j = startIdx; j < endIdx; j++) {
       var hCode = isFiniteNum(hCodes[j]) ? hCodes[j] : 3;
       var hDay = hIsDay.length > j && isFiniteNum(hIsDay[j]) ? hIsDay[j] === 1 : true;
+      var isNowSlot = j === startIdx;
       hourly.push({
         timeIso: hTimes[j],
-        label: j === startIdx ? 'Сейчас' : extractHHMM(hTimes[j]),
-        temp: isFiniteNum(hTemps[j]) ? hTemps[j] : (isFiniteNum(cur.temperature_2m) ? cur.temperature_2m : 0),
-        weatherCode: hCode,
-        isDay: hDay,
+        label: isNowSlot ? 'Сейчас' : extractHHMM(hTimes[j]),
+        temp: isNowSlot
+          ? (isFiniteNum(cur.temperature_2m) ? cur.temperature_2m : (isFiniteNum(hTemps[j]) ? hTemps[j] : null))
+          : (isFiniteNum(hTemps[j]) ? hTemps[j] : null),
+        weatherCode: isNowSlot && isFiniteNum(cur.weather_code) ? cur.weather_code : hCode,
+        isDay: isNowSlot && isFiniteNum(cur.is_day) ? cur.is_day === 1 : hDay,
         precipProb: isFiniteNum(hPrecip[j]) ? Math.round(hPrecip[j]) : null
       });
     }
@@ -243,13 +253,16 @@
     var daily = [];
     var dayCount = Math.min(FORECAST_DAYS, dTimes.length);
     for (var k = 0; k < dayCount; k++) {
-      var tMax = isFiniteNum(dMax[k]) ? dMax[k] : 0;
-      var tMin = isFiniteNum(dMin[k]) ? dMin[k] : 0;
+      var tMax = isFiniteNum(dMax[k]) ? dMax[k] : null;
+      var tMin = isFiniteNum(dMin[k]) ? dMin[k] : null;
+      var tempAvg = (tMax !== null && tMin !== null)
+        ? (tMin + tMax) / 2
+        : (tMax !== null ? tMax : tMin);
       daily.push({
         date: dTimes[k],
         tempMin: tMin,
         tempMax: tMax,
-        tempAvg: (tMin + tMax) / 2,
+        tempAvg: tempAvg,
         weatherCode: isFiniteNum(dCodes[k]) ? dCodes[k] : 3,
         sunrise: typeof dSunrise[k] === 'string' ? dSunrise[k] : '',
         sunset: typeof dSunset[k] === 'string' ? dSunset[k] : '',
@@ -280,8 +293,8 @@
         timezone: typeof raw.timezone === 'string' ? raw.timezone : ''
       },
       current: {
-        temp: isFiniteNum(cur.temperature_2m) ? cur.temperature_2m : 0,
-        feelsLike: isFiniteNum(cur.apparent_temperature) ? cur.apparent_temperature : (isFiniteNum(cur.temperature_2m) ? cur.temperature_2m : 0),
+        temp: isFiniteNum(cur.temperature_2m) ? cur.temperature_2m : null,
+        feelsLike: isFiniteNum(cur.apparent_temperature) ? cur.apparent_temperature : (isFiniteNum(cur.temperature_2m) ? cur.temperature_2m : null),
         humidity: isFiniteNum(cur.relative_humidity_2m) ? Math.round(cur.relative_humidity_2m) : null,
         pressureHpa: isFiniteNum(cur.surface_pressure) ? cur.surface_pressure : null,
         windSpeedMs: isFiniteNum(cur.wind_speed_10m) ? cur.wind_speed_10m : null,
@@ -468,6 +481,7 @@
     extractHHMM: extractHHMM,
     formatDayShort: formatDayShort,
     formatWeekdayShort: formatWeekdayShort,
+    formatDailyCardTitle: formatDailyCardTitle,
     formatClockFromTimestamp: formatClockFromTimestamp,
     coordKey: coordKey,
     normalizeOpenMeteo: normalizeOpenMeteo,
