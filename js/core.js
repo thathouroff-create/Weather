@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.3.1';
+  var APP_VERSION = '1.4.0';
   var FORECAST_DAYS = 6;
 
   var WMO_MAP = {
@@ -198,6 +198,104 @@
     return lat.toFixed(2) + ',' + lon.toFixed(2);
   }
 
+  function wmoSeverity(code) {
+    if (code >= 95) return 7;
+    if (code === 56 || code === 57 || code === 66 || code === 67) return 6;
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 5;
+    if ((code >= 61 && code <= 65) || (code >= 80 && code <= 82)) return 4;
+    if (code >= 51 && code <= 55) return 3;
+    if (code === 45 || code === 48) return 2;
+    if (code === 3) return 1;
+    return 0;
+  }
+
+  function parseMinutesOfDay(isoStr) {
+    var hhmm = extractHHMM(isoStr);
+    if (hhmm === '—') return null;
+    var parts = hhmm.split(':');
+    var h = parseInt(parts[0], 10);
+    var m = parseInt(parts[1], 10);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+    return h * 60 + m;
+  }
+
+  function formatDurationMinutes(totalMin) {
+    if (!isFiniteNum(totalMin) || totalMin < 0) return '';
+    var rounded = Math.round(totalMin);
+    var h = Math.floor(rounded / 60);
+    var m = rounded % 60;
+    if (h > 0) return h + 'ч ' + String(m).padStart(2, '0') + 'м';
+    return m + ' мин';
+  }
+
+  function buildDayParts(dateStr, hTimes, hTemps, hCodes, hIsDay, hPrecipProb, hPrecipMm, hWind) {
+    var buckets = [
+      { key: 'night', label: 'Ночь', minH: 0, maxH: 5, temps: [], codes: [], isDays: [], probs: [], mms: [], winds: [] },
+      { key: 'morning', label: 'Утро', minH: 6, maxH: 11, temps: [], codes: [], isDays: [], probs: [], mms: [], winds: [] },
+      { key: 'day', label: 'День', minH: 12, maxH: 17, temps: [], codes: [], isDays: [], probs: [], mms: [], winds: [] },
+      { key: 'evening', label: 'Вечер', minH: 18, maxH: 23, temps: [], codes: [], isDays: [], probs: [], mms: [], winds: [] }
+    ];
+    if (typeof dateStr !== 'string' || !dateStr) return [];
+
+    for (var i = 0; i < hTimes.length; i++) {
+      var ts = hTimes[i];
+      if (typeof ts !== 'string' || ts.slice(0, 10) !== dateStr) continue;
+      var hour = parseInt(ts.slice(11, 13), 10);
+      if (!Number.isFinite(hour)) continue;
+      var b = null;
+      for (var bi = 0; bi < buckets.length; bi++) {
+        if (hour >= buckets[bi].minH && hour <= buckets[bi].maxH) {
+          b = buckets[bi];
+          break;
+        }
+      }
+      if (!b) continue;
+      if (isFiniteNum(hTemps[i])) b.temps.push(hTemps[i]);
+      if (isFiniteNum(hCodes[i])) b.codes.push(hCodes[i]);
+      if (hIsDay.length > i && isFiniteNum(hIsDay[i])) b.isDays.push(hIsDay[i] === 1);
+      if (isFiniteNum(hPrecipProb[i])) b.probs.push(hPrecipProb[i]);
+      if (isFiniteNum(hPrecipMm[i])) b.mms.push(hPrecipMm[i]);
+      if (isFiniteNum(hWind[i])) b.winds.push(hWind[i]);
+    }
+
+    var out = [];
+    buckets.forEach(function (b) {
+      if (!b.temps.length && !b.codes.length) return;
+      var avgTemp = null;
+      if (b.temps.length) {
+        var sum = 0;
+        for (var ti = 0; ti < b.temps.length; ti++) sum += b.temps[ti];
+        avgTemp = sum / b.temps.length;
+      }
+      var repCode = 3;
+      var bestSev = -1;
+      for (var ci = 0; ci < b.codes.length; ci++) {
+        var sev = wmoSeverity(b.codes[ci]);
+        if (sev >= bestSev) {
+          bestSev = sev;
+          repCode = b.codes[ci];
+        }
+      }
+      var isDayPart = b.key === 'morning' || b.key === 'day'
+        ? true
+        : (b.key === 'night' ? false : (b.isDays.length ? b.isDays[0] : false));
+      var maxProb = b.probs.length ? Math.round(Math.max.apply(null, b.probs)) : null;
+      var sumMm = b.mms.length ? Math.round(b.mms.reduce(function (a, c) { return a + c; }, 0) * 10) / 10 : null;
+      var maxWind = b.winds.length ? Math.round(Math.max.apply(null, b.winds)) : null;
+      out.push({
+        key: b.key,
+        label: b.label,
+        temp: avgTemp,
+        weatherCode: repCode,
+        isDay: isDayPart,
+        precipProb: maxProb,
+        precipMm: sumMm,
+        windSpeedMs: maxWind
+      });
+    });
+    return out;
+  }
+
   function normalizeOpenMeteo(raw, cityMeta) {
     if (!raw || typeof raw !== 'object' || !raw.current || !raw.hourly || !raw.daily) {
       throw new Error('Некорректный ответ погодного сервиса');
@@ -206,10 +304,16 @@
     var cur = raw.current;
     var hTimes = Array.isArray(raw.hourly.time) ? raw.hourly.time : [];
     var hTemps = Array.isArray(raw.hourly.temperature_2m) ? raw.hourly.temperature_2m : [];
+    var hFeels = Array.isArray(raw.hourly.apparent_temperature) ? raw.hourly.apparent_temperature : [];
     var hCodes = Array.isArray(raw.hourly.weather_code) ? raw.hourly.weather_code : [];
     var hIsDay = Array.isArray(raw.hourly.is_day) ? raw.hourly.is_day : [];
     var hVis = Array.isArray(raw.hourly.visibility) ? raw.hourly.visibility : [];
     var hPrecip = Array.isArray(raw.hourly.precipitation_probability) ? raw.hourly.precipitation_probability : [];
+    var hPrecipMm = Array.isArray(raw.hourly.precipitation) ? raw.hourly.precipitation : [];
+    var hSnowCm = Array.isArray(raw.hourly.snowfall) ? raw.hourly.snowfall : [];
+    var hWind = Array.isArray(raw.hourly.wind_speed_10m) ? raw.hourly.wind_speed_10m : [];
+    var hGusts = Array.isArray(raw.hourly.wind_gusts_10m) ? raw.hourly.wind_gusts_10m : [];
+    var hPress = Array.isArray(raw.hourly.surface_pressure) ? raw.hourly.surface_pressure : [];
 
     var curTimeIso = typeof cur.time === 'string' ? cur.time : '';
     var curHourPrefix = curTimeIso.length >= 13 ? curTimeIso.slice(0, 13) : '';
@@ -223,23 +327,35 @@
       }
     }
 
-    var hourly = [];
-    var endIdx = Math.min(hTimes.length, startIdx + 12);
-    for (var j = startIdx; j < endIdx; j++) {
+    var hourly24 = [];
+    var endIdx24 = Math.min(hTimes.length, startIdx + 24);
+    for (var j = startIdx; j < endIdx24; j++) {
       var hCode = isFiniteNum(hCodes[j]) ? hCodes[j] : 3;
       var hDay = hIsDay.length > j && isFiniteNum(hIsDay[j]) ? hIsDay[j] === 1 : true;
       var isNowSlot = j === startIdx;
-      hourly.push({
+      hourly24.push({
         timeIso: hTimes[j],
         label: isNowSlot ? 'Сейчас' : extractHHMM(hTimes[j]),
         temp: isNowSlot
           ? (isFiniteNum(cur.temperature_2m) ? cur.temperature_2m : (isFiniteNum(hTemps[j]) ? hTemps[j] : null))
           : (isFiniteNum(hTemps[j]) ? hTemps[j] : null),
+        feelsLike: isNowSlot
+          ? (isFiniteNum(cur.apparent_temperature) ? cur.apparent_temperature : (isFiniteNum(hFeels[j]) ? hFeels[j] : null))
+          : (isFiniteNum(hFeels[j]) ? hFeels[j] : null),
         weatherCode: isNowSlot && isFiniteNum(cur.weather_code) ? cur.weather_code : hCode,
         isDay: isNowSlot && isFiniteNum(cur.is_day) ? cur.is_day === 1 : hDay,
-        precipProb: isFiniteNum(hPrecip[j]) ? Math.round(hPrecip[j]) : null
+        precipProb: isFiniteNum(hPrecip[j]) ? Math.round(hPrecip[j]) : null,
+        precipMm: isFiniteNum(hPrecipMm[j]) ? Math.round(hPrecipMm[j] * 10) / 10 : null,
+        snowCm: isFiniteNum(hSnowCm[j]) ? Math.round(hSnowCm[j] * 10) / 10 : null,
+        windSpeedMs: isNowSlot && isFiniteNum(cur.wind_speed_10m)
+          ? cur.wind_speed_10m
+          : (isFiniteNum(hWind[j]) ? hWind[j] : null),
+        windGustsMs: isNowSlot && isFiniteNum(cur.wind_gusts_10m)
+          ? cur.wind_gusts_10m
+          : (isFiniteNum(hGusts[j]) ? hGusts[j] : null)
       });
     }
+    var hourly = hourly24.slice(0, 12);
 
     var dTimes = Array.isArray(raw.daily.time) ? raw.daily.time : [];
     var dMax = Array.isArray(raw.daily.temperature_2m_max) ? raw.daily.temperature_2m_max : [];
@@ -247,8 +363,12 @@
     var dCodes = Array.isArray(raw.daily.weather_code) ? raw.daily.weather_code : [];
     var dSunrise = Array.isArray(raw.daily.sunrise) ? raw.daily.sunrise : [];
     var dSunset = Array.isArray(raw.daily.sunset) ? raw.daily.sunset : [];
+    var dDaylight = Array.isArray(raw.daily.daylight_duration) ? raw.daily.daylight_duration : [];
     var dUv = Array.isArray(raw.daily.uv_index_max) ? raw.daily.uv_index_max : [];
     var dPrecip = Array.isArray(raw.daily.precipitation_probability_max) ? raw.daily.precipitation_probability_max : [];
+    var dPrecipSum = Array.isArray(raw.daily.precipitation_sum) ? raw.daily.precipitation_sum : [];
+    var dWindMax = Array.isArray(raw.daily.wind_speed_10m_max) ? raw.daily.wind_speed_10m_max : [];
+    var dGustsMax = Array.isArray(raw.daily.wind_gusts_10m_max) ? raw.daily.wind_gusts_10m_max : [];
 
     var daily = [];
     var dayCount = Math.min(FORECAST_DAYS, dTimes.length);
@@ -266,8 +386,13 @@
         weatherCode: isFiniteNum(dCodes[k]) ? dCodes[k] : 3,
         sunrise: typeof dSunrise[k] === 'string' ? dSunrise[k] : '',
         sunset: typeof dSunset[k] === 'string' ? dSunset[k] : '',
+        daylightSec: isFiniteNum(dDaylight[k]) ? dDaylight[k] : null,
         uvMax: isFiniteNum(dUv[k]) ? dUv[k] : null,
-        precipProb: isFiniteNum(dPrecip[k]) ? Math.round(dPrecip[k]) : null
+        precipProb: isFiniteNum(dPrecip[k]) ? Math.round(dPrecip[k]) : null,
+        precipSum: isFiniteNum(dPrecipSum[k]) ? Math.round(dPrecipSum[k] * 10) / 10 : null,
+        windMax: isFiniteNum(dWindMax[k]) ? dWindMax[k] : null,
+        gustsMax: isFiniteNum(dGustsMax[k]) ? dGustsMax[k] : null,
+        parts: buildDayParts(dTimes[k], hTimes, hTemps, hCodes, hIsDay, hPrecip, hPrecipMm, hWind)
       });
     }
 
@@ -276,6 +401,27 @@
     var rawCurPrecip = hPrecip.length > startIdx ? hPrecip[startIdx] : null;
     var precipProb = isFiniteNum(rawCurPrecip) ? Math.round(rawCurPrecip) : (daily[0] ? daily[0].precipProb : null);
     var uvIndex = isFiniteNum(cur.uv_index) ? cur.uv_index : (daily[0] ? daily[0].uvMax : null);
+
+    var curPress = isFiniteNum(cur.surface_pressure) ? cur.surface_pressure : null;
+    var pressureDeltaHpa = null;
+    var pressureTrend = null;
+    if (curPress !== null && hPress.length) {
+      if (startIdx >= 3 && isFiniteNum(hPress[startIdx - 3])) {
+        pressureDeltaHpa = Math.round((curPress - hPress[startIdx - 3]) * 10) / 10;
+      } else if (startIdx + 3 < hPress.length && isFiniteNum(hPress[startIdx + 3]) && isFiniteNum(hPress[startIdx])) {
+        pressureDeltaHpa = Math.round((hPress[startIdx + 3] - hPress[startIdx]) * 10) / 10;
+      }
+      if (pressureDeltaHpa !== null) {
+        if (pressureDeltaHpa >= 1.2) pressureTrend = 'up';
+        else if (pressureDeltaHpa <= -1.2) pressureTrend = 'down';
+        else pressureTrend = 'steady';
+      }
+    }
+
+    var daylightSec = daily[0] ? daily[0].daylightSec : null;
+    var daylightDeltaMin = (daily[0] && daily[1] && isFiniteNum(daily[0].daylightSec) && isFiniteNum(daily[1].daylightSec))
+      ? Math.round((daily[1].daylightSec - daily[0].daylightSec) / 60)
+      : null;
 
     var safeMeta = cityMeta || {};
     var lat = isFiniteNum(safeMeta.lat) ? safeMeta.lat : (isFiniteNum(raw.latitude) ? raw.latitude : 0);
@@ -296,8 +442,12 @@
         temp: isFiniteNum(cur.temperature_2m) ? cur.temperature_2m : null,
         feelsLike: isFiniteNum(cur.apparent_temperature) ? cur.apparent_temperature : (isFiniteNum(cur.temperature_2m) ? cur.temperature_2m : null),
         humidity: isFiniteNum(cur.relative_humidity_2m) ? Math.round(cur.relative_humidity_2m) : null,
-        pressureHpa: isFiniteNum(cur.surface_pressure) ? cur.surface_pressure : null,
+        dewPoint: isFiniteNum(cur.dew_point_2m) ? cur.dew_point_2m : null,
+        pressureHpa: curPress,
+        pressureTrend: pressureTrend,
+        pressureDeltaHpa: pressureDeltaHpa,
         windSpeedMs: isFiniteNum(cur.wind_speed_10m) ? cur.wind_speed_10m : null,
+        windGustsMs: isFiniteNum(cur.wind_gusts_10m) ? cur.wind_gusts_10m : null,
         windDeg: isFiniteNum(cur.wind_direction_10m) ? cur.wind_direction_10m : null,
         clouds: isFiniteNum(cur.cloud_cover) ? Math.round(cur.cloud_cover) : null,
         weatherCode: isFiniteNum(cur.weather_code) ? cur.weather_code : 3,
@@ -307,9 +457,12 @@
         uvIndex: uvIndex,
         sunrise: daily[0] ? daily[0].sunrise : '',
         sunset: daily[0] ? daily[0].sunset : '',
+        daylightSec: daylightSec,
+        daylightDeltaMin: daylightDeltaMin,
         timeIso: curTimeIso
       },
       hourly: hourly,
+      hourly24: hourly24,
       daily: daily
     };
   }
@@ -469,6 +622,208 @@
     }
   }
 
+  function formatPressureTrend(trend) {
+    if (trend === 'up') return '↑ растёт';
+    if (trend === 'down') return '↓ падает';
+    if (trend === 'steady') return '→ стабильно';
+    return '';
+  }
+
+  function getSunProgress(curTimeIso, sunriseIso, sunsetIso, daylightSec, daylightDeltaMin) {
+    var curMin = parseMinutesOfDay(curTimeIso);
+    var riseMin = parseMinutesOfDay(sunriseIso);
+    var setMin = parseMinutesOfDay(sunsetIso);
+    var durationMin = isFiniteNum(daylightSec)
+      ? Math.round(daylightSec / 60)
+      : (riseMin !== null && setMin !== null && setMin > riseMin ? setMin - riseMin : null);
+    var durationLabel = durationMin !== null ? formatDurationMinutes(durationMin) : '';
+    var deltaLabel = '';
+    if (isFiniteNum(daylightDeltaMin) && daylightDeltaMin !== 0) {
+      deltaLabel = (daylightDeltaMin > 0 ? '+' : '−') + Math.abs(daylightDeltaMin) + ' мин';
+    }
+
+    if (curMin === null || riseMin === null || setMin === null || setMin <= riseMin) {
+      return {
+        progress: 0,
+        isDaylight: false,
+        remainingLabel: '',
+        durationLabel: durationLabel,
+        deltaLabel: deltaLabel
+      };
+    }
+
+    var isDaylight = curMin >= riseMin && curMin <= setMin;
+    var progress = 0;
+    var remainingLabel = '';
+    if (isDaylight) {
+      progress = Math.max(0, Math.min(1, (curMin - riseMin) / (setMin - riseMin)));
+      remainingLabel = 'До заката ' + formatDurationMinutes(setMin - curMin);
+    } else {
+      progress = curMin < riseMin ? 0 : 1;
+      var toRise = curMin < riseMin ? (riseMin - curMin) : (1440 - curMin + riseMin);
+      remainingLabel = 'До рассвета ' + formatDurationMinutes(toRise);
+    }
+
+    return {
+      progress: progress,
+      isDaylight: isDaylight,
+      remainingLabel: remainingLabel,
+      durationLabel: durationLabel,
+      deltaLabel: deltaLabel
+    };
+  }
+
+  var MOON_PHASE_NAMES = [
+    { name: 'Новолуние', short: 'Новолуние' },
+    { name: 'Растущий серп', short: 'Растущ.' },
+    { name: 'Первая четверть', short: '1-я четв.' },
+    { name: 'Растущая луна', short: 'Растущ.' },
+    { name: 'Полнолуние', short: 'Полнолуние' },
+    { name: 'Убывающая луна', short: 'Убывающ.' },
+    { name: 'Последняя четверть', short: '3-я четв.' },
+    { name: 'Стареющий серп', short: 'Стареющ.' }
+  ];
+
+  function getMoonPhase(isoDateOrTime) {
+    var dt = null;
+    if (typeof isoDateOrTime === 'string') {
+      dt = parseIsoDateUtc(isoDateOrTime);
+    }
+    var ms = dt ? (dt.getTime() + 12 * 3600 * 1000) : Date.now();
+    var refNewMoonMs = Date.UTC(2000, 0, 6, 18, 14, 0);
+    var synodicMs = 29.53058867 * 86400000;
+    var age = (((ms - refNewMoonMs) % synodicMs) + synodicMs) % synodicMs;
+    var frac = age / synodicMs;
+    var phaseIndex = Math.floor((frac * 8) + 0.5) % 8;
+    var illumination = Math.round(((1 - Math.cos(frac * Math.PI * 2)) / 2) * 100);
+    var meta = MOON_PHASE_NAMES[phaseIndex];
+    return {
+      phaseIndex: phaseIndex,
+      illumination: illumination,
+      nameRu: meta.name,
+      shortRu: meta.short
+    };
+  }
+
+  function buildWeatherBriefing(weather, aqi) {
+    if (!weather || !weather.current) return { summary: '', chips: [] };
+    var cur = weather.current;
+    var hourly = Array.isArray(weather.hourly) ? weather.hourly : [];
+    var daily = Array.isArray(weather.daily) ? weather.daily : [];
+    var chips = [];
+    var summaryParts = [];
+
+    // 1. Precipitation timing in next 12 hours
+    var precipSlotIdx = -1;
+    var isSnow = false;
+    var hasFreezing = cur.weatherCode === 56 || cur.weatherCode === 57 || cur.weatherCode === 66 || cur.weatherCode === 67;
+    var hasPrecipAny = false;
+    var minH = isFiniteNum(cur.temp) ? cur.temp : Infinity;
+    var maxH = isFiniteNum(cur.temp) ? cur.temp : -Infinity;
+    var maxGust12 = isFiniteNum(cur.windGustsMs) ? cur.windGustsMs : 0;
+
+    for (var i = 0; i < hourly.length; i++) {
+      var h = hourly[i];
+      if (isFiniteNum(h.temp)) {
+        if (h.temp < minH) minH = h.temp;
+        if (h.temp > maxH) maxH = h.temp;
+      }
+      if (isFiniteNum(h.windGustsMs) && h.windGustsMs > maxGust12) {
+        maxGust12 = h.windGustsMs;
+      }
+      if (h.weatherCode === 56 || h.weatherCode === 57 || h.weatherCode === 66 || h.weatherCode === 67) {
+        hasFreezing = true;
+      }
+      var wetSlot = (isFiniteNum(h.precipProb) && h.precipProb >= 45) || (isFiniteNum(h.precipMm) && h.precipMm >= 0.3);
+      if (wetSlot) {
+        hasPrecipAny = true;
+        if (precipSlotIdx === -1) {
+          precipSlotIdx = i;
+          isSnow = Core_isSnowCode(h.weatherCode) || (isFiniteNum(h.temp) && h.temp <= 0.5);
+        }
+      }
+    }
+
+    if (precipSlotIdx === 0) {
+      var nowLabel = isSnow ? 'Сейчас снег' : 'Сейчас дождь';
+      chips.push({ text: nowLabel, tone: 'info' });
+      summaryParts.push(isSnow ? 'Ожидается снег, одевайтесь теплее.' : 'Идут осадки — пригодится зонт.');
+    } else if (precipSlotIdx > 0) {
+      var whenTime = hourly[precipSlotIdx].label;
+      chips.push({ text: (isSnow ? 'Снег с ' : 'Дождь с ') + whenTime, tone: 'info' });
+      summaryParts.push((isSnow ? 'Снег возможен около ' : 'Дождь вероятен с ') + whenTime + ' — возьмите зонт.');
+    }
+
+    // 2. Black ice / freezing rain risk
+    var crossesZero = minH <= 0.5 && maxH >= -2.5 && minH < 0.5 && (hasPrecipAny || (isFiniteNum(cur.precipProb) && cur.precipProb >= 35));
+    if (hasFreezing || crossesZero) {
+      chips.push({ text: 'Возможна гололедица', tone: 'warn' });
+      if (!summaryParts.length) {
+        summaryParts.push('Осторожно на дорогах: температура около 0° после осадков.');
+      }
+    }
+
+    // 3. Sharp tomorrow temperature swing
+    if (daily.length >= 2 && isFiniteNum(daily[0].tempMax) && isFiniteNum(daily[1].tempMax)) {
+      var diff = Math.round(daily[1].tempMax - daily[0].tempMax);
+      if (diff <= -6) {
+        chips.push({ text: 'Завтра холоднее на ' + Math.abs(diff) + '°', tone: 'warn' });
+        summaryParts.push('Завтра заметно похолодает (на ' + Math.abs(diff) + '°).');
+      } else if (diff >= 6) {
+        chips.push({ text: 'Завтра теплее на ' + diff + '°', tone: 'info' });
+        summaryParts.push('Завтра станет теплее на ' + diff + '°.');
+      }
+    }
+
+    // 4. Strong gusts
+    var gustThresholdHit = (isFiniteNum(cur.windGustsMs) && cur.windGustsMs >= 13) || maxGust12 >= 15;
+    if (gustThresholdHit) {
+      var peakGust = Math.round(Math.max(isFiniteNum(cur.windGustsMs) ? cur.windGustsMs : 0, maxGust12));
+      chips.push({ text: 'Порывы до ' + peakGust + ' м/с', tone: 'warn' });
+      if (summaryParts.length < 2) {
+        summaryParts.push('Ветрено, порывы до ' + peakGust + ' м/с.');
+      }
+    }
+
+    // 5. Rapid pressure shift
+    if (isFiniteNum(cur.pressureDeltaHpa) && Math.abs(cur.pressureDeltaHpa) >= 2.5) {
+      chips.push({ text: cur.pressureDeltaHpa < 0 ? 'Давление падает' : 'Давление растёт', tone: 'info' });
+    }
+
+    // 6. High UV
+    var peakUv = Math.max(isFiniteNum(cur.uvIndex) ? cur.uvIndex : 0, (daily[0] && isFiniteNum(daily[0].uvMax)) ? daily[0].uvMax : 0);
+    if (peakUv >= 6) {
+      chips.push({ text: 'Высокий УФ · SPF', tone: 'warn' });
+    }
+
+    // 7. Poor AQI
+    if (aqi && isFiniteNum(aqi.level) && aqi.level >= 4) {
+      chips.push({ text: 'Плохой воздух', tone: 'danger' });
+      if (summaryParts.length < 2) {
+        summaryParts.push('Качество воздуха снижено — сократите время на улице.');
+      }
+    }
+
+    if (!summaryParts.length) {
+      if (isFiniteNum(cur.temp) && cur.temp <= -10) {
+        summaryParts.push('Морозно и без резких осадков — выбирайте тёплую одежду.');
+      } else if (isFiniteNum(cur.temp) && cur.temp >= 25) {
+        summaryParts.push('Тёплая погода без резких перепадов — не забывайте о воде.');
+      } else {
+        summaryParts.push('Спокойная погода без резких осадков и сильных порывов.');
+      }
+    }
+
+    return {
+      summary: summaryParts[0],
+      chips: chips.slice(0, 3)
+    };
+  }
+
+  function Core_isSnowCode(code) {
+    return (code >= 71 && code <= 77) || code === 85 || code === 86;
+  }
+
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Core = {
     APP_VERSION: APP_VERSION,
@@ -483,6 +838,10 @@
     formatWeekdayShort: formatWeekdayShort,
     formatDailyCardTitle: formatDailyCardTitle,
     formatClockFromTimestamp: formatClockFromTimestamp,
+    formatPressureTrend: formatPressureTrend,
+    getSunProgress: getSunProgress,
+    getMoonPhase: getMoonPhase,
+    buildWeatherBriefing: buildWeatherBriefing,
     coordKey: coordKey,
     normalizeOpenMeteo: normalizeOpenMeteo,
     normalizeAqi: normalizeAqi,

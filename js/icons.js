@@ -229,7 +229,126 @@
         el('line', { x1: 18, y1: 6, x2: 6, y2: 18 }, svg);
         el('line', { x1: 6, y1: 6, x2: 18, y2: 18 }, svg);
         break;
+      case 'compare':
+        el('rect', { x: 3, y: 4, width: 7.5, height: 16, rx: 1.5 }, svg);
+        el('rect', { x: 13.5, y: 4, width: 7.5, height: 16, rx: 1.5 }, svg);
+        break;
+      case 'arrow-down':
+        el('line', { x1: 12, y1: 4, x2: 12, y2: 19 }, svg);
+        el('polyline', { points: '6 13 12 19 18 13' }, svg);
+        break;
       default:
+        break;
+    }
+
+    return svg;
+  }
+
+  function createSolarArc(sunInfo) {
+    var svg = el('svg', {
+      viewBox: '0 0 180 62',
+      fill: 'none',
+      class: 'solar-arc-svg',
+      'aria-hidden': 'true'
+    });
+
+    // Horizon line
+    el('line', {
+      x1: 14, y1: 52, x2: 166, y2: 52,
+      stroke: 'currentColor',
+      'stroke-opacity': '0.24',
+      'stroke-width': '1.2',
+      'stroke-linecap': 'round'
+    }, svg);
+
+    // Background dashed sun path
+    el('path', {
+      d: 'M 18 52 A 72 44 0 0 1 162 52',
+      stroke: 'currentColor',
+      'stroke-opacity': '0.26',
+      'stroke-width': '1.8',
+      'stroke-dasharray': '4 4',
+      'stroke-linecap': 'round'
+    }, svg);
+
+    if (sunInfo && sunInfo.isDaylight) {
+      var p = Math.max(0.02, Math.min(0.98, Number(sunInfo.progress) || 0));
+      var angle = Math.PI * (1 - p);
+      var sx = 90 + 72 * Math.cos(angle);
+      var sy = 52 - 44 * Math.sin(angle);
+
+      el('path', {
+        d: 'M 18 52 A 72 44 0 0 1 ' + sx.toFixed(1) + ' ' + sy.toFixed(1),
+        stroke: '#f59e0b',
+        'stroke-width': '2.4',
+        'stroke-linecap': 'round'
+      }, svg);
+
+      el('circle', {
+        cx: sx.toFixed(1), cy: sy.toFixed(1), r: '8',
+        fill: '#fbbf24', 'fill-opacity': '0.26'
+      }, svg);
+
+      el('circle', {
+        cx: sx.toFixed(1), cy: sy.toFixed(1), r: '4.2',
+        fill: '#f59e0b',
+        stroke: '#fef3c7',
+        'stroke-width': '1.2'
+      }, svg);
+    } else {
+      el('circle', {
+        cx: 90, cy: 52, r: '3.2',
+        fill: 'currentColor', 'fill-opacity': '0.42'
+      }, svg);
+    }
+
+    return svg;
+  }
+
+  function createMoonPhaseIcon(phaseIndex, size) {
+    var s = size || 14;
+    var idx = Math.max(0, Math.min(7, Number(phaseIndex) || 0));
+    var svg = el('svg', {
+      width: s,
+      height: s,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      class: 'ui-svg ui-svg-moon-phase',
+      'aria-hidden': 'true'
+    });
+
+    el('circle', {
+      cx: 12, cy: 12, r: 9,
+      stroke: 'currentColor',
+      'stroke-width': '1.6',
+      'stroke-opacity': '0.65'
+    }, svg);
+
+    switch (idx) {
+      case 0: // New moon
+        el('circle', { cx: 12, cy: 12, r: 7.5, fill: 'currentColor', 'fill-opacity': '0.12' }, svg);
+        break;
+      case 1: // Waxing crescent
+        el('path', { d: 'M12 3a9 9 0 0 1 0 18 5.5 9 0 0 0 0-18z', fill: 'currentColor' }, svg);
+        break;
+      case 2: // First quarter
+        el('path', { d: 'M12 3a9 9 0 0 1 0 18z', fill: 'currentColor' }, svg);
+        break;
+      case 3: // Waxing gibbous
+        el('path', { d: 'M12 3a9 9 0 0 1 0 18 5 9 0 0 1 0-18z', fill: 'currentColor' }, svg);
+        break;
+      case 4: // Full moon
+        el('circle', { cx: 12, cy: 12, r: 8.5, fill: 'currentColor' }, svg);
+        break;
+      case 5: // Waning gibbous
+        el('path', { d: 'M12 3a9 9 0 0 0 0 18 5 9 0 0 0 0-18z', fill: 'currentColor' }, svg);
+        break;
+      case 6: // Last quarter
+        el('path', { d: 'M12 3a9 9 0 0 0 0 18z', fill: 'currentColor' }, svg);
+        break;
+      case 7: // Waning crescent
+      default:
+        el('path', { d: 'M12 3a9 9 0 0 0 0 18 5.5 9 0 0 1 0-18z', fill: 'currentColor' }, svg);
         break;
     }
 
@@ -239,6 +358,8 @@
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Icons = {
     createWeatherIcon: createWeatherIcon,
-    createUiIcon: createUiIcon
+    createUiIcon: createUiIcon,
+    createSolarArc: createSolarArc,
+    createMoonPhaseIcon: createMoonPhaseIcon
   };
 })(window);

@@ -111,9 +111,9 @@
     var params = [
       'latitude=' + encodeURIComponent(String(rLat)),
       'longitude=' + encodeURIComponent(String(rLon)),
-      'current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,uv_index',
-      'hourly=temperature_2m,weather_code,is_day,visibility,precipitation_probability',
-      'daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max',
+      'current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,uv_index',
+      'hourly=temperature_2m,apparent_temperature,weather_code,is_day,visibility,precipitation_probability,precipitation,snowfall,wind_speed_10m,wind_gusts_10m,surface_pressure',
+      'daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max',
       'wind_speed_unit=ms',
       'timezone=auto',
       'forecast_days=6'
@@ -188,11 +188,55 @@
     }
   }
 
+  async function fetchCurrentBatch(cities, opts) {
+    if (!Array.isArray(cities) || !cities.length) return [];
+    var list = cities.slice(0, 8);
+    var lats = [];
+    var lons = [];
+    list.forEach(function (c) {
+      lats.push(String(roundCoord(c && c.lat)));
+      lons.push(String(roundCoord(c && c.lon)));
+    });
+    var options = opts || {};
+    var params = [
+      'latitude=' + encodeURIComponent(lats.join(',')),
+      'longitude=' + encodeURIComponent(lons.join(',')),
+      'current=temperature_2m,weather_code,is_day,wind_speed_10m',
+      'wind_speed_unit=ms',
+      'timezone=auto'
+    ].join('&');
+    var url = 'https://api.open-meteo.com/v1/forecast?' + params;
+    var key = 'batch_' + lats.join('_') + '_' + lons.join('_');
+    var raw = await fetchJson(url, {
+      signal: options.signal,
+      timeoutMs: 6000,
+      cacheKey: key,
+      force: Boolean(options.force)
+    });
+    var arr = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? [raw] : []);
+    var now = Date.now();
+    return list.map(function (_, idx) {
+      var item = arr[idx];
+      if (!item || !item.current || typeof item.current.temperature_2m !== 'number' || !Number.isFinite(item.current.temperature_2m)) {
+        return null;
+      }
+      var cur = item.current;
+      return {
+        temp: cur.temperature_2m,
+        weatherCode: typeof cur.weather_code === 'number' && Number.isFinite(cur.weather_code) ? cur.weather_code : 3,
+        isDay: typeof cur.is_day === 'number' ? cur.is_day === 1 : true,
+        windSpeedMs: typeof cur.wind_speed_10m === 'number' && Number.isFinite(cur.wind_speed_10m) ? cur.wind_speed_10m : null,
+        t: now
+      };
+    });
+  }
+
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Api = {
     roundCoord: roundCoord,
     clearMemCache: clearMemCache,
     fetchWeather: fetchWeather,
+    fetchCurrentBatch: fetchCurrentBatch,
     fetchAqi: fetchAqi,
     searchCities: searchCities,
     reverseGeocode: reverseGeocode
