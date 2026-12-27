@@ -904,17 +904,31 @@ button {
 
 .mini-value { font-size: 1.15rem; font-weight: 800; font-family: var(--font-mono); }
 
-.weather-icon-slot {
-  width: 112px;
-  height: 112px;
-  margin: 0 auto;
+.hero-temp-row {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 0.75rem;
+}
+
+.weather-icon-slot {
+  width: 76px;
+  height: 76px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+@media (max-width: 350px) {
+  .hero-temp-row { gap: 0.55rem; }
+  .weather-icon-slot { width: 66px; height: 66px; }
 }
 
 @media (min-width: 640px) {
-  .weather-icon-slot { width: 136px; height: 136px; }
+  .hero-temp-row { display: block; }
+  .weather-icon-slot { width: 136px; height: 136px; margin: 0 auto; }
 }
 
 .wx-svg { width: 100%; height: 100%; display: block; overflow: visible; }
@@ -952,11 +966,18 @@ button {
 #main-icon-slot .wx-partly-cloudy-night .icon-cloud-front { animation: slowFloat 5.5s ease-in-out infinite; }
 
 .temp-display {
-  font-size: clamp(3.3rem, 9vw, 5.2rem);
+  font-size: clamp(2.85rem, 11vw, 3.5rem);
   font-weight: 800;
   line-height: 1;
-  margin: 0.25rem 0 0.5rem;
+  margin: 0;
   letter-spacing: -0.04em;
+}
+
+@media (min-width: 640px) {
+  .temp-display {
+    font-size: clamp(3.3rem, 9vw, 5.2rem);
+    margin: 0.25rem 0 0.5rem;
+  }
 }
 
 .sunrise-sunset {
@@ -1113,6 +1134,28 @@ button {
 .swipe-dot.active {
   width: 16px;
   background: var(--accent-secondary);
+}
+
+@media (max-width: 639px) {
+  .container { padding-top: max(0.35rem, env(safe-area-inset-top)); }
+  .header { gap: 0.4rem 0.65rem; margin-bottom: 0.5rem; }
+  .logo { min-height: 36px; font-size: 1.25rem; }
+  .main-card { padding: 0.9rem 1rem; }
+  .main-card-layout { gap: 0.55rem; }
+  .city-name { font-size: clamp(1.5rem, 6.2vw, 1.95rem); }
+  .city-meta-row { margin-top: 0.12rem; }
+  .weather-desc { font-size: 0.95rem; margin: 0.2rem 0 0.55rem; }
+  .mini-cards { gap: 0.5rem; }
+  .mini-card { padding: 0.42rem 0.7rem; }
+  .mini-card-row { margin-top: 0.1rem; }
+  .mini-value { font-size: 1.05rem; }
+  .solar-arc-slot { width: 146px; height: 44px; margin: 0.15rem auto 0; }
+  .sunrise-sunset { font-size: 0.8rem; }
+  .astro-meta { margin-top: 0.2rem; gap: 0.25rem 0.45rem; font-size: 0.72rem; }
+  .weather-briefing { margin-top: 0.55rem; padding: 0.5rem 0.7rem; }
+  .briefing-summary { font-size: 0.82rem; line-height: 1.32; }
+  .briefing-chips { margin-top: 0.35rem; gap: 0.35rem; }
+  .swipe-dots { margin-top: 0.5rem; }
 }
 
 /* AQI Badges (all >= 4.5:1 WCAG AA contrast) */
@@ -1507,15 +1550,21 @@ button {
 [data-theme="light"] .legend-swatch-min { border-top-color: #0284c7; }
 
 .legend-swatch-precip {
-  width: 14px;
-  height: 8px;
+  width: 15px;
+  height: 11px;
   border-top: none;
-  border-radius: 3px;
-  background: rgba(56, 189, 248, 0.5);
+  border-radius: 1px;
+  background:
+    linear-gradient(to top, rgba(56, 189, 248, 0.78) 0%, rgba(56, 189, 248, 0.78) 52%, transparent 52%) 0 100% / 3px 100% no-repeat,
+    linear-gradient(to top, rgba(56, 189, 248, 0.78) 0%, rgba(56, 189, 248, 0.78) 100%, transparent 100%) 5.5px 100% / 3px 100% no-repeat,
+    linear-gradient(to top, rgba(56, 189, 248, 0.78) 0%, rgba(56, 189, 248, 0.78) 74%, transparent 74%) 11px 100% / 3px 100% no-repeat;
 }
 
 [data-theme="light"] .legend-swatch-precip {
-  background: rgba(2, 132, 199, 0.42);
+  background:
+    linear-gradient(to top, rgba(2, 132, 199, 0.75) 0%, rgba(2, 132, 199, 0.75) 52%, transparent 52%) 0 100% / 3px 100% no-repeat,
+    linear-gradient(to top, rgba(2, 132, 199, 0.75) 0%, rgba(2, 132, 199, 0.75) 100%, transparent 100%) 5.5px 100% / 3px 100% no-repeat,
+    linear-gradient(to top, rgba(2, 132, 199, 0.75) 0%, rgba(2, 132, 199, 0.75) 74%, transparent 74%) 11px 100% / 3px 100% no-repeat;
 }
 
 .chart-readout {
