@@ -244,14 +244,52 @@
     return svg;
   }
 
+  function buildEllipticTrailPath(cx, yc, rx, ry, startHaDeg, endHaDeg) {
+    var rad = Math.PI / 180;
+    var span = ((endHaDeg - startHaDeg) % 360 + 360) % 360;
+    if (span < 0.5) return '';
+    var steps = Math.max(2, Math.ceil(span / 5));
+    var pts = [];
+    for (var i = 0; i <= steps; i++) {
+      var ha = (startHaDeg + (span * i) / steps) * rad;
+      var x = cx + rx * Math.sin(ha);
+      var y = yc - ry * Math.cos(ha);
+      pts.push((i === 0 ? 'M ' : 'L ') + x.toFixed(1) + ' ' + y.toFixed(1));
+    }
+    return pts.join(' ');
+  }
+
   function createSolarArc(sunInfo) {
     var uid = 'scsol' + (++uidSeq);
     var cx = 90;
     var cy = 66;
-    var R = 48;
+    var R = 46;
+    var earthR = 7.5;
     var info = sunInfo || {};
     var polarState = info.polarState || 'normal';
     var isDaylight = Boolean(info.isDaylight);
+    var sunAboveHorizon = isDaylight || polarState === 'polar-day';
+    var isTwilight = !sunAboveHorizon && (info.twilightPhase === 'civil' || info.twilightPhase === 'nautical');
+
+    var hasProj = typeof info.orbitRx === 'number' && Number.isFinite(info.orbitRx) &&
+      typeof info.orbitRy === 'number' && Number.isFinite(info.orbitRy) &&
+      typeof info.sunX === 'number' && Number.isFinite(info.sunX) &&
+      typeof info.sunY === 'number' && Number.isFinite(info.sunY);
+
+    var yc = cy + R * (typeof info.orbitCenterY === 'number' && Number.isFinite(info.orbitCenterY) ? info.orbitCenterY : 0);
+    var rx = Math.max(4, R * (hasProj ? info.orbitRx : 1));
+    var ry = Math.max(1.5, R * (hasProj ? info.orbitRy : 1));
+
+    var fallbackAng = typeof info.orbitAngleRad === 'number' && Number.isFinite(info.orbitAngleRad)
+      ? info.orbitAngleRad
+      : (isDaylight ? Math.PI / 2 : -Math.PI / 2);
+
+    var sx = hasProj ? (cx + R * info.sunX) : (cx + R * Math.cos(fallbackAng));
+    var sy = hasProj ? (cy + R * info.sunY) : (cy - R * Math.sin(fallbackAng));
+
+    var haDeg = typeof info.hourAngleDeg === 'number' && Number.isFinite(info.hourAngleDeg)
+      ? info.hourAngleDeg
+      : ((Math.atan2(sx - cx, yc - sy) * 180) / Math.PI);
 
     var svg = el('svg', {
       viewBox: '0 0 180 132',
@@ -264,18 +302,41 @@
     var clip = el('clipPath', { id: uid + 'clip' }, defs);
     el('circle', { cx: cx, cy: cy, r: R }, clip);
 
+    var clipDay = el('clipPath', { id: uid + 'cday' }, defs);
+    el('rect', { x: 0, y: 0, width: 180, height: cy }, clipDay);
+
+    var clipNight = el('clipPath', { id: uid + 'cnight' }, defs);
+    el('rect', { x: 0, y: cy, width: 180, height: 132 - cy }, clipNight);
+
+    var clipEarth = el('clipPath', { id: uid + 'cearth' }, defs);
+    el('circle', { cx: cx, cy: cy, r: earthR }, clipEarth);
+
     var daySkyGrad = el('linearGradient', { id: uid + 'dsky', x1: '0', y1: '0', x2: '0', y2: '1' }, defs);
-    el('stop', { offset: '0%', 'stop-color': '#38bdf8', 'stop-opacity': isDaylight ? '0.24' : '0.09' }, daySkyGrad);
-    el('stop', { offset: '100%', 'stop-color': '#f59e0b', 'stop-opacity': isDaylight ? '0.16' : '0.04' }, daySkyGrad);
+    el('stop', {
+      offset: '0%',
+      'stop-color': sunAboveHorizon ? '#38bdf8' : (isTwilight ? '#1e3a8a' : '#0f172a'),
+      'stop-opacity': sunAboveHorizon ? '0.26' : (isTwilight ? '0.26' : '0.16')
+    }, daySkyGrad);
+    el('stop', {
+      offset: '100%',
+      'stop-color': sunAboveHorizon ? '#f59e0b' : (isTwilight ? '#d97706' : '#1e293b'),
+      'stop-opacity': sunAboveHorizon ? '0.16' : (isTwilight ? '0.16' : '0.08')
+    }, daySkyGrad);
 
     var nightSkyGrad = el('linearGradient', { id: uid + 'nsky', x1: '0', y1: '0', x2: '0', y2: '1' }, defs);
-    el('stop', { offset: '0%', 'stop-color': '#0f172a', 'stop-opacity': '0.32' }, nightSkyGrad);
-    el('stop', { offset: '100%', 'stop-color': '#020617', 'stop-opacity': '0.52' }, nightSkyGrad);
+    el('stop', { offset: '0%', 'stop-color': isTwilight ? '#1e293b' : '#0f172a', 'stop-opacity': isTwilight ? '0.24' : '0.32' }, nightSkyGrad);
+    el('stop', { offset: '16%', 'stop-color': '#0f172a', 'stop-opacity': '0.38' }, nightSkyGrad);
+    el('stop', { offset: '34%', 'stop-color': '#091124', 'stop-opacity': '0.46' }, nightSkyGrad);
+    el('stop', { offset: '100%', 'stop-color': '#020617', 'stop-opacity': '0.58' }, nightSkyGrad);
 
-    var earthGrad = el('radialGradient', { id: uid + 'earth', cx: '38%', cy: '32%', r: '70%' }, defs);
-    el('stop', { offset: '0%', 'stop-color': '#38bdf8' }, earthGrad);
-    el('stop', { offset: '55%', 'stop-color': '#1d4ed8' }, earthGrad);
-    el('stop', { offset: '100%', 'stop-color': '#0f172a' }, earthGrad);
+    var earthNightGrad = el('radialGradient', { id: uid + 'earthn', cx: '50%', cy: '50%', r: '70%' }, defs);
+    el('stop', { offset: '0%', 'stop-color': '#1e3a8a' }, earthNightGrad);
+    el('stop', { offset: '100%', 'stop-color': '#020617' }, earthNightGrad);
+
+    var earthDayGrad = el('radialGradient', { id: uid + 'earthd', cx: '38%', cy: '32%', r: '72%' }, defs);
+    el('stop', { offset: '0%', 'stop-color': '#7dd3fc' }, earthDayGrad);
+    el('stop', { offset: '55%', 'stop-color': '#0ea5e9' }, earthDayGrad);
+    el('stop', { offset: '100%', 'stop-color': '#1d4ed8' }, earthDayGrad);
 
     var sunCoreGrad = el('radialGradient', { id: uid + 'sunc', cx: '36%', cy: '32%', r: '70%' }, defs);
     el('stop', { offset: '0%', 'stop-color': '#fffbeb' }, sunCoreGrad);
@@ -286,17 +347,17 @@
     el('stop', { offset: '0%', 'stop-color': '#fcd34d' }, sunNightGrad);
     el('stop', { offset: '100%', 'stop-color': '#d97706' }, sunNightGrad);
 
-    // Clipped celestial sphere interior (day hemisphere + Earth-shadow night hemisphere)
+    // Clipped celestial sphere interior
     var sphereClip = el('g', { 'clip-path': 'url(#' + uid + 'clip)' }, svg);
     el('rect', { x: cx - R, y: cy - R, width: R * 2, height: R, fill: 'url(#' + uid + 'dsky)' }, sphereClip);
     el('rect', { x: cx - R, y: cy, width: R * 2, height: R, fill: 'url(#' + uid + 'nsky)' }, sphereClip);
 
-    // Subtle stars in the lower night hemisphere
+    // Subtle stars in deep night zone
     [
-      [62, 86, 1.0, 0.45],
-      [118, 84, 0.9, 0.40],
-      [74, 102, 1.1, 0.50],
-      [108, 100, 0.85, 0.35]
+      [63, 89, 0.95, 0.44],
+      [117, 88, 0.85, 0.38],
+      [75, 102, 1.05, 0.48],
+      [106, 101, 0.8, 0.34]
     ].forEach(function (st) {
       el('circle', {
         cx: st[0], cy: st[1], r: st[2],
@@ -304,156 +365,168 @@
       }, sphereClip);
     });
 
+    // Faint meridian vertical axis & ±45° altitude ticks
+    el('line', {
+      x1: cx, y1: cy - R, x2: cx, y2: cy + R,
+      stroke: 'currentColor',
+      'stroke-opacity': '0.10',
+      'stroke-width': '0.8'
+    }, sphereClip);
+    el('line', {
+      x1: cx - 3, y1: (cy - R * 0.707).toFixed(1),
+      x2: cx + 3, y2: (cy - R * 0.707).toFixed(1),
+      stroke: 'currentColor', 'stroke-opacity': '0.16', 'stroke-width': '0.8'
+    }, sphereClip);
+    el('line', {
+      x1: cx - 3, y1: (cy + R * 0.707).toFixed(1),
+      x2: cx + 3, y2: (cy + R * 0.707).toFixed(1),
+      stroke: 'currentColor', 'stroke-opacity': '0.16', 'stroke-width': '0.8'
+    }, sphereClip);
+
     // Outer celestial sphere rim
     el('circle', {
       cx: cx, cy: cy, r: R,
       stroke: 'currentColor',
-      'stroke-opacity': '0.18',
+      'stroke-opacity': '0.22',
       'stroke-width': '1.1'
     }, svg);
 
     // Horizon plane
     el('line', {
-      x1: 20, y1: cy, x2: 160, y2: cy,
+      x1: 22, y1: cy, x2: 158, y2: cy,
       stroke: 'currentColor',
-      'stroke-opacity': '0.32',
+      'stroke-opacity': '0.34',
       'stroke-width': '1.2',
       'stroke-linecap': 'round'
     }, svg);
 
     // East / West cardinal hints
     var eastTxt = el('text', {
-      x: 11, y: cy + 3.5,
+      x: 12, y: cy + 3.5,
       'text-anchor': 'middle',
       'font-size': '8',
       'font-weight': '700',
       fill: 'currentColor',
-      'fill-opacity': '0.52'
+      'fill-opacity': '0.62'
     }, svg);
     eastTxt.textContent = 'В';
 
     var westTxt = el('text', {
-      x: 169, y: cy + 3.5,
+      x: 168, y: cy + 3.5,
       'text-anchor': 'middle',
       'font-size': '8',
       'font-weight': '700',
       fill: 'currentColor',
-      'fill-opacity': '0.52'
+      'fill-opacity': '0.62'
     }, svg);
     westTxt.textContent = 'З';
 
-    // Determine sun position on 360° orbit
-    var sx = cx;
-    var sy = cy;
-    var sunAboveHorizon = isDaylight || polarState === 'polar-day';
+    // Exact 3D diurnal ellipse (clipped into above-horizon sunlit arc & below-horizon dashed arc)
+    el('ellipse', {
+      cx: cx, cy: yc.toFixed(1), rx: rx.toFixed(1), ry: ry.toFixed(1),
+      stroke: 'currentColor',
+      'stroke-opacity': '0.28',
+      'stroke-width': '1.4',
+      'stroke-dasharray': '3.5 3.5',
+      'clip-path': 'url(#' + uid + 'cnight)'
+    }, svg);
 
-    if (polarState === 'polar-day') {
-      var pdAng = typeof info.orbitAngleRad === 'number' && Number.isFinite(info.orbitAngleRad)
-        ? info.orbitAngleRad
-        : Math.PI / 2;
-      el('ellipse', {
-        cx: cx, cy: 42, rx: 40, ry: 18,
-        stroke: '#f59e0b',
-        'stroke-opacity': '0.78',
-        'stroke-width': '2',
-        'stroke-dasharray': 'none'
-      }, svg);
-      sx = cx + 40 * Math.cos(pdAng);
-      sy = 42 - 18 * Math.sin(pdAng);
-    } else if (polarState === 'polar-night') {
-      var pnAng = typeof info.orbitAngleRad === 'number' && Number.isFinite(info.orbitAngleRad)
-        ? info.orbitAngleRad
-        : -Math.PI / 2;
-      el('ellipse', {
-        cx: cx, cy: 90, rx: 40, ry: 18,
-        stroke: 'currentColor',
-        'stroke-opacity': '0.32',
-        'stroke-width': '1.6',
-        'stroke-dasharray': '4 3'
-      }, svg);
-      sx = cx + 40 * Math.cos(pnAng);
-      sy = 90 - 18 * Math.sin(pnAng);
-    } else {
-      // Full 360° circular orbit: upper semicircle (day), lower semicircle (night)
-      el('path', {
-        d: 'M ' + (cx + R) + ' ' + cy + ' A ' + R + ' ' + R + ' 0 0 1 ' + (cx - R) + ' ' + cy,
-        stroke: 'currentColor',
-        'stroke-opacity': '0.24',
-        'stroke-width': '1.5',
-        'stroke-dasharray': '3.5 3.5'
-      }, svg);
+    el('ellipse', {
+      cx: cx, cy: yc.toFixed(1), rx: rx.toFixed(1), ry: ry.toFixed(1),
+      stroke: '#f59e0b',
+      'stroke-opacity': sunAboveHorizon ? '0.42' : '0.52',
+      'stroke-width': '1.8',
+      'clip-path': 'url(#' + uid + 'cday)'
+    }, svg);
 
-      el('path', {
-        d: 'M ' + (cx - R) + ' ' + cy + ' A ' + R + ' ' + R + ' 0 0 1 ' + (cx + R) + ' ' + cy,
-        stroke: '#f59e0b',
-        'stroke-opacity': isDaylight ? '0.32' : '0.45',
-        'stroke-width': '1.8'
-      }, svg);
-
-      var ang = typeof info.orbitAngleRad === 'number' && Number.isFinite(info.orbitAngleRad)
-        ? info.orbitAngleRad
-        : (isDaylight ? Math.PI * (1 - Math.max(0.02, Math.min(0.98, Number(info.progress) || 0))) : -Math.PI / 2);
-
-      sx = cx + R * Math.cos(ang);
-      sy = cy - R * Math.sin(ang);
-
-      if (isDaylight) {
+    // Elapsed diurnal progress arc & horizon sunrise/sunset intersection dots
+    var cosH_hor = (yc - cy) / ry;
+    if (polarState === 'normal' && Math.abs(cosH_hor) < 0.995) {
+      var hHorDeg = (Math.acos(cosH_hor) * 180) / Math.PI;
+      var sinH_hor = Math.sqrt(Math.max(0, 1 - cosH_hor * cosH_hor));
+      var trailD = isDaylight
+        ? buildEllipticTrailPath(cx, yc, rx, ry, -hHorDeg, haDeg)
+        : buildEllipticTrailPath(cx, yc, rx, ry, hHorDeg, haDeg);
+      if (trailD) {
         el('path', {
-          d: 'M ' + (cx - R) + ' ' + cy + ' A ' + R + ' ' + R + ' 0 0 1 ' + sx.toFixed(1) + ' ' + sy.toFixed(1),
-          stroke: '#f59e0b',
-          'stroke-width': '2.4',
-          'stroke-linecap': 'round'
-        }, svg);
-      } else if (ang <= 0 && ang >= -Math.PI) {
-        el('path', {
-          d: 'M ' + (cx + R) + ' ' + cy + ' A ' + R + ' ' + R + ' 0 0 1 ' + sx.toFixed(1) + ' ' + sy.toFixed(1),
-          stroke: '#d97706',
-          'stroke-opacity': '0.58',
-          'stroke-width': '2',
+          d: trailD,
+          stroke: isDaylight ? '#f59e0b' : '#d97706',
+          'stroke-opacity': isDaylight ? '0.95' : '0.62',
+          'stroke-width': isDaylight ? '2.4' : '2.0',
           'stroke-linecap': 'round'
         }, svg);
       }
-
-      // Sunrise & sunset horizon anchor dots
-      el('circle', { cx: cx - R, cy: cy, r: '2.3', fill: '#f59e0b', 'fill-opacity': '0.85' }, svg);
-      el('circle', { cx: cx + R, cy: cy, r: '2.3', fill: '#94a3b8', 'fill-opacity': '0.85' }, svg);
+      el('circle', {
+        cx: (cx - rx * sinH_hor).toFixed(1), cy: cy, r: '2.4',
+        fill: '#f59e0b', 'fill-opacity': '0.90'
+      }, svg);
+      el('circle', {
+        cx: (cx + rx * sinH_hor).toFixed(1), cy: cy, r: '2.4',
+        fill: '#94a3b8', 'fill-opacity': '0.90'
+      }, svg);
+    } else {
+      var polarTrailD = buildEllipticTrailPath(cx, yc, rx, ry, haDeg - 90, haDeg);
+      if (polarTrailD) {
+        el('path', {
+          d: polarTrailD,
+          stroke: polarState === 'polar-day' ? '#f59e0b' : '#d97706',
+          'stroke-opacity': polarState === 'polar-day' ? '0.92' : '0.58',
+          'stroke-width': polarState === 'polar-day' ? '2.3' : '1.9',
+          'stroke-linecap': 'round'
+        }, svg);
+      }
     }
 
-    // Dashed sightline from forecast location (Earth center) to current sun
+    // Noon & midnight culmination reference dots on diurnal ellipse
+    el('circle', { cx: cx, cy: (yc - ry).toFixed(1), r: '1.4', fill: '#fbbf24', 'fill-opacity': '0.55' }, svg);
+    el('circle', { cx: cx, cy: (yc + ry).toFixed(1), r: '1.4', fill: '#94a3b8', 'fill-opacity': '0.42' }, svg);
+
+    // Dashed sightline from observer at Earth center to current Sun
     el('line', {
       x1: cx, y1: cy, x2: sx.toFixed(1), y2: sy.toFixed(1),
       stroke: sunAboveHorizon ? '#fbbf24' : '#94a3b8',
-      'stroke-opacity': sunAboveHorizon ? '0.45' : '0.32',
+      'stroke-opacity': sunAboveHorizon ? '0.48' : '0.32',
       'stroke-width': '1',
       'stroke-dasharray': '2.5 2.5'
     }, svg);
 
-    // Mini Earth globe at center representing selected forecast location
+    // Mini Earth globe with real-time day/night terminator rotated toward the Sun
+    var sunAngleDeg = (Math.atan2(sy - cy, sx - cx) * 180) / Math.PI;
+    var earthClipGroup = el('g', { 'clip-path': 'url(#' + uid + 'cearth)' }, svg);
+    el('circle', { cx: cx, cy: cy, r: earthR, fill: 'url(#' + uid + 'earthn)' }, earthClipGroup);
+    var litHalf = el('g', {
+      transform: 'rotate(' + sunAngleDeg.toFixed(1) + ' ' + cx + ' ' + cy + ')'
+    }, earthClipGroup);
+    el('rect', {
+      x: cx, y: cy - earthR - 1, width: earthR + 2, height: (earthR + 1) * 2,
+      fill: 'url(#' + uid + 'earthd)'
+    }, litHalf);
+
     el('circle', {
-      cx: cx, cy: cy, r: '10.5',
-      fill: 'url(#' + uid + 'earth)',
-      stroke: 'rgba(186, 230, 253, 0.55)',
-      'stroke-width': '1'
+      cx: cx, cy: cy, r: earthR,
+      stroke: 'rgba(186, 230, 253, 0.58)',
+      'stroke-width': '0.9'
     }, svg);
     el('ellipse', {
-      cx: cx, cy: cy, rx: '4.5', ry: '10.2',
+      cx: cx, cy: cy, rx: '3.2', ry: (earthR - 0.3).toFixed(1),
       stroke: 'rgba(224, 242, 254, 0.28)',
-      'stroke-width': '0.8'
+      'stroke-width': '0.7'
     }, svg);
     el('line', {
-      x1: cx - 10, y1: cy, x2: cx + 10, y2: cy,
+      x1: (cx - earthR + 0.4).toFixed(1), y1: cy, x2: (cx + earthR - 0.4).toFixed(1), y2: cy,
       stroke: 'rgba(224, 242, 254, 0.28)',
-      'stroke-width': '0.8'
+      'stroke-width': '0.7'
     }, svg);
+
     // Observer location pin on Earth
-    el('circle', { cx: cx, cy: cy - 10.5, r: '3.6', fill: '#38bdf8', 'fill-opacity': '0.28' }, svg);
-    el('circle', { cx: cx, cy: cy - 10.5, r: '1.9', fill: '#e0f2fe', stroke: '#0284c7', 'stroke-width': '0.7' }, svg);
+    el('circle', { cx: cx, cy: (cy - earthR).toFixed(1), r: '2.8', fill: '#38bdf8', 'fill-opacity': '0.28' }, svg);
+    el('circle', { cx: cx, cy: (cy - earthR).toFixed(1), r: '1.5', fill: '#e0f2fe', stroke: '#0284c7', 'stroke-width': '0.6' }, svg);
 
     // Real-time Sun Orb
     if (sunAboveHorizon) {
       el('circle', {
-        cx: sx.toFixed(1), cy: sy.toFixed(1), r: '13',
-        fill: '#fbbf24', 'fill-opacity': '0.22'
+        cx: sx.toFixed(1), cy: sy.toFixed(1), r: '11.5',
+        fill: '#fbbf24', 'fill-opacity': '0.24'
       }, svg);
       var orbRays = el('g', {
         class: 'solar-orb-rays',
@@ -462,33 +535,33 @@
       for (var ri = 0; ri < 8; ri++) {
         var rAng = (ri * Math.PI) / 4;
         el('line', {
-          x1: (Math.cos(rAng) * 7.6).toFixed(1),
-          y1: (Math.sin(rAng) * 7.6).toFixed(1),
-          x2: (Math.cos(rAng) * 10.6).toFixed(1),
-          y2: (Math.sin(rAng) * 10.6).toFixed(1),
+          x1: (Math.cos(rAng) * 7.2).toFixed(1),
+          y1: (Math.sin(rAng) * 7.2).toFixed(1),
+          x2: (Math.cos(rAng) * 9.8).toFixed(1),
+          y2: (Math.sin(rAng) * 9.8).toFixed(1),
           stroke: '#fbbf24',
-          'stroke-width': '1.4',
+          'stroke-width': '1.3',
           'stroke-linecap': 'round'
         }, orbRays);
       }
       el('circle', {
-        cx: sx.toFixed(1), cy: sy.toFixed(1), r: '6',
+        cx: sx.toFixed(1), cy: sy.toFixed(1), r: '5.6',
         fill: 'url(#' + uid + 'sunc)',
         stroke: '#fef3c7',
         'stroke-width': '1.1'
       }, svg);
     } else {
       el('circle', {
-        cx: sx.toFixed(1), cy: sy.toFixed(1), r: '9.5',
-        fill: '#f59e0b', 'fill-opacity': '0.16'
+        cx: sx.toFixed(1), cy: sy.toFixed(1), r: '8.8',
+        fill: '#f59e0b', 'fill-opacity': '0.18'
       }, svg);
       el('circle', {
-        cx: sx.toFixed(1), cy: sy.toFixed(1), r: '5',
+        cx: sx.toFixed(1), cy: sy.toFixed(1), r: '4.6',
         fill: 'url(#' + uid + 'sunn)',
-        'fill-opacity': '0.88',
+        'fill-opacity': '0.90',
         stroke: '#fde68a',
-        'stroke-opacity': '0.7',
-        'stroke-width': '1'
+        'stroke-opacity': '0.75',
+        'stroke-width': '0.95'
       }, svg);
     }
 

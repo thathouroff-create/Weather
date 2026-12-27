@@ -178,8 +178,8 @@
         murmanskNext ? (murmanskNext.dateIso + '/' + murmanskNext.daysUntil) : 'null'
       );
       var mcMurdoNext = Core.findPolarTransitionDate(-77.842, '2026-12-27', 'polar-day');
-      assert('findPolarTransitionDate McMurdo polar-day -> 2027-02-20 (55d)',
-        Boolean(mcMurdoNext && mcMurdoNext.dateIso === '2027-02-20' && mcMurdoNext.daysUntil === 55),
+      assert('findPolarTransitionDate McMurdo polar-day -> 2027-02-19 (54d)',
+        Boolean(mcMurdoNext && mcMurdoNext.dateIso === '2027-02-19' && mcMurdoNext.daysUntil === 54),
         mcMurdoNext ? (mcMurdoNext.dateIso + '/' + mcMurdoNext.daysUntil) : 'null'
       );
 
@@ -194,12 +194,60 @@
         lat: -77.842, lon: 166.67, utcOffsetSec: 46800
       });
       assert('getSunProgress Polar Day includes first sunset date caption',
-        /первый закат 20 фев/.test(sunPolarDayWithOpts.summaryLabel) && /через 55 дней/.test(sunPolarDayWithOpts.summaryLabel),
+        /первый закат 19 фев/.test(sunPolarDayWithOpts.summaryLabel) && /через 54 дня/.test(sunPolarDayWithOpts.summaryLabel),
         sunPolarDayWithOpts.summaryLabel
       );
       assert('getSunProgress 360 orbitAngleRad in [0,pi] day and [-pi,0] night',
         sunDay.orbitAngleRad >= 0 && sunDay.orbitAngleRad <= Math.PI &&
         sunNight.orbitAngleRad <= 0 && sunNight.orbitAngleRad >= -Math.PI
+      );
+
+      // ---- 3d. v1.5.1 Astronomical Solar Position, Azimuth, 3D Projection & Drizzle Briefing ----
+      var spMoscow = Core.getSolarPosition(55.756, 37.617, '2026-12-27T20:30', 10800);
+      var spSharm = Core.getSolarPosition(27.916, 34.330, '2026-12-27T19:30', 7200);
+      var spSydney = Core.getSolarPosition(-33.868, 151.209, '2026-12-27T12:55', 39600);
+      var spMurmanskNoon = Core.getSolarPosition(68.971, 33.075, '2026-12-27T12:45', 10800);
+      var spMcMurdoNoon = Core.getSolarPosition(-77.842, 166.67, '2026-12-27T13:54', 46800);
+
+      assert('getSolarPosition Moscow vs Sharm altitudes & West azimuths accurate',
+        Boolean(spMoscow && spSharm &&
+          spMoscow.altitudeDeg < -34 && spMoscow.altitudeDeg > -37 &&
+          spSharm.altitudeDeg < -32 && spSharm.altitudeDeg > -35 &&
+          spMoscow.azimuthDeg > 275 && spMoscow.azimuthDeg < 287 && spMoscow.compassRu === 'З' &&
+          spSharm.azimuthDeg > 253 && spSharm.azimuthDeg < 265 && spSharm.compassRu === 'З' &&
+          spMoscow.noonAltitudeDeg < 12 && spSharm.noonAltitudeDeg > 37),
+        spMoscow ? (spMoscow.altitudeDeg + '/' + spMoscow.azimuthDeg + ' vs ' + spSharm.altitudeDeg + '/' + spSharm.azimuthDeg) : 'null'
+      );
+
+      var moscowNightRem = 360 - spMoscow.hourAngleDeg - (Math.acos(spMoscow.cosH0) * 180 / Math.PI);
+      var sharmNightRem = 360 - spSharm.hourAngleDeg - (Math.acos(spSharm.cosH0) * 180 / Math.PI);
+      assert('Proportional 24h orbit keeps Moscow remaining night arc longer than Sharm',
+        moscowNightRem > sharmNightRem + 15,
+        moscowNightRem.toFixed(1) + ' > ' + sharmNightRem.toFixed(1)
+      );
+
+      assert('Southern Hemisphere Sydney solar noon culminates due North',
+        Boolean(spSydney && spSydney.altitudeDeg > 78 && spSydney.compassRu === 'С'),
+        spSydney ? (spSydney.altitudeDeg + ' ' + spSydney.compassRu) : 'null'
+      );
+
+      assert('Murmansk winter noon is civil twilight & full orbit below horizon; McMurdo polar day above horizon',
+        Boolean(spMurmanskNoon && spMurmanskNoon.twilightPhase === 'civil' &&
+          (spMurmanskNoon.orbitCenterY - spMurmanskNoon.orbitRy) > 0 &&
+          spMcMurdoNoon && (spMcMurdoNoon.orbitCenterY + spMcMurdoNoon.orbitRy) < 0)
+      );
+
+      var drizzleNorm = JSON.parse(JSON.stringify(norm));
+      drizzleNorm.current.weatherCode = 51;
+      drizzleNorm.current.temp = 0;
+      drizzleNorm.hourly[0].weatherCode = 51;
+      drizzleNorm.hourly[0].temp = 0;
+      drizzleNorm.hourly[0].precipProb = 65;
+      var drizzleBrief = Core.buildWeatherBriefing(drizzleNorm, null);
+      assert('buildWeatherBriefing classifies drizzle (WMO 51) at 0°C as Сейчас морось, not Сейчас снег',
+        drizzleBrief.chips.some(function (c) { return c.text === 'Сейчас морось'; }) &&
+        !drizzleBrief.chips.some(function (c) { return /снег/i.test(c.text); }),
+        drizzleBrief.chips.map(function (c) { return c.text; }).join(', ')
       );
 
       // Extended 30-day normalization test (16d det + 14d ensemble)
@@ -341,14 +389,20 @@
         var s = Icons.createUiIcon(n, 16);
         return s && s.tagName.toLowerCase() === 'svg' && s.getAttribute('aria-hidden') === 'true' && s.childNodes.length > 0;
       }));
+      var sunMoscowWinter = Core.getSunProgress('2026-12-27T20:30', '2026-12-27T08:58', '2026-12-27T16:01', 25380, 1, {
+        lat: 55.756, lon: 37.617, utcOffsetSec: 10800
+      });
       var solarArcSvg = Icons.createSolarArc(sunDay);
       var solarNightArcSvg = Icons.createSolarArc(sunNight);
-      var polarNightArcSvg = Icons.createSolarArc(sunPolarNight);
-      var polarDayArcSvg = Icons.createSolarArc(sunPolarDay);
+      var solarMoscowSvg = Icons.createSolarArc(sunMoscowWinter);
+      var polarNightArcSvg = Icons.createSolarArc(sunPolarNightWithOpts);
+      var polarDayArcSvg = Icons.createSolarArc(sunPolarDayWithOpts);
       var moonSvg = Icons.createMoonPhaseIcon(3, 14);
-      assert('Icons creates 360° Solar Orbit (day/night/polar) & Moon Phase SVGs without style=',
+      assert('Icons creates 360° Solar Orbit (3D ellipse & Earth terminator) & Moon Phase SVGs without style=',
         solarArcSvg && solarArcSvg.tagName.toLowerCase() === 'svg' && !solarArcSvg.hasAttribute('style') &&
         solarArcSvg.getAttribute('viewBox') === '0 0 180 132' &&
+        Boolean(solarMoscowSvg.querySelector('ellipse')) &&
+        Boolean(solarMoscowSvg.querySelector('g[transform^="rotate("]')) &&
         solarNightArcSvg && solarNightArcSvg.tagName.toLowerCase() === 'svg' && !solarNightArcSvg.hasAttribute('style') &&
         polarNightArcSvg && polarNightArcSvg.tagName.toLowerCase() === 'svg' && !polarNightArcSvg.hasAttribute('style') &&
         polarDayArcSvg && polarDayArcSvg.tagName.toLowerCase() === 'svg' && !polarDayArcSvg.hasAttribute('style') &&
@@ -579,6 +633,17 @@
           assert('Atmospheric .fx-aurora uses bounded ellipse gradients and bottom=0px (no 480px seam)',
             Boolean(fxAuroraStyle && /radial-gradient\((?:ellipse\s+)?\d+%\s+\d+%\s+at\s+/i.test(fxAuroraStyle.backgroundImage) && fxAuroraStyle.backgroundImage.indexOf('circle') === -1 && fxAuroraStyle.bottom === '0px'),
             fxAuroraStyle ? (fxAuroraStyle.bottom + ' / ' + fxAuroraStyle.backgroundImage) : 'missing'
+          );
+
+          var mainCardEl = doc.getElementById('main-card');
+          var prevWx = mainCardEl ? mainCardEl.getAttribute('data-weather') : 'cloudy';
+          if (mainCardEl) mainCardEl.setAttribute('data-weather', 'rain');
+          var fxRain = doc.querySelector('.fx-rain');
+          var fxRainBg = fxRain ? win.getComputedStyle(fxRain).backgroundImage : '';
+          if (mainCardEl) mainCardEl.setAttribute('data-weather', prevWx || 'cloudy');
+          assert('Rain effect .fx-rain uses discrete radial-gradient droplets without repeating-linear-gradient stripes',
+            Boolean(fxRainBg && fxRainBg.indexOf('radial-gradient') !== -1 && fxRainBg.indexOf('repeating-linear-gradient') === -1),
+            fxRainBg || 'missing'
           );
 
           fetch('../manifest.json')
