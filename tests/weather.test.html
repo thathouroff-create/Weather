@@ -154,6 +154,14 @@
       assert('getSunProgress computes nighttime countdown',
         sunNight.isDaylight === false && /До рассвета/.test(sunNight.remainingLabel) && sunNight.deltaLabel === '−1 мин'
       );
+      var sunPolarNight = Core.getSunProgress('2026-12-27T17:30', '2026-12-27T00:00', '2026-12-27T00:00', 0, 0);
+      assert('getSunProgress detects Polar Night (daylightSec=0)',
+        sunPolarNight.polarState === 'polar-night' && sunPolarNight.isDaylight === false && /Полярная ночь/.test(sunPolarNight.summaryLabel) && sunPolarNight.durationLabel === ''
+      );
+      var sunPolarDay = Core.getSunProgress('2026-12-28T03:30', '2026-12-28T00:00', '2026-12-29T00:00', 86400, 0);
+      assert('getSunProgress detects Polar Day (daylightSec=86400)',
+        sunPolarDay.polarState === 'polar-day' && sunPolarDay.isDaylight === true && /Полярный день/.test(sunPolarDay.summaryLabel)
+      );
       var moon = Core.getMoonPhase('2026-12-26T15:30');
       assert('getMoonPhase returns valid phaseIndex, illumination & Russian label',
         moon.phaseIndex >= 0 && moon.phaseIndex <= 7 && moon.illumination >= 0 && moon.illumination <= 100 && Boolean(moon.nameRu && moon.shortRu)
@@ -248,9 +256,13 @@
         return s && s.tagName.toLowerCase() === 'svg' && s.getAttribute('aria-hidden') === 'true' && s.childNodes.length > 0;
       }));
       var solarArcSvg = Icons.createSolarArc(sunDay);
+      var polarNightArcSvg = Icons.createSolarArc(sunPolarNight);
+      var polarDayArcSvg = Icons.createSolarArc(sunPolarDay);
       var moonSvg = Icons.createMoonPhaseIcon(3, 14);
-      assert('Icons creates Solar Arc & Moon Phase SVGs without style=',
+      assert('Icons creates Solar Arc (normal/polar) & Moon Phase SVGs without style=',
         solarArcSvg && solarArcSvg.tagName.toLowerCase() === 'svg' && !solarArcSvg.hasAttribute('style') &&
+        polarNightArcSvg && polarNightArcSvg.tagName.toLowerCase() === 'svg' && !polarNightArcSvg.hasAttribute('style') &&
+        polarDayArcSvg && polarDayArcSvg.tagName.toLowerCase() === 'svg' && !polarDayArcSvg.hasAttribute('style') &&
         moonSvg && moonSvg.tagName.toLowerCase() === 'svg' && !moonSvg.hasAttribute('style')
       );
 
