@@ -16,6 +16,12 @@
     selectedDayIndex: 0,
     selectedHourIndex: 0,
     chartMode: 'daily',
+    forecastRange: '6d',
+    monthlyForecast: null,
+    monthlyLoading: false,
+    monthlyReqId: 0,
+    monthlyAbort: null,
+    solarTimer: 0,
     compareOpen: false,
     favSnapshots: {},
     favLastFetchedAt: 0,
@@ -457,22 +463,79 @@
     });
   }
 
+  function getActiveDailyList() {
+    if (state.forecastRange === '30d' && state.monthlyForecast && Array.isArray(state.monthlyForecast.days) && state.monthlyForecast.days.length) {
+      return state.monthlyForecast.days;
+    }
+    return (state.weather && Array.isArray(state.weather.daily)) ? state.weather.daily : [];
+  }
+
+  function updateSolarLive() {
+    if (!state.weather || !state.weather.current) return;
+    var cur = state.weather.current;
+    var city = state.weather.city || {};
+    var cityNowIso = Core.getCityNowIso(city.utcOffsetSec, cur.timeIso);
+    var sunInfo = Core.getSunProgress(cityNowIso, cur.sunrise, cur.sunset, cur.daylightSec, cur.daylightDeltaMin, {
+      lat: city.lat,
+      lon: city.lon,
+      utcOffsetSec: city.utcOffsetSec,
+      daily: state.weather.daily
+    });
+
+    var sunRow = $('sunrise-sunset-row');
+    if (sunRow) {
+      sunRow.classList.toggle('hidden', sunInfo.polarState === 'polar-night' || sunInfo.polarState === 'polar-day');
+    }
+    $('sunrise').textContent = sunInfo.sunriseLabel || Core.extractHHMM(cur.sunrise);
+    $('sunset').textContent = sunInfo.sunsetLabel || Core.extractHHMM(cur.sunset);
+
+    var solarSlot = $('solar-arc-slot');
+    if (solarSlot && Icons.createSolarArc) {
+      solarSlot.replaceChildren(Icons.createSolarArc(sunInfo));
+    }
+
+    var solarLiveMeta = $('solar-live-meta');
+    if (solarLiveMeta) {
+      var parts = [];
+      if (sunInfo.cityClockLabel && sunInfo.cityClockLabel !== '—') {
+        parts.push(sunInfo.cityClockLabel);
+      }
+      if (typeof sunInfo.altitudeDeg === 'number' && Number.isFinite(sunInfo.altitudeDeg)) {
+        var altRound = Math.round(sunInfo.altitudeDeg);
+        var altStr = altRound > 0 ? ('+' + altRound + '°') : (altRound < 0 ? ('−' + Math.abs(altRound) + '°') : '0°');
+        parts.push('Солнце ' + altStr);
+      }
+      solarLiveMeta.textContent = parts.join(' · ');
+    }
+
+    var astroSum = $('astro-summary');
+    if (astroSum) {
+      astroSum.textContent = sunInfo.summaryLabel || '';
+    }
+  }
+
   function updateChartReadout(idx) {
     var readout = $('chart-readout');
-    if (!readout || !state.weather || !state.weather.daily || !state.weather.daily.length) return;
-    var safeIdx = Math.max(0, Math.min(state.weather.daily.length - 1, idx));
-    var d = state.weather.daily[safeIdx];
+    var list = state.chartMode === 'monthly'
+      ? ((state.monthlyForecast && state.monthlyForecast.days && state.monthlyForecast.days.length)
+        ? state.monthlyForecast.days
+        : (state.weather ? state.weather.daily : []))
+      : (state.weather ? state.weather.daily : []);
+    if (!readout || !list || !list.length) return;
+    var safeIdx = Math.max(0, Math.min(list.length - 1, idx));
+    var d = list[safeIdx];
     var tMax = Core.convertTemp(d.tempMax);
     var tMin = Core.convertTemp(d.tempMin);
     var wmo = Core.getWmoMeta(d.weatherCode, true);
     var parts = [
-      Core.formatWeekdayShort(d.date) + ', ' + Core.formatDayShort(d.date),
+      Core.formatDailyCardTitle(d.date, safeIdx),
       wmo.desc,
       'днём ' + (tMax === null ? '—°' : tMax + '°'),
       'ночью ' + (tMin === null ? '—°' : tMin + '°')
     ];
     if (d.precipProb !== null) parts.push('осадки ' + d.precipProb + '%');
     if (d.uvMax !== null) parts.push('УФ ' + Math.round(d.uvMax * 10) / 10);
+    if (d.source === 'ensemble') parts.push('прогноз ансамбля');
     readout.textContent = parts.join('  ·  ');
   }
 
@@ -503,26 +566,23 @@
   function renderDayBreakdown(idx) {
     var box = $('day-breakdown');
     if (!box) return;
-    if (!state.weather || !state.weather.daily || !state.weather.daily.length) {
+    var list = getActiveDailyList();
+    if (!list || !list.length) {
       box.classList.add('hidden');
       box.replaceChildren();
       return;
     }
-    var safeIdx = Math.max(0, Math.min(state.weather.daily.length - 1, idx));
-    var d = state.weather.daily[safeIdx];
+    var safeIdx = Math.max(0, Math.min(list.length - 1, idx));
+    var d = list[safeIdx];
     var parts = Array.isArray(d.parts) ? d.parts : [];
     box.replaceChildren();
-    if (!parts.length) {
-      box.classList.add('hidden');
-      return;
-    }
 
     var head = document.createElement('div');
     head.className = 'day-breakdown-head';
 
     var title = document.createElement('h3');
     title.className = 'day-breakdown-title';
-    title.textContent = Core.formatDailyCardTitle(d.date, safeIdx) + ' — по времени суток';
+    title.textContent = Core.formatDailyCardTitle(d.date, safeIdx) + (parts.length ? ' — по времени суток' : ' — детали дня');
 
     var meta = document.createElement('span');
     meta.className = 'day-breakdown-meta';
@@ -530,50 +590,82 @@
     if (d.precipSum !== null && d.precipSum > 0) metaItems.push('осадки ' + d.precipSum + ' мм');
     else if (d.precipProb !== null) metaItems.push(d.precipProb >= 10 ? 'вероятность ' + d.precipProb + '%' : 'без осадков');
     if (d.gustsMax !== null) metaItems.push('порывы до ' + Core.convertWind(d.gustsMax) + ' м/с');
+    else if (d.windMax !== null) metaItems.push('ветер до ' + Core.convertWind(d.windMax) + ' м/с');
     meta.textContent = metaItems.join(' · ');
 
     head.appendChild(title);
     head.appendChild(meta);
     box.appendChild(head);
 
-    var grid = document.createElement('div');
-    grid.className = 'day-parts-grid';
-    parts.forEach(function (p) {
-      var pMeta = Core.getWmoMeta(p.weatherCode, p.isDay);
-      var card = document.createElement('div');
-      card.className = 'day-part-card';
+    if (parts.length) {
+      var grid = document.createElement('div');
+      grid.className = 'day-parts-grid';
+      parts.forEach(function (p) {
+        var pMeta = Core.getWmoMeta(p.weatherCode, p.isDay);
+        var card = document.createElement('div');
+        card.className = 'day-part-card';
 
-      var lbl = document.createElement('span');
-      lbl.className = 'day-part-label';
-      lbl.textContent = p.label;
+        var lbl = document.createElement('span');
+        lbl.className = 'day-part-label';
+        lbl.textContent = p.label;
 
-      var iconWrap = document.createElement('div');
-      iconWrap.className = 'day-part-icon';
-      iconWrap.appendChild(Icons.createWeatherIcon(pMeta.icon, ''));
+        var iconWrap = document.createElement('div');
+        iconWrap.className = 'day-part-icon';
+        iconWrap.appendChild(Icons.createWeatherIcon(pMeta.icon, ''));
 
-      var tempEl = document.createElement('span');
-      tempEl.className = 'day-part-temp';
-      var pt = Core.convertTemp(p.temp);
-      tempEl.textContent = pt === null ? '—°' : pt + '°';
+        var tempEl = document.createElement('span');
+        tempEl.className = 'day-part-temp';
+        var pt = Core.convertTemp(p.temp);
+        tempEl.textContent = pt === null ? '—°' : pt + '°';
 
-      var sub = document.createElement('span');
-      sub.className = 'day-part-sub';
-      if (p.precipProb !== null && p.precipProb >= 15) {
-        sub.textContent = 'осадки ' + p.precipProb + '%';
-      } else if (p.windSpeedMs !== null) {
-        sub.textContent = p.windSpeedMs + ' ' + Core.windUnit();
-      } else {
-        sub.textContent = pMeta.desc;
-      }
+        var sub = document.createElement('span');
+        sub.className = 'day-part-sub';
+        if (p.precipProb !== null && p.precipProb >= 15) {
+          sub.textContent = 'осадки ' + p.precipProb + '%';
+        } else if (p.windSpeedMs !== null) {
+          sub.textContent = p.windSpeedMs + ' ' + Core.windUnit();
+        } else {
+          sub.textContent = pMeta.desc;
+        }
 
-      card.appendChild(lbl);
-      card.appendChild(iconWrap);
-      card.appendChild(tempEl);
-      card.appendChild(sub);
-      grid.appendChild(card);
-    });
+        card.appendChild(lbl);
+        card.appendChild(iconWrap);
+        card.appendChild(tempEl);
+        card.appendChild(sub);
+        grid.appendChild(card);
+      });
+      box.appendChild(grid);
+    } else {
+      var dMeta = Core.getWmoMeta(d.weatherCode, true);
+      var tMax = Core.convertTemp(d.tempMax);
+      var tMin = Core.convertTemp(d.tempMin);
+      var row = document.createElement('div');
+      row.className = 'day-summary-row';
 
-    box.appendChild(grid);
+      var iconBox = document.createElement('div');
+      iconBox.className = 'day-part-icon';
+      iconBox.appendChild(Icons.createWeatherIcon(dMeta.icon, ''));
+
+      var infoCol = document.createElement('div');
+      infoCol.className = 'day-summary-info';
+
+      var descEl = document.createElement('div');
+      descEl.className = 'day-summary-desc';
+      descEl.textContent = dMeta.desc + ' · днём ' + (tMax === null ? '—°' : tMax + '°') + ', ночью ' + (tMin === null ? '—°' : tMin + '°');
+
+      var srcEl = document.createElement('div');
+      srcEl.className = 'day-summary-source';
+      srcEl.textContent = d.source === 'ensemble'
+        ? 'Долгосрочный ориентир: ансамбль GFS (медиана по 31 сценарию)'
+        : 'Детализированный прогноз Open-Meteo (1–16 дней)';
+
+      infoCol.appendChild(descEl);
+      infoCol.appendChild(srcEl);
+      row.appendChild(iconBox);
+      row.appendChild(infoCol);
+      box.appendChild(row);
+    }
+
     box.classList.remove('hidden');
   }
 
@@ -588,15 +680,21 @@
     var minSwatch = $('legend-min-swatch');
     var tab24 = $('chart-tab-24h');
     var tab6d = $('chart-tab-6d');
+    var tab30d = $('chart-tab-30d');
 
     var isHourly = state.chartMode === 'hourly';
+    var isMonthly = state.chartMode === 'monthly';
     if (tab24) {
       tab24.classList.toggle('is-active', isHourly);
       tab24.setAttribute('aria-selected', isHourly ? 'true' : 'false');
     }
     if (tab6d) {
-      tab6d.classList.toggle('is-active', !isHourly);
-      tab6d.setAttribute('aria-selected', !isHourly ? 'true' : 'false');
+      tab6d.classList.toggle('is-active', !isHourly && !isMonthly);
+      tab6d.setAttribute('aria-selected', (!isHourly && !isMonthly) ? 'true' : 'false');
+    }
+    if (tab30d) {
+      tab30d.classList.toggle('is-active', isMonthly);
+      tab30d.setAttribute('aria-selected', isMonthly ? 'true' : 'false');
     }
 
     if (isHourly) {
@@ -611,13 +709,30 @@
         selectedIndex: state.selectedHourIndex,
         onSelect: selectHour
       });
+    } else if (isMonthly) {
+      var ext = state.monthlyForecast;
+      var mDays = (ext && ext.days && ext.days.length) ? ext.days : state.weather.daily;
+      if (state.selectedDayIndex >= mDays.length) state.selectedDayIndex = 0;
+      if (titleEl) titleEl.textContent = mDays.length > 6 ? ('Температурный тренд на ' + mDays.length + ' дней') : 'Температурный тренд на 30 дней';
+      if (maxLbl) maxLbl.textContent = 'Днём (макс.)';
+      if (minLbl) minLbl.textContent = 'Ночью (мин.)';
+      if (minSwatch) minSwatch.className = 'legend-swatch legend-swatch-min';
+      updateChartReadout(state.selectedDayIndex);
+      Chart.render(canvas, mDays, isDark, {
+        maxDays: 30,
+        detDaysCount: ext ? ext.detDaysCount : 16,
+        selectedIndex: state.selectedDayIndex,
+        onSelect: selectDay
+      });
     } else {
+      if (state.selectedDayIndex >= state.weather.daily.length) state.selectedDayIndex = 0;
       if (titleEl) titleEl.textContent = 'Температурный тренд на 6 дней';
       if (maxLbl) maxLbl.textContent = 'Днём (макс.)';
       if (minLbl) minLbl.textContent = 'Ночью (мин.)';
       if (minSwatch) minSwatch.className = 'legend-swatch legend-swatch-min';
       updateChartReadout(state.selectedDayIndex);
       Chart.render(canvas, state.weather.daily, isDark, {
+        maxDays: 6,
         selectedIndex: state.selectedDayIndex,
         onSelect: selectDay
       });
@@ -636,8 +751,9 @@
   }
 
   function selectDay(idx) {
-    if (!state.weather || !state.weather.daily || !state.weather.daily.length) return;
-    var clamped = Math.max(0, Math.min(state.weather.daily.length - 1, Number(idx) || 0));
+    var list = getActiveDailyList();
+    if (!list || !list.length) return;
+    var clamped = Math.max(0, Math.min(list.length - 1, Number(idx) || 0));
     state.selectedDayIndex = clamped;
     document.querySelectorAll('#forecast-grid .daily-card').forEach(function (card, i) {
       var active = i === clamped;
@@ -645,7 +761,7 @@
       card.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
     renderDayBreakdown(clamped);
-    if (state.chartMode === 'daily') {
+    if (state.chartMode === 'daily' || state.chartMode === 'monthly') {
       updateChartReadout(clamped);
       Chart.setSelected(clamped);
     }
@@ -708,22 +824,7 @@
     $('uv-value').textContent = Core.formatUvLabel(cur.uvIndex);
     $('precip-value').textContent = cur.precipProb === null ? 'Осадки: —' : 'Осадки: ' + cur.precipProb + '%';
 
-    var sunInfo = Core.getSunProgress(cur.timeIso, cur.sunrise, cur.sunset, cur.daylightSec, cur.daylightDeltaMin);
-    var sunRow = $('sunrise-sunset-row');
-    if (sunRow) {
-      sunRow.classList.toggle('hidden', sunInfo.polarState === 'polar-night' || sunInfo.polarState === 'polar-day');
-    }
-    $('sunrise').textContent = sunInfo.sunriseLabel || Core.extractHHMM(cur.sunrise);
-    $('sunset').textContent = sunInfo.sunsetLabel || Core.extractHHMM(cur.sunset);
-
-    var solarSlot = $('solar-arc-slot');
-    if (solarSlot && Icons.createSolarArc) {
-      solarSlot.replaceChildren(Icons.createSolarArc(sunInfo));
-    }
-    var astroSum = $('astro-summary');
-    if (astroSum) {
-      astroSum.textContent = sunInfo.summaryLabel || '';
-    }
+    updateSolarLive();
     var moonBadge = $('moon-badge');
     if (moonBadge && Core.getMoonPhase) {
       var moonInfo = Core.getMoonPhase(cur.timeIso || (weather.daily[0] && weather.daily[0].date));
@@ -798,23 +899,76 @@
     });
 
     // 6-day interactive cards synced with chart
-    var dailyGrid = $('forecast-grid');
-    dailyGrid.replaceChildren();
-    if (state.selectedDayIndex >= weather.daily.length) state.selectedDayIndex = 0;
+    renderDailyGrid();
+    hideLoader();
+    renderDayBreakdown(state.selectedDayIndex);
+    renderChart();
+    renderFavorites();
+    refreshFavoriteSnapshots(false);
+  }
 
-    weather.daily.forEach(function (d, idx) {
+  function renderDailyGrid() {
+    var dailyGrid = $('forecast-grid');
+    if (!dailyGrid || !state.weather) return;
+    var isMonthly = state.forecastRange === '30d';
+    var ext = state.monthlyForecast;
+    var list = getActiveDailyList();
+
+    var tab6 = $('forecast-tab-6d');
+    var tab30 = $('forecast-tab-30d');
+    if (tab6) {
+      tab6.classList.toggle('is-active', !isMonthly);
+      tab6.setAttribute('aria-selected', !isMonthly ? 'true' : 'false');
+    }
+    if (tab30) {
+      tab30.classList.toggle('is-active', isMonthly);
+      tab30.setAttribute('aria-selected', isMonthly ? 'true' : 'false');
+    }
+
+    var dailyTitle = $('daily-title');
+    if (dailyTitle) {
+      dailyTitle.textContent = isMonthly
+        ? (list.length > 6 ? ('Прогноз на ' + list.length + ' дней') : 'Прогноз на 30 дней')
+        : 'Прогноз на 6 дней';
+    }
+
+    var noteEl = $('forecast-source-note');
+    if (noteEl) {
+      if (isMonthly && state.monthlyLoading) {
+        noteEl.textContent = 'Загружаем долгосрочный прогноз на 30 дней…';
+        noteEl.classList.remove('hidden');
+      } else if (isMonthly && ext && ext.totalDays > 16) {
+        noteEl.textContent = 'Дни 1–' + ext.detDaysCount + ': точный прогноз Open-Meteo · Дни ' + (ext.detDaysCount + 1) + '–' + ext.totalDays + ': долгосрочный ансамбль GFS (пунктирная рамка).';
+        noteEl.classList.remove('hidden');
+      } else if (isMonthly && ext && ext.totalDays > 6) {
+        noteEl.textContent = 'Доступно ' + ext.totalDays + ' дней точного прогноза Open-Meteo.';
+        noteEl.classList.remove('hidden');
+      } else {
+        noteEl.textContent = '';
+        noteEl.classList.add('hidden');
+      }
+    }
+
+    dailyGrid.classList.toggle('is-monthly', isMonthly && list.length > 6);
+    dailyGrid.replaceChildren();
+    if (state.selectedDayIndex >= list.length) state.selectedDayIndex = 0;
+
+    list.forEach(function (d, idx) {
       var dMeta = Core.getWmoMeta(d.weatherCode, true);
       var card = document.createElement('button');
       card.type = 'button';
       var isSelected = idx === state.selectedDayIndex;
-      card.className = 'daily-card glass' + (isSelected ? ' is-selected' : '');
+      var cls = 'daily-card glass' + (isSelected ? ' is-selected' : '') + (d.source === 'ensemble' ? ' is-ensemble' : '');
+      card.className = cls;
       card.setAttribute('role', 'listitem');
       card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
       card.dataset.dayIndex = String(idx);
 
       var dateEl = document.createElement('span');
       dateEl.className = 'daily-date';
-      dateEl.textContent = Core.formatDailyCardTitle(d.date, idx);
+      dateEl.textContent = (isMonthly && list.length > 6)
+        ? (Core.formatWeekdayShort(d.date) + ', ' + Core.formatDayShort(d.date))
+        : Core.formatDailyCardTitle(d.date, idx);
 
       var iconWrap = document.createElement('div');
       iconWrap.className = 'daily-icon';
@@ -828,7 +982,9 @@
 
       var rangeEl = document.createElement('span');
       rangeEl.className = 'daily-range';
-      rangeEl.textContent = 'ночью ' + (tMin === null ? '—°' : tMin + '°');
+      rangeEl.textContent = (isMonthly && list.length > 6)
+        ? (tMin === null ? '—°' : tMin + '°')
+        : ('ночью ' + (tMin === null ? '—°' : tMin + '°'));
 
       card.appendChild(dateEl);
       card.appendChild(iconWrap);
@@ -843,19 +999,69 @@
           popEl.appendChild(document.createTextNode(d.precipProb + '%'));
         } else {
           popEl.className = 'daily-precip is-dry';
-          popEl.textContent = 'Без осадков';
+          popEl.textContent = (isMonthly && list.length > 6) ? 'Сухо' : 'Без осадков';
         }
         card.appendChild(popEl);
       }
 
       dailyGrid.appendChild(card);
     });
+  }
 
-    hideLoader();
+  async function loadMonthlyForecast(force) {
+    if (!state.city || !state.weather || !Api.fetchExtendedForecast) return;
+    var key = Core.coordKey(state.city.lat, state.city.lon);
+    if (!force && state.monthlyForecast && state.monthlyForecast.key === key) {
+      renderDailyGrid();
+      renderDayBreakdown(state.selectedDayIndex);
+      renderChart();
+      return;
+    }
+
+    var reqId = ++state.monthlyReqId;
+    if (state.monthlyAbort) state.monthlyAbort.abort();
+    var controller = new AbortController();
+    state.monthlyAbort = controller;
+    state.monthlyLoading = true;
+    renderDailyGrid();
+
+    try {
+      var raw = await Api.fetchExtendedForecast(state.city.lat, state.city.lon, {
+        signal: controller.signal,
+        force: Boolean(force)
+      });
+      if (reqId !== state.monthlyReqId) return;
+      var norm = Core.normalizeExtendedForecast(raw.det, raw.ens, state.weather.daily);
+      norm.key = key;
+      state.monthlyForecast = norm;
+      state.monthlyLoading = false;
+      renderDailyGrid();
+      renderDayBreakdown(state.selectedDayIndex);
+      renderChart();
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      if (reqId !== state.monthlyReqId) return;
+      state.monthlyLoading = false;
+      renderDailyGrid();
+      showToast((err && err.message) ? err.message : 'Не удалось загрузить прогноз на 30 дней.');
+    }
+  }
+
+  function setForecastRange(range, syncChart) {
+    var nextRange = range === '30d' ? '30d' : '6d';
+    state.forecastRange = nextRange;
+    if (nextRange === '6d' && state.selectedDayIndex >= 6) {
+      state.selectedDayIndex = 0;
+    }
+    if (syncChart !== false) {
+      state.chartMode = nextRange === '30d' ? 'monthly' : 'daily';
+    }
+    renderDailyGrid();
     renderDayBreakdown(state.selectedDayIndex);
     renderChart();
-    renderFavorites();
-    refreshFavoriteSnapshots(false);
+    if (nextRange === '30d') {
+      loadMonthlyForecast(false);
+    }
   }
 
   function closeAutocomplete() {
@@ -930,6 +1136,9 @@
     var reqId = options.reqId || (++state.weatherReqId);
     var force = Boolean(options.force);
     if (state.weatherAbort) state.weatherAbort.abort();
+    if (state.monthlyAbort) state.monthlyAbort.abort();
+    state.monthlyForecast = null;
+    state.monthlyLoading = false;
     var controller = new AbortController();
     state.weatherAbort = controller;
 
@@ -991,6 +1200,9 @@
       Storage.saveSettings({ lastCity: state.city });
       Storage.cacheWeather(Core.coordKey(state.city.lat, state.city.lon), normalized, normalizedAqi);
       renderWeather(normalized, normalizedAqi);
+      if (state.forecastRange === '30d' || state.chartMode === 'monthly') {
+        loadMonthlyForecast(force);
+      }
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       if (reqId !== state.weatherReqId) return;
@@ -1031,6 +1243,9 @@
     if (!q) return;
     var reqId = ++state.weatherReqId;
     if (state.weatherAbort) state.weatherAbort.abort();
+    if (state.monthlyAbort) state.monthlyAbort.abort();
+    state.monthlyForecast = null;
+    state.monthlyLoading = false;
     var controller = new AbortController();
     state.weatherAbort = controller;
 
@@ -1346,10 +1561,30 @@
       chartTabs.addEventListener('click', function (e) {
         var tab = e.target.closest('.seg-btn[data-mode]');
         if (!tab) return;
-        var nextMode = tab.dataset.mode === 'hourly' ? 'hourly' : 'daily';
+        var nextMode = tab.dataset.mode === 'hourly' ? 'hourly' : (tab.dataset.mode === 'monthly' ? 'monthly' : 'daily');
         if (nextMode === state.chartMode) return;
         state.chartMode = nextMode;
-        renderChart();
+        if (nextMode === 'monthly') {
+          setForecastRange('30d', false);
+        } else {
+          if (nextRangeCheckNeeded()) setForecastRange('6d', false);
+          renderChart();
+        }
+      });
+    }
+
+    function nextRangeCheckNeeded() {
+      return state.forecastRange === '30d';
+    }
+
+    var forecastTabs = $('forecast-mode-tabs');
+    if (forecastTabs) {
+      forecastTabs.addEventListener('click', function (e) {
+        var tab = e.target.closest('.seg-btn[data-range]');
+        if (!tab) return;
+        var nextRange = tab.dataset.range === '30d' ? '30d' : '6d';
+        if (nextRange === state.forecastRange) return;
+        setForecastRange(nextRange, true);
       });
     }
 
@@ -1606,5 +1841,10 @@
     if (hash === '#search') {
       $('city-input').focus();
     }
+
+    state.solarTimer = setInterval(updateSolarLive, 30000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) updateSolarLive();
+    });
   });
 })();
