@@ -1,9 +1,9 @@
-# SkyCast — Weather PWA (`v1.5.0`)
+# SkyCast — Weather PWA (`v1.5.1`)
 
 Быстрое, автономное и безопасное прогрессивное веб-приложение прогноза погоды без рекламных трекеров, ключей API и сторонних CDN.
 
 - **Открыть онлайн**: https://thathouroff-create.github.io/Weather/
-- **Версия**: `1.5.0` (см. [CHANGELOG.md](CHANGELOG.md) и [ROADMAP.md](ROADMAP.md))
+- **Версия**: `1.5.1` (см. [CHANGELOG.md](CHANGELOG.md) и [ROADMAP.md](ROADMAP.md))
 
 ## ✨ Возможности
 
@@ -36,7 +36,7 @@
 Weather/
 ├── index.html                  # Семантическая разметка и строгий CSP
 ├── manifest.json               # Web App Manifest, иконки и ярлыки (#geo, #search)
-├── sw.js                       # Service Worker (APP_VERSION 1.5.0, network-first navigate)
+├── sw.js                       # Service Worker (APP_VERSION 1.5.1, network-first navigate)
 ├── css/
 │   └── app.css                 # Темы Dark/Light, погодные слои, WCAG AA, 16 углов ветра
 ├── js/
