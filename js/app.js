@@ -708,20 +708,21 @@
     $('uv-value').textContent = Core.formatUvLabel(cur.uvIndex);
     $('precip-value').textContent = cur.precipProb === null ? 'Осадки: —' : 'Осадки: ' + cur.precipProb + '%';
 
-    $('sunrise').textContent = Core.extractHHMM(cur.sunrise);
-    $('sunset').textContent = Core.extractHHMM(cur.sunset);
-
     var sunInfo = Core.getSunProgress(cur.timeIso, cur.sunrise, cur.sunset, cur.daylightSec, cur.daylightDeltaMin);
+    var sunRow = $('sunrise-sunset-row');
+    if (sunRow) {
+      sunRow.classList.toggle('hidden', sunInfo.polarState === 'polar-night' || sunInfo.polarState === 'polar-day');
+    }
+    $('sunrise').textContent = sunInfo.sunriseLabel || Core.extractHHMM(cur.sunrise);
+    $('sunset').textContent = sunInfo.sunsetLabel || Core.extractHHMM(cur.sunset);
+
     var solarSlot = $('solar-arc-slot');
     if (solarSlot && Icons.createSolarArc) {
       solarSlot.replaceChildren(Icons.createSolarArc(sunInfo));
     }
     var astroSum = $('astro-summary');
     if (astroSum) {
-      var aParts = [];
-      if (sunInfo.remainingLabel) aParts.push(sunInfo.remainingLabel);
-      if (sunInfo.durationLabel) aParts.push('день ' + sunInfo.durationLabel + (sunInfo.deltaLabel ? ' (' + sunInfo.deltaLabel + ')' : ''));
-      astroSum.textContent = aParts.join(' · ');
+      astroSum.textContent = sunInfo.summaryLabel || '';
     }
     var moonBadge = $('moon-badge');
     if (moonBadge && Core.getMoonPhase) {

@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.4.1';
+  var APP_VERSION = '1.4.2';
   var FORECAST_DAYS = 6;
 
   var WMO_MAP = {
@@ -633,6 +633,39 @@
     var curMin = parseMinutesOfDay(curTimeIso);
     var riseMin = parseMinutesOfDay(sunriseIso);
     var setMin = parseMinutesOfDay(sunsetIso);
+    var isPolarNight = (isFiniteNum(daylightSec) && daylightSec <= 0) ||
+      (riseMin !== null && setMin !== null && riseMin === setMin && typeof sunriseIso === 'string' && sunriseIso === sunsetIso);
+    var isPolarDay = !isPolarNight && isFiniteNum(daylightSec) && daylightSec >= 86340;
+
+    if (isPolarNight) {
+      return {
+        progress: 0,
+        isDaylight: false,
+        polarState: 'polar-night',
+        sunriseLabel: '—',
+        sunsetLabel: '—',
+        remainingLabel: 'Полярная ночь',
+        durationLabel: '',
+        deltaLabel: '',
+        summaryLabel: 'Полярная ночь · солнце за горизонтом'
+      };
+    }
+
+    if (isPolarDay) {
+      var polarProg = curMin !== null ? Math.max(0.05, Math.min(0.95, curMin / 1440)) : 0.5;
+      return {
+        progress: polarProg,
+        isDaylight: true,
+        polarState: 'polar-day',
+        sunriseLabel: '24ч',
+        sunsetLabel: '—',
+        remainingLabel: 'Полярный день',
+        durationLabel: '24ч 00м',
+        deltaLabel: '',
+        summaryLabel: 'Полярный день · солнце не заходит (24ч)'
+      };
+    }
+
     var durationMin = isFiniteNum(daylightSec)
       ? Math.round(daylightSec / 60)
       : (riseMin !== null && setMin !== null && setMin > riseMin ? setMin - riseMin : null);
@@ -641,14 +674,22 @@
     if (isFiniteNum(daylightDeltaMin) && daylightDeltaMin !== 0) {
       deltaLabel = (daylightDeltaMin > 0 ? '+' : '−') + Math.abs(daylightDeltaMin) + ' мин';
     }
+    var sunriseLabel = extractHHMM(sunriseIso);
+    var sunsetLabel = extractHHMM(sunsetIso);
 
     if (curMin === null || riseMin === null || setMin === null || setMin <= riseMin) {
+      var fallbackParts = [];
+      if (durationLabel) fallbackParts.push('день ' + durationLabel + (deltaLabel ? ' (' + deltaLabel + ')' : ''));
       return {
         progress: 0,
         isDaylight: false,
+        polarState: 'normal',
+        sunriseLabel: sunriseLabel,
+        sunsetLabel: sunsetLabel,
         remainingLabel: '',
         durationLabel: durationLabel,
-        deltaLabel: deltaLabel
+        deltaLabel: deltaLabel,
+        summaryLabel: fallbackParts.join(' · ')
       };
     }
 
@@ -664,12 +705,20 @@
       remainingLabel = 'До рассвета ' + formatDurationMinutes(toRise);
     }
 
+    var summaryParts = [];
+    if (remainingLabel) summaryParts.push(remainingLabel);
+    if (durationLabel) summaryParts.push('день ' + durationLabel + (deltaLabel ? ' (' + deltaLabel + ')' : ''));
+
     return {
       progress: progress,
       isDaylight: isDaylight,
+      polarState: 'normal',
+      sunriseLabel: sunriseLabel,
+      sunsetLabel: sunsetLabel,
       remainingLabel: remainingLabel,
       durationLabel: durationLabel,
-      deltaLabel: deltaLabel
+      deltaLabel: deltaLabel,
+      summaryLabel: summaryParts.join(' · ')
     };
   }
 

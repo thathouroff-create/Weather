@@ -271,7 +271,37 @@
       'stroke-linecap': 'round'
     }, svg);
 
-    if (sunInfo && sunInfo.isDaylight) {
+    if (sunInfo && sunInfo.polarState === 'polar-night') {
+      el('circle', {
+        cx: 90, cy: 57, r: '3.2',
+        fill: 'currentColor', 'fill-opacity': '0.38'
+      }, svg);
+    } else if (sunInfo && sunInfo.polarState === 'polar-day') {
+      el('path', {
+        d: 'M 18 52 A 72 44 0 0 1 162 52',
+        stroke: '#f59e0b',
+        'stroke-width': '2.2',
+        'stroke-opacity': '0.82',
+        'stroke-linecap': 'round'
+      }, svg);
+
+      var pDay = Math.max(0.05, Math.min(0.95, Number(sunInfo.progress) || 0.5));
+      var aDay = Math.PI * (1 - pDay);
+      var dx = 90 + 72 * Math.cos(aDay);
+      var dy = 52 - 44 * Math.sin(aDay);
+
+      el('circle', {
+        cx: dx.toFixed(1), cy: dy.toFixed(1), r: '8',
+        fill: '#fbbf24', 'fill-opacity': '0.26'
+      }, svg);
+
+      el('circle', {
+        cx: dx.toFixed(1), cy: dy.toFixed(1), r: '4.2',
+        fill: '#f59e0b',
+        stroke: '#fef3c7',
+        'stroke-width': '1.2'
+      }, svg);
+    } else if (sunInfo && sunInfo.isDaylight) {
       var p = Math.max(0.02, Math.min(0.98, Number(sunInfo.progress) || 0));
       var angle = Math.PI * (1 - p);
       var sx = 90 + 72 * Math.cos(angle);
