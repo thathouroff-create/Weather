@@ -1,0 +1,65 @@
+name: CI Integrity & Parity Gate
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Verify SemVer parity, JS syntax, CSP, CSS integrity & PWA assets
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const vm = require("vm");
+            const fail = (m) => { console.error("FAIL:", m); process.exit(1); };
+
+            const ver = fs.readFileSync("VERSION", "utf8").trim();
+            const sw = fs.readFileSync("sw.js", "utf8");
+            const core = fs.readFileSync("js/core.js", "utf8");
+            const html = fs.readFileSync("index.html", "utf8");
+            const css = fs.readFileSync("css/app.css", "utf8");
+            const man = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+
+            if (!sw.includes("APP_VERSION = \x27" + ver + "\x27")) fail("sw.js APP_VERSION mismatch");
+            if (!core.includes("APP_VERSION = \x27" + ver + "\x27")) fail("js/core.js APP_VERSION mismatch");
+            if (!html.includes("SkyCast v" + ver)) fail("index.html footer version mismatch");
+
+            if (css.length < 20000 || !css.includes(".hidden") || !css.includes("prefers-reduced-motion")) {
+              fail("css/app.css looks truncated or missing critical rules (" + css.length + " bytes)");
+            }
+            if (!html.includes("Content-Security-Policy") || /style-src[^;]*unsafe-inline|script-src[^;]*unsafe-inline/.test(html)) {
+              fail("Strict CSP missing or weakened");
+            }
+            if (/\sstyle\s*=/i.test(html)) fail("Inline style= attribute detected in index.html");
+
+            const jsFiles = ["sw.js", ...fs.readdirSync("js").filter((f) => f.endsWith(".js")).map((f) => path.join("js", f))];
+            for (const f of jsFiles) {
+              const code = fs.readFileSync(f, "utf8");
+              new vm.Script(code, { filename: f });
+            }
+
+            const assetMatch = sw.match(/STATIC_ASSETS\s*=\s*\[([\s\S]*?)\]/);
+            if (!assetMatch) fail("STATIC_ASSETS not found in sw.js");
+            const assets = [...assetMatch[1].matchAll(/[\x27"]([^"\x27]+)[\x27"]/g)].map((m) => m[1]);
+            for (const a of assets) {
+              if (!fs.existsSync(a.replace(/^\.\//, ""))) fail("Missing STATIC_ASSETS file: " + a);
+            }
+            for (const ic of man.icons || []) {
+              if (!fs.existsSync(ic.src.replace(/^\.\//, ""))) fail("Missing manifest icon: " + ic.src);
+            }
+            console.log("CI_OK: v" + ver + " (" + jsFiles.length + " JS, " + assets.length + " SW assets, CSS " + css.length + " bytes)");
+          '
