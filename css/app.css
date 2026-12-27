@@ -833,6 +833,7 @@ button {
   align-items: center;
   justify-content: center;
   color: var(--text-subtle);
+  flex-shrink: 0;
   transition: color var(--transition), background var(--transition);
 }
 
@@ -1018,6 +1019,8 @@ button {
 .sun-event-rise { color: #f59e0b; }
 .sun-event-set { color: #94a3b8; }
 [data-theme="light"] .sun-event-set { color: #475569; }
+.sun-event-label { font-size: 0.76rem; color: var(--text-subtle); font-weight: 500; }
+.sun-event-time { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-muted); }
 
 .sep { margin: 0 0.45rem; opacity: 0.65; }
 
@@ -1041,12 +1044,19 @@ button {
 }
 
 .solar-live-meta {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 600;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.76rem;
+  font-weight: 500;
   color: var(--text-muted);
-  margin: 0.05rem 0 0.22rem;
+  margin: 0.08rem 0 0.24rem;
   min-height: 1rem;
+  line-height: 1.3;
+}
+
+.solar-local-time {
+  color: var(--text);
+  font-weight: 700;
 }
 
 .solar-live-meta:empty { display: none; }
@@ -1183,8 +1193,10 @@ button {
   .mini-card-row { margin-top: 0.1rem; }
   .mini-value { font-size: 1.05rem; }
   .solar-arc-slot { width: 150px; height: 102px; margin: 0.12rem auto 0; }
-  .solar-live-meta { font-size: 0.69rem; margin: 0.02rem 0 0.15rem; }
-  .sunrise-sunset { font-size: 0.8rem; }
+  .solar-live-meta { font-size: 0.72rem; margin: 0.04rem 0 0.16rem; }
+  .sunrise-sunset { font-size: 0.78rem; gap: 0.25rem; }
+  .sun-event-label { font-size: 0.72rem; }
+  .sep { margin: 0 0.3rem; }
   .astro-meta { margin-top: 0.2rem; gap: 0.25rem 0.45rem; font-size: 0.72rem; }
   .weather-briefing { margin-top: 0.55rem; padding: 0.5rem 0.7rem; }
   .briefing-summary { font-size: 0.82rem; line-height: 1.32; }

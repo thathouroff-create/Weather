@@ -510,22 +510,29 @@
 
     var solarLiveMeta = $('solar-live-meta');
     if (solarLiveMeta) {
-      var parts = [];
-      if (sunInfo.cityClockLabel && sunInfo.cityClockLabel !== '—') {
-        parts.push(sunInfo.cityClockLabel);
+      solarLiveMeta.replaceChildren();
+      var hasClock = Boolean(sunInfo.cityClockLabel && sunInfo.cityClockLabel !== '—');
+      if (hasClock) {
+        var clockSpan = document.createElement('span');
+        clockSpan.className = 'solar-local-time';
+        clockSpan.textContent = 'Местное ' + sunInfo.cityClockLabel;
+        solarLiveMeta.appendChild(clockSpan);
       }
+      var metaParts = [];
       if (typeof sunInfo.altitudeDeg === 'number' && Number.isFinite(sunInfo.altitudeDeg)) {
         var altRound = Math.round(sunInfo.altitudeDeg);
         var altStr = altRound > 0 ? ('+' + altRound + '°') : (altRound < 0 ? ('−' + Math.abs(altRound) + '°') : '0°');
-        parts.push('Солнце ' + altStr);
+        metaParts.push('Солнце ' + altStr);
       }
       if (sunInfo.compassRu && typeof sunInfo.azimuthDeg === 'number' && Number.isFinite(sunInfo.azimuthDeg)) {
-        parts.push(sunInfo.compassRu + ' (' + Math.round(sunInfo.azimuthDeg) + '°)');
+        metaParts.push(sunInfo.compassRu + ' (' + Math.round(sunInfo.azimuthDeg) + '°)');
       }
       if (sunInfo.twilightPhase === 'civil') {
-        parts.push('сумерки');
+        metaParts.push('сумерки');
       }
-      solarLiveMeta.textContent = parts.join(' · ');
+      if (metaParts.length) {
+        solarLiveMeta.appendChild(document.createTextNode((hasClock ? ' · ' : '') + metaParts.join(' · ')));
+      }
     }
 
     var astroSum = $('astro-summary');
@@ -1094,8 +1101,8 @@
   }
 
   function highlightAutocomplete() {
-    var input = $('city-input');
     var items = $('autocomplete-dropdown').querySelectorAll('.autocomplete-item');
+    var input = $('city-input');
     items.forEach(function (el, i) {
       var active = i === state.searchIdx;
       el.classList.toggle('active', active);
@@ -1149,6 +1156,29 @@
     input.removeAttribute('aria-activedescendant');
   }
 
+  function findNearestKnownCity(lat, lon, maxKm) {
+    var limit = typeof maxKm === 'number' && Number.isFinite(maxKm) ? maxKm : 35;
+    var candidates = [];
+    Storage.getFavorites().forEach(function (c) { candidates.push(c); });
+    if (Storage.getAllCachedCities) {
+      Storage.getAllCachedCities().forEach(function (c) { candidates.push(c); });
+    }
+    candidates.push(DEFAULT_CITY);
+
+    var best = null;
+    var bestDist = Infinity;
+    for (var i = 0; i < candidates.length; i++) {
+      var c = candidates[i];
+      if (!c || Core.isPlaceholderLocationName(c.name)) continue;
+      var d = Core.distanceKm(lat, lon, c.lat, c.lon);
+      if (d <= limit && d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
   async function loadCityWeather(cityObj, opts) {
     var options = opts || {};
     if (!cityObj || typeof cityObj.lat !== 'number' || typeof cityObj.lon !== 'number') return;
@@ -1167,12 +1197,13 @@
     if (!options.silent) showLoader();
 
     try {
-      var resolvedName = cityObj.name;
+      var needsReverse = Core.isPlaceholderLocationName(cityObj.name);
+      var resolvedName = needsReverse ? '' : String(cityObj.name).trim();
       var resolvedCountry = cityObj.country || '';
 
       var wxPromise = Api.fetchWeather(cityObj.lat, cityObj.lon, { signal: controller.signal, force: force });
       var aqiPromise = Api.fetchAqi(cityObj.lat, cityObj.lon, { signal: controller.signal, force: force }).catch(function () { return null; });
-      var revPromise = !resolvedName
+      var revPromise = needsReverse
         ? Api.reverseGeocode(cityObj.lat, cityObj.lon, { signal: controller.signal, force: force })
         : Promise.resolve(null);
 
@@ -1180,12 +1211,22 @@
       if (reqId !== state.weatherReqId) return;
 
       var rev = results[2];
-      if (!resolvedName && rev) {
+      if (!resolvedName && rev && rev.name) {
         resolvedName = rev.name;
-        resolvedCountry = rev.country || '';
+        resolvedCountry = rev.country || resolvedCountry;
       }
       if (!resolvedName) {
-        resolvedName = cityObj.lat.toFixed(2) + ', ' + cityObj.lon.toFixed(2);
+        var nearest = findNearestKnownCity(cityObj.lat, cityObj.lon, 35);
+        if (nearest) {
+          resolvedName = nearest.name;
+          resolvedCountry = nearest.country || resolvedCountry;
+        }
+      }
+      if (!resolvedName) {
+        resolvedName = 'Моё местоположение';
+      }
+      if (!Core.isPlaceholderLocationName(resolvedName) && Storage.upgradeCoordinateFavorite) {
+        Storage.upgradeCoordinateFavorite(cityObj.lat, cityObj.lon, resolvedName, resolvedCountry);
       }
 
       var normalized = Core.normalizeOpenMeteo(results[0], {
