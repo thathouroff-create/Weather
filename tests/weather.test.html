@@ -398,9 +398,11 @@
       var polarNightArcSvg = Icons.createSolarArc(sunPolarNightWithOpts);
       var polarDayArcSvg = Icons.createSolarArc(sunPolarDayWithOpts);
       var moonSvg = Icons.createMoonPhaseIcon(3, 14);
+      var raysEl = solarArcSvg ? solarArcSvg.querySelector('.solar-orb-rays') : null;
       assert('Icons creates 360° Solar Orbit (3D ellipse & Earth terminator) & Moon Phase SVGs without style=',
         solarArcSvg && solarArcSvg.tagName.toLowerCase() === 'svg' && !solarArcSvg.hasAttribute('style') &&
         solarArcSvg.getAttribute('viewBox') === '0 0 180 132' &&
+        Boolean(raysEl && !raysEl.hasAttribute('transform') && raysEl.parentNode && /^translate\(/.test(raysEl.parentNode.getAttribute('transform') || '')) &&
         Boolean(solarMoscowSvg.querySelector('ellipse')) &&
         Boolean(solarMoscowSvg.querySelector('g[transform^="rotate("]')) &&
         solarNightArcSvg && solarNightArcSvg.tagName.toLowerCase() === 'svg' && !solarNightArcSvg.hasAttribute('style') &&

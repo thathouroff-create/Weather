@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.5.1';
+  var APP_VERSION = '1.5.2';
   var FORECAST_DAYS = 6;
 
   var WMO_MAP = {
