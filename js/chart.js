@@ -290,6 +290,81 @@
     return stillAnimating;
   }
 
+  function boxesOverlap(a, b, gap) {
+    var g = typeof gap === 'number' ? gap : 0;
+    return !(a.right + g <= b.left || b.right + g <= a.left);
+  }
+
+  function clampedLabelX(x, halfW, minX, maxX) {
+    var lo = minX + halfW;
+    var hi = maxX - halfW;
+    if (lo > hi) return (minX + maxX) / 2;
+    return Math.max(lo, Math.min(hi, x));
+  }
+
+  function computeAxisLabelLayout(items, pts, selIdx, opts) {
+    var options = opts || {};
+    var minX = typeof options.minX === 'number' ? options.minX : 0;
+    var maxX = typeof options.maxX === 'number' ? options.maxX : 360;
+    var stride = typeof options.stride === 'number' && options.stride >= 1 ? options.stride : 4;
+    var minGap = typeof options.minGap === 'number' ? options.minGap : 10;
+    var measureFn = typeof options.measureFn === 'function'
+      ? options.measureFn
+      : function (lbl) { return String(lbl || '').length * 6.5; };
+
+    if (!Array.isArray(items) || !items.length || !Array.isArray(pts) || pts.length !== items.length) {
+      return { selected: null, ticks: [] };
+    }
+
+    var safeSel = Math.max(0, Math.min(items.length - 1, Number(selIdx) || 0));
+    var placed = [];
+
+    function makeBox(idx, padX) {
+      var lbl = String(items[idx].label || '');
+      var w = measureFn(lbl, idx === safeSel);
+      var half = w / 2 + (padX || 0);
+      var cx = clampedLabelX(pts[idx].x, half, minX, maxX);
+      return {
+        index: idx,
+        label: lbl,
+        x: cx,
+        left: cx - half,
+        right: cx + half,
+        width: w
+      };
+    }
+
+    var selectedBox = makeBox(safeSel, 5);
+    placed.push(selectedBox);
+
+    var candidates = [];
+    for (var i = 0; i < items.length; i++) {
+      if (i === safeSel) continue;
+      if (i === 0 || i % stride === 0 || i === items.length - 1) {
+        candidates.push(i);
+      }
+    }
+
+    var ticks = [];
+    for (var ci = 0; ci < candidates.length; ci++) {
+      var cIdx = candidates[ci];
+      var box = makeBox(cIdx, 0);
+      var collides = false;
+      for (var pi = 0; pi < placed.length; pi++) {
+        if (boxesOverlap(box, placed[pi], minGap)) {
+          collides = true;
+          break;
+        }
+      }
+      if (!collides) {
+        placed.push(box);
+        ticks.push(box);
+      }
+    }
+
+    return { selected: selectedBox, ticks: ticks };
+  }
+
   function drawHourly(ctx, w, h, nowTs) {
     var items = lastState.hourly || [];
     if (!items.length) return false;
@@ -394,20 +469,23 @@
       ctx.fillText(Math.round(gv) + '°', padL - 8, gy);
     }
 
-    // Precipitation probability & mm bars at bottom of plot area
+    // Precipitation probability & mm bars at bottom of plot area (skip <25% trace noise)
     var barMaxH = plotH * 0.36;
     var barW = Math.max(5, Math.min(14, pointSpanW / Math.max(1, items.length) * 0.56));
     var baseY = padT + plotH;
+    var peakBarIdx = -1;
+    var peakRatio = -1;
+    var barCapColor = lastState.isDark ? 'rgba(56, 189, 248, 0.80)' : 'rgba(2, 132, 199, 0.75)';
     for (var bi = 0; bi < pts.length; bi++) {
       var pObj = pts[bi];
-      if (pObj.prob < 15 && pObj.mm < 0.1) continue;
+      if (pObj.prob < 25 && pObj.mm < 0.2) continue;
       var ratio = Math.max(pObj.prob / 100, Math.min(1, pObj.mm / 4));
-      var bh = Math.max(4, barMaxH * ratio);
+      var bh = Math.max(6, barMaxH * ratio);
       var bx = pObj.x - barW / 2;
       var by = baseY - bh;
       ctx.fillStyle = bi === selectedIndex
-        ? (lastState.isDark ? 'rgba(56, 189, 248, 0.52)' : 'rgba(2, 132, 199, 0.42)')
-        : (lastState.isDark ? 'rgba(56, 189, 248, 0.28)' : 'rgba(2, 132, 199, 0.20)');
+        ? (lastState.isDark ? 'rgba(56, 189, 248, 0.54)' : 'rgba(2, 132, 199, 0.44)')
+        : (lastState.isDark ? 'rgba(56, 189, 248, 0.28)' : 'rgba(2, 132, 199, 0.22)');
       ctx.beginPath();
       if (typeof ctx.roundRect === 'function') {
         ctx.roundRect(bx, by, barW, bh, [3, 3, 0, 0]);
@@ -415,6 +493,36 @@
         ctx.rect(bx, by, barW, bh);
       }
       ctx.fill();
+
+      ctx.fillStyle = barCapColor;
+      ctx.fillRect(bx, by, barW, 1.5);
+
+      if (ratio > peakRatio) {
+        peakRatio = ratio;
+        peakBarIdx = bi;
+      }
+    }
+
+    // Highlight selected bar's peak label if it also has >= 25% / >= 0.2mm, else use max peak
+    var labelBarIdx = (pts[selectedIndex] && (pts[selectedIndex].prob >= 25 || pts[selectedIndex].mm >= 0.2))
+      ? selectedIndex
+      : peakBarIdx;
+    if (labelBarIdx >= 0) {
+      var lbObj = pts[labelBarIdx];
+      var lbRatio = Math.max(lbObj.prob / 100, Math.min(1, lbObj.mm / 4));
+      var lbHeight = Math.max(6, barMaxH * lbRatio);
+      var barTopY = baseY - lbHeight;
+      if (barTopY - 14 > lbObj.y + 10) {
+        var barTxt = lbObj.prob >= 25 ? (Math.round(lbObj.prob) + '%') : (lbObj.mm.toFixed(1) + ' мм');
+        ctx.save();
+        ctx.font = '700 9.5px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = lastState.isDark ? '#7dd3fc' : '#0369a1';
+        var lbCx = clampedLabelX(lbObj.x, ctx.measureText(barTxt).width / 2, padL, w - padR);
+        ctx.fillText(barTxt, lbCx, barTopY - 3);
+        ctx.restore();
+      }
     }
 
     // Smooth temperature area fill
@@ -449,8 +557,8 @@
     ctx.stroke();
     ctx.restore();
 
-    // Points & adaptive labels
-    var stride = w < 380 ? 4 : 3;
+    // Points & collision-free temperature labels
+    var stride = w < 420 ? 4 : 3;
     for (var k = 0; k < items.length; k++) {
       var isSel = k === selectedIndex;
       if (isSel) {
@@ -469,24 +577,76 @@
         ctx.strokeStyle = colors.pointBorder;
         ctx.stroke();
       }
+    }
 
-      var showTempLabel = isSel || (k === maxIdx && Math.abs(k - selectedIndex) >= 2) || (k === minIdx && Math.abs(k - selectedIndex) >= 2 && minIdx !== maxIdx);
-      if (showTempLabel) {
+    // Reserve selected temp label first, then maxIdx / minIdx only if >=8px horizontal separation
+    var placedTemps = [];
+    var tempCandidates = [selectedIndex];
+    if (maxIdx !== selectedIndex) tempCandidates.push(maxIdx);
+    if (minIdx !== selectedIndex && minIdx !== maxIdx) tempCandidates.push(minIdx);
+    for (var ti = 0; ti < tempCandidates.length; ti++) {
+      var tIdx = tempCandidates[ti];
+      var isSelTemp = tIdx === selectedIndex;
+      var tStr = pts[tIdx].v === null ? '—°' : pts[tIdx].v + '°';
+      ctx.font = isSelTemp ? '800 13px system-ui, -apple-system, sans-serif' : '700 11px system-ui, -apple-system, sans-serif';
+      var tw = ctx.measureText(tStr).width;
+      var tcx = clampedLabelX(pts[tIdx].x, tw / 2, padL - 4, w - padR + 4);
+      var tBox = { left: tcx - tw / 2, right: tcx + tw / 2 };
+      var tCollide = false;
+      for (var pti = 0; pti < placedTemps.length; pti++) {
+        if (boxesOverlap(tBox, placedTemps[pti], 8)) {
+          tCollide = true;
+          break;
+        }
+      }
+      if (!tCollide || isSelTemp) {
+        placedTemps.push(tBox);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
-        ctx.font = isSel ? '800 13px system-ui, -apple-system, sans-serif' : '700 11px system-ui, -apple-system, sans-serif';
-        ctx.fillStyle = isSel ? colors.text : colors.muted;
-        ctx.fillText(pts[k].v === null ? '—°' : pts[k].v + '°', pts[k].x, pts[k].y - (isSel ? 10 : 7));
+        ctx.fillStyle = isSelTemp ? colors.text : colors.muted;
+        ctx.fillText(tStr, tcx, pts[tIdx].y - (isSelTemp ? 10 : 7));
       }
+    }
 
-      var showTimeLabel = isSel || (k % stride === 0 && Math.abs(k - selectedIndex) >= 2) || (k === items.length - 1 && Math.abs(k - selectedIndex) >= 2);
-      if (showTimeLabel) {
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.font = isSel ? '800 11.5px system-ui, -apple-system, sans-serif' : '600 10.5px system-ui, -apple-system, sans-serif';
-        ctx.fillStyle = isSel ? colors.text : colors.muted;
-        ctx.fillText(items[k].label, pts[k].x, baseY + 10);
+    // Collision-free X-axis time labels with selected highlight pill
+    var axisLayout = computeAxisLabelLayout(items, pts, selectedIndex, {
+      minX: padL - 6,
+      maxX: w - padR + 4,
+      stride: stride,
+      minGap: 10,
+      measureFn: function (lbl, isBold) {
+        ctx.font = isBold ? '800 11px system-ui, -apple-system, sans-serif' : '600 10.5px system-ui, -apple-system, sans-serif';
+        return ctx.measureText(lbl).width;
       }
+    });
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = '600 10.5px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = colors.muted;
+    for (var ai = 0; ai < axisLayout.ticks.length; ai++) {
+      var tk = axisLayout.ticks[ai];
+      ctx.fillText(tk.label, tk.x, baseY + 10);
+    }
+
+    if (axisLayout.selected) {
+      var sb = axisLayout.selected;
+      var pillW = sb.width + 10;
+      var pillH = 16;
+      var pillX = sb.x - pillW / 2;
+      var pillY = baseY + 7.5;
+      ctx.fillStyle = lastState.isDark ? 'rgba(56, 189, 248, 0.18)' : 'rgba(2, 132, 199, 0.14)';
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(pillX, pillY, pillW, pillH, 999);
+      } else {
+        ctx.rect(pillX, pillY, pillW, pillH);
+      }
+      ctx.fill();
+
+      ctx.font = '800 11px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = colors.text;
+      ctx.fillText(sb.label, sb.x, baseY + 10);
     }
 
     lastState._pts = pts;
@@ -668,6 +828,7 @@
     render: render,
     renderHourly: renderHourly,
     setSelected: setSelected,
-    redraw: scheduleDraw
+    redraw: scheduleDraw,
+    computeAxisLabelLayout: computeAxisLabelLayout
   };
 })(window);

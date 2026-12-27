@@ -604,7 +604,7 @@
       if (state.selectedHourIndex >= list24.length) state.selectedHourIndex = 0;
       if (titleEl) titleEl.textContent = 'Почасовой график на 24 часа';
       if (maxLbl) maxLbl.textContent = 'Температура';
-      if (minLbl) minLbl.textContent = 'Осадки (мм / %)';
+      if (minLbl) minLbl.textContent = 'Осадки (столбцы)';
       if (minSwatch) minSwatch.className = 'legend-swatch legend-swatch-precip';
       updateHourlyReadout(state.selectedHourIndex);
       Chart.renderHourly(canvas, list24, isDark, {
