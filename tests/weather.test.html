@@ -59,15 +59,25 @@
       var mockHourlyDay = [];
       var mockHourlyVis = [];
       var mockHourlyPop = [];
-      for (var h = 0; h < 36; h++) {
+      var mockHourlyMm = [];
+      var mockHourlySnow = [];
+      var mockHourlyWind = [];
+      var mockHourlyGust = [];
+      var mockHourlyPress = [];
+      for (var h = 0; h < 48; h++) {
         var day = h < 24 ? '2026-12-26' : '2026-12-27';
         var hh = String(h % 24).padStart(2, '0');
         mockHourlyTimes.push(day + 'T' + hh + ':00');
         mockHourlyTemps.push(h === 15 ? 9.9 : (h - 10));
-        mockHourlyCodes.push(h === 15 ? 3 : 3);
+        mockHourlyCodes.push(h === 15 ? 3 : (h === 18 ? 61 : 3));
         mockHourlyDay.push((h % 24 >= 9 && h % 24 <= 16) ? 1 : 0);
         mockHourlyVis.push(h === 15 ? null : 8200);
-        mockHourlyPop.push(h * 2);
+        mockHourlyPop.push(h === 18 ? 70 : Math.min(90, h * 2));
+        mockHourlyMm.push(h === 18 ? 1.4 : 0);
+        mockHourlySnow.push(0);
+        mockHourlyWind.push(4.5);
+        mockHourlyGust.push(h === 18 ? 16.2 : 8.1);
+        mockHourlyPress.push(1012 - (h * 0.6));
       }
 
       var mockRaw = {
@@ -78,12 +88,14 @@
           time: '2026-12-26T15:30',
           temperature_2m: -3.2,
           relative_humidity_2m: 84,
+          dew_point_2m: -5.4,
           apparent_temperature: -7.1,
           is_day: 1,
           weather_code: 73,
           cloud_cover: 95,
-          surface_pressure: 1009,
+          surface_pressure: 1003,
           wind_speed_10m: 4.2,
+          wind_gusts_10m: 11.4,
           wind_direction_10m: 180,
           uv_index: 1.4
         },
@@ -93,7 +105,12 @@
           weather_code: mockHourlyCodes,
           is_day: mockHourlyDay,
           visibility: mockHourlyVis,
-          precipitation_probability: mockHourlyPop
+          precipitation_probability: mockHourlyPop,
+          precipitation: mockHourlyMm,
+          snowfall: mockHourlySnow,
+          wind_speed_10m: mockHourlyWind,
+          wind_gusts_10m: mockHourlyGust,
+          surface_pressure: mockHourlyPress
         },
         daily: {
           time: ['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'],
@@ -102,19 +119,49 @@
           weather_code: [73, 3, 71, 0, 2, 3, 3],
           sunrise: ['2026-12-26T08:59', '2026-12-27T08:59', '2026-12-28T08:59', '2026-12-29T08:59', '2026-12-30T08:58', '2026-12-31T08:58', '2027-01-01T08:57'],
           sunset: ['2026-12-26T16:00', '2026-12-27T16:01', '2026-12-28T16:02', '2026-12-29T16:03', '2026-12-30T16:04', '2026-12-31T16:05', '2027-01-01T16:06'],
+          daylight_duration: [25260, 25320, 25380, 25440, 25500, 25560, 25620],
           uv_index_max: [1.5, 1.2, 1.0, 2.0, 1.8, 1.0, 1.0],
-          precipitation_probability_max: [65, 30, 45, 5, 20, 40, 50]
+          precipitation_probability_max: [65, 30, 45, 5, 20, 40, 50],
+          precipitation_sum: [1.4, 0.2, 0.8, 0, 0, 0.5, 1.0],
+          wind_speed_10m_max: [6, 5, 4, 3, 4, 5, 6],
+          wind_gusts_10m_max: [16.2, 10, 9, 7, 8, 11, 12]
         }
       };
 
       var norm = Core.normalizeOpenMeteo(mockRaw, { name: 'Москва', country: 'Россия', lat: 55.7558, lon: 37.6173 });
       assert('Hourly slice has 12 entries', norm.hourly.length === 12, String(norm.hourly.length));
+      assert('Hourly24 slice has 24 entries', Array.isArray(norm.hourly24) && norm.hourly24.length === 24, String(norm.hourly24 && norm.hourly24.length));
       assert('Hourly starts at current city hour (not 00:00)', norm.hourly[0].label === 'Сейчас' && norm.hourly[1].label === '16:00', norm.hourly[0].label + ',' + norm.hourly[1].label);
       assert('Hourly slot 0 ("Сейчас") synced with live current temp & code', norm.hourly[0].temp === -3.2 && norm.hourly[0].weatherCode === 73, norm.hourly[0].temp + '/' + norm.hourly[0].weatherCode);
       assert('Hourly night icon flag isDay=false after sunset', norm.hourly[4].isDay === false, String(norm.hourly[4].isDay));
       assert('Daily capped at exactly 6 days', norm.daily.length === 6, String(norm.daily.length));
+      assert('Daily day 0 has 4 time-of-day parts (Ночь/Утро/День/Вечер)', Array.isArray(norm.daily[0].parts) && norm.daily[0].parts.length === 4, String(norm.daily[0].parts && norm.daily[0].parts.length));
+      assert('Current enriches gusts, dewPoint, pressureTrend & daylightDeltaMin',
+        norm.current.windGustsMs === 11.4 &&
+        norm.current.dewPoint === -5.4 &&
+        norm.current.pressureTrend === 'down' &&
+        norm.current.daylightDeltaMin === 1
+      );
       assert('Null visibility stays null (no fake 10km)', norm.current.visibilityM === null, String(norm.current.visibilityM));
       assert('Visibility formatter returns dash for null', Core.convertVisibility(null) === '—');
+
+      // ---- 3b. v1.4.0 Astro, Moon & Briefing helpers ----
+      var sunDay = Core.getSunProgress('2026-12-26T12:30', '2026-12-26T09:00', '2026-12-26T16:00', 25200, 2);
+      assert('getSunProgress computes daytime progress=0.5 and remainingLabel',
+        sunDay.isDaylight === true && Math.abs(sunDay.progress - 0.5) < 0.01 && /До заката 3ч 30м/.test(sunDay.remainingLabel) && sunDay.deltaLabel === '+2 мин'
+      );
+      var sunNight = Core.getSunProgress('2026-12-26T22:00', '2026-12-26T09:00', '2026-12-26T16:00', 25200, -1);
+      assert('getSunProgress computes nighttime countdown',
+        sunNight.isDaylight === false && /До рассвета/.test(sunNight.remainingLabel) && sunNight.deltaLabel === '−1 мин'
+      );
+      var moon = Core.getMoonPhase('2026-12-26T15:30');
+      assert('getMoonPhase returns valid phaseIndex, illumination & Russian label',
+        moon.phaseIndex >= 0 && moon.phaseIndex <= 7 && moon.illumination >= 0 && moon.illumination <= 100 && Boolean(moon.nameRu && moon.shortRu)
+      );
+      var brief = Core.buildWeatherBriefing(norm, { level: 5 });
+      assert('buildWeatherBriefing returns summary and <= 3 prioritized chips',
+        Boolean(brief.summary) && Array.isArray(brief.chips) && brief.chips.length >= 1 && brief.chips.length <= 3
+      );
 
       var nullTempRaw = JSON.parse(JSON.stringify(mockRaw));
       nullTempRaw.current.temperature_2m = null;
@@ -192,21 +239,27 @@
         return t === 'dark' || t === 'light';
       })());
 
-      // ---- 6. SVG Weather & UI Icons ----
+      // ---- 6. SVG Weather, Astro & UI Icons ----
       var iconEl = Icons.createWeatherIcon('snow', 'Снег');
       assert('Icons creates weather SVG via createElementNS', iconEl && iconEl.tagName.toLowerCase() === 'svg' && iconEl.getAttribute('role') === 'img');
-      var uiNames = ['sun', 'moon', 'star-outline', 'star-filled', 'droplet', 'refresh', 'chevron-down', 'alert', 'close'];
-      assert('Icons creates all 9 UI SVGs cleanly', uiNames.every(function (n) {
+      var uiNames = ['sun', 'moon', 'star-outline', 'star-filled', 'droplet', 'refresh', 'chevron-down', 'alert', 'close', 'compare', 'arrow-down'];
+      assert('Icons creates all 11 UI SVGs cleanly', uiNames.every(function (n) {
         var s = Icons.createUiIcon(n, 16);
         return s && s.tagName.toLowerCase() === 'svg' && s.getAttribute('aria-hidden') === 'true' && s.childNodes.length > 0;
       }));
+      var solarArcSvg = Icons.createSolarArc(sunDay);
+      var moonSvg = Icons.createMoonPhaseIcon(3, 14);
+      assert('Icons creates Solar Arc & Moon Phase SVGs without style=',
+        solarArcSvg && solarArcSvg.tagName.toLowerCase() === 'svg' && !solarArcSvg.hasAttribute('style') &&
+        moonSvg && moonSvg.tagName.toLowerCase() === 'svg' && !moonSvg.hasAttribute('style')
+      );
 
-      // ---- 6b. API privacy rounding helper ----
+      // ---- 6b. API privacy rounding & batch helper ----
       assert('Api.roundCoord rounds to 3 decimals (~110m)', Api.roundCoord(55.7558261) === 55.756 && Api.roundCoord(37.6172999) === 37.617);
       assert('Api.roundCoord handles invalid inputs safely', Api.roundCoord(NaN) === 0 && Api.roundCoord(Infinity) === 0);
-      assert('Api exposes clearMemCache', typeof Api.clearMemCache === 'function');
+      assert('Api exposes clearMemCache & fetchCurrentBatch', typeof Api.clearMemCache === 'function' && typeof Api.fetchCurrentBatch === 'function');
 
-      // ---- 6c. Chart null & float handling ----
+      // ---- 6c. Chart 6d & 24h null/float handling ----
       var chartOk = false;
       try {
         var tCanvas = document.getElementById('testCanvas');
@@ -222,11 +275,14 @@
         Chart.setSelected(2);
         var keyEv = new KeyboardEvent('keydown', { key: 'ArrowRight' });
         tCanvas.dispatchEvent(keyEv);
+        Chart.renderHourly(tCanvas, norm.hourly24, true, { selectedIndex: 1 });
+        Chart.setSelected(5);
+        tCanvas.dispatchEvent(keyEv);
         chartOk = true;
       } catch (e) {
         chartOk = false;
       }
-      assert('Chart renders null & fractional temps and handles ArrowRight without throwing', chartOk);
+      assert('Chart renders 6d & 24h modes and handles ArrowRight without throwing', chartOk);
 
       // ---- 7. Security helpers ----
       var escaped = Core.esc('<img src=x onerror="alert(1)">\'');
@@ -291,6 +347,33 @@
           assert('Fahrenheit unit toggle removed from DOM', !doc.querySelector('.unit-toggle'));
           assert('GPS button embedded inside search form', Boolean(doc.querySelector('#search-form #geo-btn')));
           assert('AQI details spans full main-card width', Boolean(doc.querySelector('.main-card-content > #aqi-details')));
+          assert('v1.4.0 DOM slots present (briefing, solar arc, moon, 24h/6d tabs, breakdown, PTR)',
+            Boolean(
+              doc.getElementById('weather-briefing') &&
+              doc.getElementById('solar-arc-slot') &&
+              doc.getElementById('moon-badge') &&
+              doc.getElementById('chart-tab-24h') &&
+              doc.getElementById('chart-tab-6d') &&
+              doc.getElementById('day-breakdown') &&
+              doc.getElementById('wind-gusts') &&
+              doc.getElementById('pressure-trend') &&
+              doc.getElementById('dew-point') &&
+              doc.getElementById('ptr-indicator')
+            )
+          );
+
+          // Chart 24h / 6d tab switching check
+          var tab24 = doc.getElementById('chart-tab-24h');
+          var tab6d = doc.getElementById('chart-tab-6d');
+          var tabSwitchOk = false;
+          if (tab24 && tab6d) {
+            tab24.click();
+            var active24 = tab24.classList.contains('is-active') && tab24.getAttribute('aria-selected') === 'true';
+            tab6d.click();
+            var active6d = tab6d.classList.contains('is-active') && tab6d.getAttribute('aria-selected') === 'true';
+            tabSwitchOk = active24 && active6d;
+          }
+          assert('Chart mode tabs switch cleanly between 24h and 6d', tabSwitchOk);
 
           // Vector UI icons replace OS emojis
           assert('Theme toggle uses inline SVG (no emoji)', Boolean(doc.querySelector('#theme-icon svg')) && !/[☀️🌙]/.test(doc.getElementById('theme-icon').textContent));
