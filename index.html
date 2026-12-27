@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://nominatim.openstreetmap.org; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://nominatim.openstreetmap.org; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>SkyCast — Прогноз погоды</title>
   <meta name="description" content="SkyCast — быстрое офлайн PWA прогноза погоды: текущие условия, качество воздуха (AQI), почасовой прогноз и тренд на 6 дней на базе Open-Meteo.">
   <meta name="theme-color" content="#0f172a">
@@ -222,6 +222,7 @@
                     <div id="current-temp" class="temp-display">—°</div>
                   </div>
                   <div id="solar-arc-slot" class="solar-arc-slot"></div>
+                  <div id="solar-live-meta" class="solar-live-meta"></div>
                   <p id="sunrise-sunset-row" class="sunrise-sunset">
                     <span class="sun-event">
                       <svg class="sun-event-icon sun-event-rise" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity="0.25"></circle><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"></line><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"></line><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"></line></svg>
@@ -325,6 +326,7 @@
               <div id="chart-mode-tabs" class="segmented-control" role="tablist" aria-label="Режим графика">
                 <button id="chart-tab-24h" type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="hourly">24 часа</button>
                 <button id="chart-tab-6d" type="button" class="seg-btn is-active" role="tab" aria-selected="true" data-mode="daily">6 дней</button>
+                <button id="chart-tab-30d" type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="monthly">30 дней</button>
               </div>
             </div>
             <div class="chart-legend" aria-label="Обозначения линий графика">
@@ -348,15 +350,22 @@
       </section>
 
       <section class="mb-lg" aria-labelledby="daily-title">
-        <h2 id="daily-title" class="section-title">Прогноз на 6 дней</h2>
+        <div class="section-head-row">
+          <h2 id="daily-title" class="section-title">Прогноз на 6 дней</h2>
+          <div id="forecast-mode-tabs" class="segmented-control" role="tablist" aria-label="Период прогноза">
+            <button id="forecast-tab-6d" type="button" class="seg-btn is-active" role="tab" aria-selected="true" data-range="6d">6 дней</button>
+            <button id="forecast-tab-30d" type="button" class="seg-btn" role="tab" aria-selected="false" data-range="30d">30 дней</button>
+          </div>
+        </div>
         <div id="forecast-grid" class="daily-grid" role="list"></div>
+        <p id="forecast-source-note" class="forecast-source-note hidden" aria-live="polite"></p>
         <div id="day-breakdown" class="day-breakdown glass hidden" aria-live="polite"></div>
       </section>
     </main>
 
     <footer class="footer">
       <p>
-        <span id="app-version">SkyCast v1.4.2</span>
+        <span id="app-version">SkyCast v1.5.0</span>
         <span class="sep">·</span>
         Данные:
         <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>

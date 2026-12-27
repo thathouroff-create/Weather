@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = '1.4.2';
+const APP_VERSION = '1.5.0';
 const CACHE_NAME = 'skycast-static-' + APP_VERSION;
 const API_CACHE_NAME = 'skycast-api-' + APP_VERSION;
 const MAX_API_ENTRIES = 20;
@@ -26,6 +26,7 @@ const STATIC_ASSETS = [
 // Cache only forecast & air-quality API responses (not autocomplete or reverse geocoding).
 const CACHEABLE_API_ORIGINS = [
   'https://api.open-meteo.com',
+  'https://ensemble-api.open-meteo.com',
   'https://air-quality-api.open-meteo.com'
 ];
 

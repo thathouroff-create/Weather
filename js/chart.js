@@ -236,54 +236,195 @@
     ctx.restore();
 
     // Points & labels
-    for (var k = 0; k < days.length; k++) {
-      var isSelected = k === selectedIndex;
-
-      if (isSelected) {
+    if (days.length > 7) {
+      // Extended 16d/30d mode: subtle ensemble divider + sparse collision-free labels & pill X-axis
+      var detCount = typeof lastState.detDaysCount === 'number' ? lastState.detDaysCount : 16;
+      if (days.length > 16 && detCount > 0 && detCount < days.length) {
+        var divX = (maxPts[detCount - 1].x + maxPts[detCount].x) / 2;
+        ctx.save();
+        ctx.strokeStyle = colors.grid;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([3, 3]);
         ctx.beginPath();
-        ctx.arc(maxPts[k].x, maxPts[k].y, 12, 0, Math.PI * 2);
-        ctx.fillStyle = colors.halo;
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(minPts[k].x, minPts[k].y, 9, 0, Math.PI * 2);
-        ctx.fillStyle = colors.halo;
-        ctx.fill();
+        ctx.moveTo(divX, padT + 4);
+        ctx.lineTo(divX, padT + plotH);
+        ctx.stroke();
+        ctx.font = '600 9.5px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = colors.muted;
+        if (divX + 54 < w - padR) {
+          ctx.fillText('ансамбль', divX + 5, padT + 2);
+        }
+        ctx.restore();
       }
 
-      // Max point
-      ctx.beginPath();
-      ctx.arc(maxPts[k].x, maxPts[k].y, isSelected ? 6.5 : 4.5, 0, Math.PI * 2);
-      ctx.fillStyle = colors.maxLine;
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = colors.pointBorder;
-      ctx.stroke();
+      var extStride = days.length >= 24 ? 5 : 3;
+      var warmIdx = 0;
+      var coldIdx = 0;
+      for (var ek = 0; ek < days.length; ek++) {
+        if (maxPts[ek].v !== null && (maxPts[warmIdx].v === null || maxPts[ek].v > maxPts[warmIdx].v)) warmIdx = ek;
+        if (minPts[ek].v !== null && (minPts[coldIdx].v === null || minPts[ek].v < minPts[coldIdx].v)) coldIdx = ek;
 
-      // Min point
-      ctx.beginPath();
-      ctx.arc(minPts[k].x, minPts[k].y, isSelected ? 5 : 3.5, 0, Math.PI * 2);
-      ctx.fillStyle = colors.minLine;
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = colors.pointBorder;
-      ctx.stroke();
+        var isSelExt = ek === selectedIndex;
+        if (isSelExt) {
+          ctx.beginPath();
+          ctx.arc(maxPts[ek].x, maxPts[ek].y, 11, 0, Math.PI * 2);
+          ctx.fillStyle = colors.halo;
+          ctx.fill();
 
-      // Max temp label above point
+          ctx.beginPath();
+          ctx.arc(minPts[ek].x, minPts[ek].y, 8.5, 0, Math.PI * 2);
+          ctx.fillStyle = colors.halo;
+          ctx.fill();
+        }
+
+        if (isSelExt || ek === 0 || ek === days.length - 1 || ek % extStride === 0 || ek === warmIdx || ek === coldIdx) {
+          ctx.beginPath();
+          ctx.arc(maxPts[ek].x, maxPts[ek].y, isSelExt ? 6 : 3.4, 0, Math.PI * 2);
+          ctx.fillStyle = colors.maxLine;
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = colors.pointBorder;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(minPts[ek].x, minPts[ek].y, isSelExt ? 4.8 : 2.8, 0, Math.PI * 2);
+          ctx.fillStyle = colors.minLine;
+          ctx.fill();
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = colors.pointBorder;
+          ctx.stroke();
+        }
+      }
+
+      // Collision-free max temp labels (selected + warmest) & selected min temp
+      var placedExtTemps = [];
+      var extTempCands = [selectedIndex];
+      if (warmIdx !== selectedIndex) extTempCands.push(warmIdx);
+      for (var eti = 0; eti < extTempCands.length; eti++) {
+        var idxT = extTempCands[eti];
+        var isSelT = idxT === selectedIndex;
+        var lblT = maxPts[idxT].v === null ? '—°' : maxPts[idxT].v + '°';
+        ctx.font = isSelT ? '800 13px system-ui, -apple-system, sans-serif' : '700 11px system-ui, -apple-system, sans-serif';
+        var twExt = ctx.measureText(lblT).width;
+        var tcxExt = clampedLabelX(maxPts[idxT].x, twExt / 2, padL - 4, w - padR + 4);
+        var boxExt = { left: tcxExt - twExt / 2, right: tcxExt + twExt / 2 };
+        var collExt = false;
+        for (var pe = 0; pe < placedExtTemps.length; pe++) {
+          if (boxesOverlap(boxExt, placedExtTemps[pe], 8)) { collExt = true; break; }
+        }
+        if (!collExt || isSelT) {
+          placedExtTemps.push(boxExt);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillStyle = isSelT ? colors.text : colors.muted;
+          ctx.fillText(lblT, tcxExt, maxPts[idxT].y - (isSelT ? 10 : 7));
+        }
+      }
+
+      // Selected min temp label below min curve if room
+      var selMinTxt = minPts[selectedIndex].v === null ? '' : (minPts[selectedIndex].v + '°');
+      if (selMinTxt && minPts[selectedIndex].y + 18 < padT + plotH) {
+        ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = colors.minLine;
+        var smW = ctx.measureText(selMinTxt).width;
+        var smX = clampedLabelX(minPts[selectedIndex].x, smW / 2, padL - 4, w - padR + 4);
+        ctx.fillText(selMinTxt, smX, minPts[selectedIndex].y + 8);
+      }
+
+      var extAxisItems = days.map(function (dItem) {
+        return { label: Core.formatDayShort(dItem.date) };
+      });
+      var extAxisLayout = computeAxisLabelLayout(extAxisItems, maxPts, selectedIndex, {
+        minX: padL - 6,
+        maxX: w - padR + 4,
+        stride: w < 420 ? 6 : 5,
+        minGap: 10,
+        measureFn: function (lbl, isBold) {
+          ctx.font = isBold ? '800 11px system-ui, -apple-system, sans-serif' : '600 10.5px system-ui, -apple-system, sans-serif';
+          return ctx.measureText(lbl).width;
+        }
+      });
+
+      var extBaseY = padT + plotH;
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.font = isSelected ? '800 13px system-ui, -apple-system, sans-serif' : '700 12px system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = colors.text;
-      ctx.fillText(maxPts[k].v === null ? '—°' : maxPts[k].v + '°', maxPts[k].x, maxPts[k].y - (isSelected ? 11 : 9));
-
-      // Weekday & min temp below axis
       ctx.textBaseline = 'top';
-      ctx.font = isSelected ? '800 12px system-ui, -apple-system, sans-serif' : '600 11px system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = isSelected ? colors.text : colors.muted;
-      ctx.fillText(Core.formatWeekdayShort(days[k].date), maxPts[k].x, padT + plotH + 10);
-      ctx.font = isSelected ? '700 11px system-ui, -apple-system, sans-serif' : '500 10px system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = isSelected ? colors.minLine : colors.muted;
-      ctx.fillText(minPts[k].v === null ? '—°' : minPts[k].v + '°', maxPts[k].x, padT + plotH + 25);
+      ctx.font = '600 10.5px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = colors.muted;
+      for (var eai = 0; eai < extAxisLayout.ticks.length; eai++) {
+        var etk = extAxisLayout.ticks[eai];
+        ctx.fillText(etk.label, etk.x, extBaseY + 10);
+      }
+
+      if (extAxisLayout.selected) {
+        var esb = extAxisLayout.selected;
+        var epW = esb.width + 10;
+        var epH = 16;
+        ctx.fillStyle = lastState.isDark ? 'rgba(56, 189, 248, 0.18)' : 'rgba(2, 132, 199, 0.14)';
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(esb.x - epW / 2, extBaseY + 7.5, epW, epH, 999);
+        } else {
+          ctx.rect(esb.x - epW / 2, extBaseY + 7.5, epW, epH);
+        }
+        ctx.fill();
+        ctx.font = '800 11px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = colors.text;
+        ctx.fillText(esb.label, esb.x, extBaseY + 10);
+      }
+    } else {
+      for (var k = 0; k < days.length; k++) {
+        var isSelected = k === selectedIndex;
+
+        if (isSelected) {
+          ctx.beginPath();
+          ctx.arc(maxPts[k].x, maxPts[k].y, 12, 0, Math.PI * 2);
+          ctx.fillStyle = colors.halo;
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(minPts[k].x, minPts[k].y, 9, 0, Math.PI * 2);
+          ctx.fillStyle = colors.halo;
+          ctx.fill();
+        }
+
+        // Max point
+        ctx.beginPath();
+        ctx.arc(maxPts[k].x, maxPts[k].y, isSelected ? 6.5 : 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = colors.maxLine;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = colors.pointBorder;
+        ctx.stroke();
+
+        // Min point
+        ctx.beginPath();
+        ctx.arc(minPts[k].x, minPts[k].y, isSelected ? 5 : 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = colors.minLine;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = colors.pointBorder;
+        ctx.stroke();
+
+        // Max temp label above point
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.font = isSelected ? '800 13px system-ui, -apple-system, sans-serif' : '700 12px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = colors.text;
+        ctx.fillText(maxPts[k].v === null ? '—°' : maxPts[k].v + '°', maxPts[k].x, maxPts[k].y - (isSelected ? 11 : 9));
+
+        // Weekday & min temp below axis
+        ctx.textBaseline = 'top';
+        ctx.font = isSelected ? '800 12px system-ui, -apple-system, sans-serif' : '600 11px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = isSelected ? colors.text : colors.muted;
+        ctx.fillText(Core.formatWeekdayShort(days[k].date), maxPts[k].x, padT + plotH + 10);
+        ctx.font = isSelected ? '700 11px system-ui, -apple-system, sans-serif' : '500 10px system-ui, -apple-system, sans-serif';
+        ctx.fillStyle = isSelected ? colors.minLine : colors.muted;
+        ctx.fillText(minPts[k].v === null ? '—°' : minPts[k].v + '°', maxPts[k].x, padT + plotH + 25);
+      }
     }
 
     lastState._pts = maxPts;
@@ -787,10 +928,13 @@
     }
     animX = null;
     animStartTime = 0;
-    var maxDays = root.SkyCast.Core.FORECAST_DAYS || 6;
+    var maxDays = typeof options.maxDays === 'number'
+      ? options.maxDays
+      : (days.length > 6 ? Math.min(30, days.length) : (root.SkyCast.Core.FORECAST_DAYS || 6));
     lastState = {
       mode: 'daily',
       days: days.slice(0, maxDays),
+      detDaysCount: typeof options.detDaysCount === 'number' ? options.detDaysCount : 16,
       hourly: [],
       isDark: Boolean(isDark),
       _pts: []
