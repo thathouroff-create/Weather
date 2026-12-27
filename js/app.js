@@ -492,6 +492,20 @@
     var solarSlot = $('solar-arc-slot');
     if (solarSlot && Icons.createSolarArc) {
       solarSlot.replaceChildren(Icons.createSolarArc(sunInfo));
+      var tipParts = [];
+      if (typeof sunInfo.altitudeDeg === 'number' && Number.isFinite(sunInfo.altitudeDeg)) {
+        tipParts.push('Высота: ' + (sunInfo.altitudeDeg > 0 ? '+' : '') + sunInfo.altitudeDeg + '°');
+      }
+      if (typeof sunInfo.azimuthDeg === 'number' && Number.isFinite(sunInfo.azimuthDeg)) {
+        tipParts.push('Азимут: ' + Math.round(sunInfo.azimuthDeg) + '° (' + sunInfo.compassRu + ')');
+      }
+      if (typeof sunInfo.noonAltitudeDeg === 'number' && Number.isFinite(sunInfo.noonAltitudeDeg)) {
+        tipParts.push('Полдень: ' + (sunInfo.noonAltitudeDeg > 0 ? '+' : '') + sunInfo.noonAltitudeDeg + '°');
+      }
+      if (typeof sunInfo.midnightAltitudeDeg === 'number' && Number.isFinite(sunInfo.midnightAltitudeDeg)) {
+        tipParts.push('Полночь: ' + (sunInfo.midnightAltitudeDeg > 0 ? '+' : '') + sunInfo.midnightAltitudeDeg + '°');
+      }
+      solarSlot.title = tipParts.join(' · ');
     }
 
     var solarLiveMeta = $('solar-live-meta');
@@ -504,6 +518,12 @@
         var altRound = Math.round(sunInfo.altitudeDeg);
         var altStr = altRound > 0 ? ('+' + altRound + '°') : (altRound < 0 ? ('−' + Math.abs(altRound) + '°') : '0°');
         parts.push('Солнце ' + altStr);
+      }
+      if (sunInfo.compassRu && typeof sunInfo.azimuthDeg === 'number' && Number.isFinite(sunInfo.azimuthDeg)) {
+        parts.push(sunInfo.compassRu + ' (' + Math.round(sunInfo.azimuthDeg) + '°)');
+      }
+      if (sunInfo.twilightPhase === 'civil') {
+        parts.push('сумерки');
       }
       solarLiveMeta.textContent = parts.join(' · ');
     }
