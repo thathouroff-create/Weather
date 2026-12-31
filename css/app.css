@@ -7,6 +7,7 @@
   --bg-grad-b: #020617;
   --surface: rgba(15, 23, 42, 0.86);
   --surface-card: linear-gradient(160deg, rgba(22, 34, 60, 0.90) 0%, rgba(12, 20, 38, 0.95) 100%);
+  --surface-card-main: linear-gradient(160deg, rgba(22, 34, 60, 0.90) 0px, rgba(12, 20, 38, 0.95) 560px);
   --surface-strong: rgba(15, 23, 42, 0.96);
   --surface-subtle: rgba(148, 163, 184, 0.12);
   --text: #f1f5f9;
@@ -32,6 +33,7 @@
   --bg-grad-b: #f1f5f9;
   --surface: rgba(255, 255, 255, 0.90);
   --surface-card: linear-gradient(160deg, rgba(255, 255, 255, 0.95) 0%, rgba(241, 245, 249, 0.93) 100%);
+  --surface-card-main: linear-gradient(160deg, rgba(255, 255, 255, 0.95) 0px, rgba(241, 245, 249, 0.93) 560px);
   --surface-strong: rgba(255, 255, 255, 0.97);
   --surface-subtle: rgba(15, 23, 42, 0.06);
   --text: #0f172a;
@@ -649,6 +651,7 @@ button {
   overflow: clip;
   padding: 1.25rem;
   min-height: 240px;
+  background: var(--surface-card-main);
   animation: fadeSlideIn 0.35s ease;
 }
 

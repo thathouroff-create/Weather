@@ -695,6 +695,11 @@
           );
 
           var mainCardEl = doc.getElementById('main-card');
+          var mainCardBgImg = mainCardEl ? win.getComputedStyle(mainCardEl).backgroundImage : '';
+          assert('Main card gradient uses px-anchored stop (560px) instead of 100% to avoid shade shift on AQI expand',
+            Boolean(mainCardBgImg && mainCardBgImg.indexOf('560px') !== -1 && mainCardBgImg.indexOf('100%') === -1),
+            mainCardBgImg || 'missing'
+          );
           var prevWx = mainCardEl ? mainCardEl.getAttribute('data-weather') : 'cloudy';
           if (mainCardEl) mainCardEl.setAttribute('data-weather', 'rain');
           var fxRain = doc.querySelector('.fx-rain');
@@ -1126,7 +1131,7 @@
             !doc.querySelector('script[src*="radar.js"]')
           );
 
-          // 10i. Security, Unicode & v1.6.2 Iframe DOM Contract
+          // 10i. Security, Unicode & v1.6.3 Iframe DOM Contract
           var xssPayload = '"><img src=x onerror=alert(1)>';
           var escXss = Core.esc(xssPayload);
           var unicodeCity = 'Йошкар-Ола · ☀️';
@@ -1136,9 +1141,9 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.6.2 and footer displays v1.6.2',
-            Core.APP_VERSION === '1.6.2' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.6.2') !== -1)
+          assert('Core.APP_VERSION === 1.6.3 and footer displays v1.6.3',
+            Core.APP_VERSION === '1.6.3' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.6.3') !== -1)
           );
 
           assert('CSP allows RainViewer & OSM tile/API hosts',
@@ -1325,20 +1330,20 @@
             restoreLocalStorage(moscowUpgradeSnap);
           }
 
-          // 11f. AC-1 & AC-5: index.html v1.6.2 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
+          // 11f. AC-1 & AC-5: index.html v1.6.3 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
           var headNodes = Array.prototype.slice.call(doc.head.querySelectorAll('script[src], link[rel="stylesheet"]'));
           var themeInitIdx = -1;
           var appCssIdx = -1;
           headNodes.forEach(function (n, idx) {
             var ref = n.getAttribute('src') || n.getAttribute('href') || '';
-            if (ref.indexOf('js/theme-init.js?v=1.6.2') !== -1) themeInitIdx = idx;
-            if (ref.indexOf('css/app.css?v=1.6.2') !== -1) appCssIdx = idx;
+            if (ref.indexOf('js/theme-init.js?v=1.6.3') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.6.3') !== -1) appCssIdx = idx;
           });
-          var expectedScripts = ['js/core.js?v=1.6.2', 'js/icons.js?v=1.6.2', 'js/storage.js?v=1.6.2', 'js/api.js?v=1.6.2', 'js/chart.js?v=1.6.2', 'js/app.js?v=1.6.2'];
+          var expectedScripts = ['js/core.js?v=1.6.3', 'js/icons.js?v=1.6.3', 'js/storage.js?v=1.6.3', 'js/api.js?v=1.6.3', 'js/chart.js?v=1.6.3', 'js/app.js?v=1.6.3'];
           var allV161Scripts = expectedScripts.every(function (s) {
             return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
           });
-          assert('AC-1 index.html loads js/theme-init.js?v=1.6.2 before css/app.css?v=1.6.2 and all ?v=1.6.2 scripts',
+          assert('AC-1 index.html loads js/theme-init.js?v=1.6.3 before css/app.css?v=1.6.3 and all ?v=1.6.3 scripts',
             themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV161Scripts,
             themeInitIdx + '<' + appCssIdx + ' scripts=' + allV161Scripts
           );
