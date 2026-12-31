@@ -1,5 +1,11 @@
 # 📜 История изменений (CHANGELOG): SkyCast Weather PWA
 
+## [1.6.2] — 2026-12-31
+### 🐛 Исправленные баги (Fixed)
+- **Убран горизонтальный стык за блоком советов по погоде при раскрытом AQI** (`css/app.css`, `tests/weather.test.html`):
+  - удалены `--card-fade` и непрозрачный оверлей `.weather-bg::after`, дававший видимую полосу на `y = 480px` при увеличении высоты `#main-card`;
+  - вместо них на `.weather-bg` добавлено альфа-затухание через `mask-image` / `-webkit-mask-image` (`linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%)`), а слои `.fx-rain`/`.fx-snow` сохранили GPU-анимацию `transform: translate3d(...)`.
+
 ## [1.6.1] — 2026-12-31
 ### ✨ Улучшения и производительность (Improved)
 - **Zero-FOUC тема и PWA-полировка** (`js/theme-init.js`, `index.html`, `manifest.json`, `icons/apple-touch-icon.png`, `sw.js`):

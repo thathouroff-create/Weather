@@ -1,8 +1,11 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.6.1`
+- **Актуальная версия**: `v1.6.2`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
+
+## ✅ Milestone 4.7.1 — `v1.6.2` (Хотфикс фона при раскрытии AQI)
+- [x] Удалена полоса `.weather-bg::after` (`--card-fade`) и заменена на плавную альфа-маску `mask-image` на `.weather-bg` без изменения GPU-анимации слоёв.
 
 ## ✅ Milestone 4.7 — `v1.6.1` (Zero-FOUC тема, `?v=`-паритет, GPU-эффекты, Drag-график и аудит)
 - [x] Pre-CSS `js/theme-init.js` (0 FOUC), `icons/apple-touch-icon.png` (180×180), `"start_url": "./"` и SVG `"purpose": "any"` в `manifest.json`, `preconnect` к AQI и `maxlength="80"`.

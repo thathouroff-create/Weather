@@ -7,7 +7,6 @@
   --bg-grad-b: #020617;
   --surface: rgba(15, 23, 42, 0.86);
   --surface-card: linear-gradient(160deg, rgba(22, 34, 60, 0.90) 0%, rgba(12, 20, 38, 0.95) 100%);
-  --card-fade: rgba(12, 20, 38, 0.95);
   --surface-strong: rgba(15, 23, 42, 0.96);
   --surface-subtle: rgba(148, 163, 184, 0.12);
   --text: #f1f5f9;
@@ -33,7 +32,6 @@
   --bg-grad-b: #f1f5f9;
   --surface: rgba(255, 255, 255, 0.90);
   --surface-card: linear-gradient(160deg, rgba(255, 255, 255, 0.95) 0%, rgba(241, 245, 249, 0.93) 100%);
-  --card-fade: rgba(241, 245, 249, 0.93);
   --surface-strong: rgba(255, 255, 255, 0.97);
   --surface-subtle: rgba(15, 23, 42, 0.06);
   --text: #0f172a;
@@ -667,19 +665,10 @@ button {
   pointer-events: none;
   overflow: hidden;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
   contain: strict;
   z-index: 0;
-}
-
-.weather-bg::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 150px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent 0%, var(--card-fade) 100%);
 }
 
 .fx-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 0.55s ease; }

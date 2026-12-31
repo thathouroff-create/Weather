@@ -13,7 +13,7 @@
   <p>
     <a href="https://thathouroff-create.github.io/Weather/"><strong>Открыть SkyCast онлайн</strong></a>
     ·
-    <a href="CHANGELOG.md">История изменений (v1.6.1)</a>
+    <a href="CHANGELOG.md">История изменений (v1.6.2)</a>
     ·
     <a href="ROADMAP.md">Дорожная карта</a>
     ·
@@ -29,7 +29,7 @@
 
 | Параметр | Значение |
 | :--- | :--- |
-| **Версия** | `v1.6.1` ([`VERSION`](VERSION)) |
+| **Версия** | `v1.6.2` ([`VERSION`](VERSION)) |
 | **Стек** | Vanilla HTML5, CSS3, ES6+ (классические IIFE-модули `window.SkyCast.*`) |
 | **Внешние зависимости / CDN** | **0** — системные шрифты, локальные SVG и собственный `<canvas>` |
 | **API-ключи** | **Не требуются** (Open-Meteo, RainViewer, BigDataCloud, Photon, OpenStreetMap) |
