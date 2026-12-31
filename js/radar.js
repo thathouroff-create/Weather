@@ -3,6 +3,7 @@
 
   var MIN_ZOOM = 4;
   var MAX_ZOOM = 10;
+  var MAX_RADAR_ZOOM = 7;
   var TILE_SIZE = 256;
   var MAX_BASE_TILES = 64;
   var MAX_RADAR_TILES = 240;
@@ -24,7 +25,12 @@
     fetchAbort: null,
     isOpen: false,
     bound: false,
-    rafId: 0
+    rafId: 0,
+    radarLastFrameKey: '',
+    radarLastLoaded: 0,
+    radarLastTotal: 0,
+    radarErrorCount: 0,
+    radarHadTileError: false
   };
 
   var baseTileCache = new Map();
@@ -132,9 +138,16 @@
     var maxLimit = isRadar ? MAX_RADAR_TILES : MAX_BASE_TILES;
     var existing = cache.get(url);
     if (existing) {
-      cache.delete(url);
-      cache.set(url, existing);
-      return existing;
+      if (existing.error && (Date.now() - (existing.errorAt || 0) > 30000)) {
+        cache.delete(url);
+      } else {
+        cache.delete(url);
+        cache.set(url, existing);
+        if (!preloadOnly && !existing.loaded && !existing.error) {
+          existing.needsDraw = true;
+        }
+        return existing;
+      }
     }
 
     if (cache.size >= maxLimit) {
@@ -144,13 +157,25 @@
 
     var img = new Image();
     img.referrerPolicy = 'no-referrer';
-    var entry = { img: img, loaded: false, error: false };
+    var entry = { img: img, loaded: false, error: false, errorAt: 0, needsDraw: !preloadOnly };
     img.addEventListener('load', function () {
       entry.loaded = true;
-      if (!preloadOnly) scheduleDraw();
+      if (entry.needsDraw) {
+        entry.needsDraw = false;
+        scheduleDraw();
+      }
     });
     img.addEventListener('error', function () {
       entry.error = true;
+      entry.errorAt = Date.now();
+      if (isRadar && entry.needsDraw) {
+        entry.needsDraw = false;
+        state.radarErrorCount++;
+        if (state.isOpen && state.frames.length && state.radarLastLoaded === 0 && state.radarErrorCount >= Math.max(1, state.radarLastTotal)) {
+          state.radarHadTileError = true;
+          setStatus('Слой осадков временно недоступен. Показана базовая карта.');
+        }
+      }
     });
     img.src = url;
     cache.set(url, entry);
@@ -234,34 +259,97 @@
     }
 
     if (state.isDark) {
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.42)';
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.36)';
       ctx.fillRect(0, 0, w, h);
     }
 
-    // RainViewer radar layer
+    // RainViewer radar layer (RainViewer caps native tiles at MAX_RADAR_ZOOM)
     var frame = state.frames[state.frameIdx];
     if (frame && frame.path && RADAR_PATH_RE.test(frame.path)) {
+      var rz = Math.min(state.zoom, MAX_RADAR_ZOOM);
+      var frameKey = frame.path + '@' + rz;
+      if (state.radarLastFrameKey !== frameKey) {
+        state.radarLastFrameKey = frameKey;
+        state.radarErrorCount = 0;
+      }
+      var rvLoaded = 0;
+      var rvFailed = 0;
+      var rvTotal = drawnTileRects.length;
+      var seenRvUrls = Object.create(null);
+      var rvUniqueTotal = 0;
       ctx.save();
-      ctx.globalAlpha = 0.72;
-      for (var i = 0; i < drawnTileRects.length; i++) {
-        var tr = drawnTileRects[i];
-        var rvUrl = state.host + frame.path + '/' + TILE_SIZE + '/' + state.zoom + '/' + tr.tx + '/' + tr.ty + '/2/1_1.png';
-        var rvEntry = loadTile(rvUrl, true, false);
-        if (rvEntry.loaded && !rvEntry.error) {
-          ctx.drawImage(rvEntry.img, tr.px, tr.py, TILE_SIZE, TILE_SIZE);
+      ctx.globalAlpha = 0.80;
+      if (state.zoom <= MAX_RADAR_ZOOM) {
+        for (var i = 0; i < drawnTileRects.length; i++) {
+          var tr = drawnTileRects[i];
+          var rvUrl = state.host + frame.path + '/' + TILE_SIZE + '/' + state.zoom + '/' + tr.tx + '/' + tr.ty + '/2/1_1.png';
+          if (!seenRvUrls[rvUrl]) {
+            seenRvUrls[rvUrl] = true;
+            rvUniqueTotal++;
+          }
+          var rvEntry = loadTile(rvUrl, true, false);
+          if (rvEntry.loaded && !rvEntry.error) {
+            rvLoaded++;
+            ctx.drawImage(rvEntry.img, tr.px, tr.py, TILE_SIZE, TILE_SIZE);
+          } else if (rvEntry.error) {
+            rvFailed++;
+          }
+        }
+      } else {
+        var scale = Math.pow(2, state.zoom - rz);
+        var sw = TILE_SIZE / scale;
+        for (var i = 0; i < drawnTileRects.length; i++) {
+          var tr = drawnTileRects[i];
+          var ptx = Math.floor(tr.tx / scale);
+          var pty = Math.floor(tr.ty / scale);
+          var sx = (tr.tx % scale) * sw;
+          var sy = (tr.ty % scale) * sw;
+          var rvUrl = state.host + frame.path + '/' + TILE_SIZE + '/' + rz + '/' + ptx + '/' + pty + '/2/1_1.png';
+          if (!seenRvUrls[rvUrl]) {
+            seenRvUrls[rvUrl] = true;
+            rvUniqueTotal++;
+          }
+          var rvEntry = loadTile(rvUrl, true, false);
+          if (rvEntry.loaded && !rvEntry.error) {
+            rvLoaded++;
+            ctx.drawImage(rvEntry.img, sx, sy, sw, sw, tr.px, tr.py, TILE_SIZE, TILE_SIZE);
+          } else if (rvEntry.error) {
+            rvFailed++;
+          }
         }
       }
       ctx.restore();
+
+      state.radarLastLoaded = rvLoaded;
+      state.radarLastTotal = rvUniqueTotal;
+      if (rvLoaded > 0) {
+        state.radarErrorCount = 0;
+        if (state.radarHadTileError) {
+          state.radarHadTileError = false;
+          setStatus('Радар осадков RainViewer · ' + state.frames.length + ' кадров');
+        }
+      } else if ((rvTotal > 0 && rvFailed >= rvTotal) || (rvFailed > 0 && rvLoaded === 0)) {
+        state.radarHadTileError = true;
+        setStatus('Слой осадков временно недоступен. Показана базовая карта.');
+      }
     }
 
-    // Preload next radar frame tiles for smooth animation
+    // Preload next radar frame tiles for smooth animation (deduplicated parent tiles on z > MAX_RADAR_ZOOM)
     if (state.frames.length > 1) {
       var nextFrame = state.frames[(state.frameIdx + 1) % state.frames.length];
       if (nextFrame && typeof nextFrame.path === 'string' && RADAR_PATH_RE.test(nextFrame.path)) {
+        var nextRz = Math.min(state.zoom, MAX_RADAR_ZOOM);
+        var nextScale = Math.pow(2, state.zoom - nextRz);
+        var preloadedUrls = Object.create(null);
         for (var p = 0; p < drawnTileRects.length; p++) {
           var ptr = drawnTileRects[p];
-          var nextRvUrl = state.host + nextFrame.path + '/' + TILE_SIZE + '/' + state.zoom + '/' + ptr.tx + '/' + ptr.ty + '/2/1_1.png';
-          loadTile(nextRvUrl, true, true);
+          var nextTx = nextScale > 1 ? Math.floor(ptr.tx / nextScale) : ptr.tx;
+          var nextTy = nextScale > 1 ? Math.floor(ptr.ty / nextScale) : ptr.ty;
+          var nextRvUrl = state.host + nextFrame.path + '/' + TILE_SIZE + '/' + nextRz + '/' + nextTx + '/' + nextTy + '/2/1_1.png';
+          if (!preloadedUrls[nextRvUrl]) {
+            preloadedUrls[nextRvUrl] = true;
+            loadTile(nextRvUrl, true, true);
+          }
         }
       }
     }
@@ -593,6 +681,11 @@
     state.pastCount = 0;
     state.frameIdx = 0;
     state.isOpen = true;
+    state.radarLastFrameKey = '';
+    state.radarLastLoaded = 0;
+    state.radarLastTotal = 0;
+    state.radarErrorCount = 0;
+    state.radarHadTileError = false;
     stopPlayback();
     syncControls();
     scheduleDraw();

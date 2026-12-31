@@ -1,5 +1,20 @@
 # 📜 История изменений (CHANGELOG): SkyCast Weather PWA
 
+## [1.7.1] — 2026-12-31
+### 🐛 Исправленные баги и UI-полировка (Fixed & Improved)
+- **Радар осадков и зум `z8..10`** (`js/radar.js`, `index.html`, `css/app.css`):
+  - исправлен баг с `preloadOnly` / `needsDraw` в `loadTile`, удалены битые тайлы из кэша на `error`, добавлено ограничение нативного зума RainViewer (`MAX_RADAR_ZOOM = 7`) с кропом родительских тайлов на `z8..10`, дедупликация предзагрузки следующего кадра, осветление тёмной подложки до `rgba(2, 6, 23, 0.36)` и отображение статуса при ошибках слоя;
+  - добавлена компактная легенда интенсивности осадков `.radar-legend` в `#radar-modal`.
+- **Равные отступы и компактность интерфейса** (`css/app.css`, `index.html`, `js/app.js`):
+  - выровнены визуальные отступы между названием города, кнопкой избранного и `#share-btn` (`.city-header`, `.favorite-btn` 40×40px, `.share-btn`);
+  - удалена избыточная разбивка дня по времени суток (`Ночь / Утро / День / Вечер`, `buildDayParts` и `daily[].parts`), оставлен минималистичный `#day-breakdown` с кнопкой `#export-ics-btn`;
+  - футер переведён в компактную 1-строчную вёрстку `.footer-line`.
+- **Точность прогноза и прозрачность моделей** (`js/core.js`, `js/app.js`, `css/app.css`):
+  - уточнён порог гололедицы в `buildWeatherBriefing` и `buildActivityInsights`: предупреждение срабатывает только при `minH <= 0` (без ложной гололедицы при `+0.5..+1°C`);
+  - в `#models-panel` добавлено пояснение `.models-intro` и русские описания моделей `ECMWF / ICON / GFS` (`.model-desc`).
+- **Версия в манифесте и окне установки** (`manifest.json`, `index.html`, `js/app.js`, `css/app.css`, `sw.js`, `VERSION`):
+  - версия `1.7.1` отражена в `manifest.json` (`description`) и бейдже `#install-modal-ver` в окне установки ярлыка.
+
 ## [1.7.0] — 2026-12-31
 ### ✨ Новые возможности (Added)
 - **Интерактивный pan/drag + pinch/wheel радар и офлайн-кэш OSM тайлов** (`js/radar.js`, `sw.js`, `index.html`, `css/app.css`):

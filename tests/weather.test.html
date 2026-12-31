@@ -169,7 +169,7 @@
       assert('Hourly slot 0 ("Сейчас") synced with live current temp & code', norm.hourly[0].temp === -3.2 && norm.hourly[0].weatherCode === 73, norm.hourly[0].temp + '/' + norm.hourly[0].weatherCode);
       assert('Hourly night icon flag isDay=false after sunset', norm.hourly[4].isDay === false, String(norm.hourly[4].isDay));
       assert('Daily capped at exactly 6 days', norm.daily.length === 6, String(norm.daily.length));
-      assert('Daily day 0 has 4 time-of-day parts (Ночь/Утро/День/Вечер)', Array.isArray(norm.daily[0].parts) && norm.daily[0].parts.length === 4, String(norm.daily[0].parts && norm.daily[0].parts.length));
+      assert('Daily day 0 omits obsolete time-of-day parts (daily[0].parts === undefined)', norm.daily.every(function (d) { return d.parts === undefined; }) && Core.buildDayParts === undefined);
       assert('Current enriches gusts, dewPoint, pressureTrend & daylightDeltaMin',
         norm.current.windGustsMs === 11.4 &&
         norm.current.dewPoint === -5.4 &&
@@ -1141,9 +1141,9 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.7.0 and footer displays v1.7.0',
-            Core.APP_VERSION === '1.7.0' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.7.0') !== -1)
+          assert('Core.APP_VERSION === 1.7.1 and footer displays v1.7.1',
+            Core.APP_VERSION === '1.7.1' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.7.1') !== -1)
           );
 
           assert('CSP allows RainViewer & OSM tile/API hosts',
@@ -1230,50 +1230,9 @@
             probWetBrief.chips.map(function (c) { return c.text; }).join(', ')
           );
 
-          // 11b. AC-2: buildDayParts majority is_day (Polar Night noon + summer evening)
-          var polarNightRaw = JSON.parse(JSON.stringify(mockRaw));
-          polarNightRaw.daily.time = ['2026-12-26'];
-          polarNightRaw.hourly.time = [];
-          polarNightRaw.hourly.temperature_2m = [];
-          polarNightRaw.hourly.weather_code = [];
-          polarNightRaw.hourly.is_day = [];
-          polarNightRaw.hourly.visibility = [];
-          polarNightRaw.hourly.precipitation_probability = [];
-          polarNightRaw.hourly.precipitation = [];
-          polarNightRaw.hourly.snowfall = [];
-          polarNightRaw.hourly.wind_speed_10m = [];
-          polarNightRaw.hourly.wind_gusts_10m = [];
-          polarNightRaw.hourly.surface_pressure = [];
-          for (var pnH = 0; pnH < 24; pnH++) {
-            polarNightRaw.hourly.time.push('2026-12-26T' + String(pnH).padStart(2, '0') + ':00');
-            polarNightRaw.hourly.temperature_2m.push(-8);
-            polarNightRaw.hourly.weather_code.push(3);
-            polarNightRaw.hourly.is_day.push(0); // Polar night: 12..17 all 0
-            polarNightRaw.hourly.visibility.push(9000);
-            polarNightRaw.hourly.precipitation_probability.push(10);
-            polarNightRaw.hourly.precipitation.push(0);
-            polarNightRaw.hourly.snowfall.push(0);
-            polarNightRaw.hourly.wind_speed_10m.push(4);
-            polarNightRaw.hourly.wind_gusts_10m.push(7);
-            polarNightRaw.hourly.surface_pressure.push(1010);
-          }
-          var polarParts = Core.normalizeOpenMeteo(polarNightRaw, { name: 'Мурманск', country: 'Россия', lat: 68.97, lon: 33.08 }).daily[0].parts;
-          var polarNoonPart = polarParts.filter(function (p) { return p.key === 'day'; })[0];
-          assert('AC-2 buildDayParts Polar Night noon (is_day=[0,0,0,0,0,0] for 12..17) sets isDay === false',
-            Boolean(polarNoonPart && polarNoonPart.isDay === false),
-            polarNoonPart ? String(polarNoonPart.isDay) : 'missing'
-          );
-
-          var summerEveRaw = JSON.parse(JSON.stringify(polarNightRaw));
-          for (var seH = 0; seH < 24; seH++) {
-            // 18:00 day [1], 19..23 night [0,0,0,0,0] -> 1/6 day => majority false
-            summerEveRaw.hourly.is_day[seH] = (seH >= 4 && seH <= 18) ? 1 : 0;
-          }
-          var summerParts = Core.normalizeOpenMeteo(summerEveRaw, { name: 'Москва', country: 'Россия', lat: 55.75, lon: 37.62 }).daily[0].parts;
-          var summerEvePart = summerParts.filter(function (p) { return p.key === 'evening'; })[0];
-          assert('AC-2 buildDayParts summer evening (18:00=1, 19..23=0) sets isDay === false',
-            Boolean(summerEvePart && summerEvePart.isDay === false),
-            summerEvePart ? String(summerEvePart.isDay) : 'missing'
+          // 11b. AC-5 (v1.7.1): buildDayParts & daily[].parts removed
+          assert('AC-5 Core.buildDayParts removed and daily[0].parts === undefined',
+            Core.buildDayParts === undefined && norm.daily[0].parts === undefined
           );
 
           // 11c. AC-2: normalizeAqi CO unit='мг/м³' and normMax===7 while raw ug/m3 assessment stays within norm
@@ -1330,22 +1289,22 @@
             restoreLocalStorage(moscowUpgradeSnap);
           }
 
-          // 11f. AC-1 & AC-5: index.html v1.7.0 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
+          // 11f. AC-1 & AC-5: index.html v1.7.1 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
           var headNodes = Array.prototype.slice.call(doc.head.querySelectorAll('script[src], link[rel="stylesheet"]'));
           var themeInitIdx = -1;
           var appCssIdx = -1;
           headNodes.forEach(function (n, idx) {
             var ref = n.getAttribute('src') || n.getAttribute('href') || '';
-            if (ref.indexOf('js/theme-init.js?v=1.7.0') !== -1) themeInitIdx = idx;
-            if (ref.indexOf('css/app.css?v=1.7.0') !== -1) appCssIdx = idx;
+            if (ref.indexOf('js/theme-init.js?v=1.7.1') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.7.1') !== -1) appCssIdx = idx;
           });
-          var expectedScripts = ['js/core.js?v=1.7.0', 'js/icons.js?v=1.7.0', 'js/storage.js?v=1.7.0', 'js/api.js?v=1.7.0', 'js/chart.js?v=1.7.0', 'js/app.js?v=1.7.0'];
-          var allV170Scripts = expectedScripts.every(function (s) {
+          var expectedScripts = ['js/core.js?v=1.7.1', 'js/icons.js?v=1.7.1', 'js/storage.js?v=1.7.1', 'js/api.js?v=1.7.1', 'js/chart.js?v=1.7.1', 'js/app.js?v=1.7.1'];
+          var allV171Scripts = expectedScripts.every(function (s) {
             return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
           });
-          assert('AC-1 index.html loads js/theme-init.js?v=1.7.0 before css/app.css?v=1.7.0 and all ?v=1.7.0 scripts',
-            themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV170Scripts,
-            themeInitIdx + '<' + appCssIdx + ' scripts=' + allV170Scripts
+          assert('AC-1 index.html loads js/theme-init.js?v=1.7.1 before css/app.css?v=1.7.1 and all ?v=1.7.1 scripts',
+            themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV171Scripts,
+            themeInitIdx + '<' + appCssIdx + ' scripts=' + allV171Scripts
           );
 
           var appleTouch = doc.head.querySelector('link[rel="apple-touch-icon"][href="icons/apple-touch-icon.png"]');
@@ -1699,6 +1658,174 @@
           assert('AC-7 .header-actions 3 buttons stay on single row with .logo at 375px',
             headerSingleRow,
             logoRect ? ('logoTop=' + Math.round(logoRect.top) + ' btns=' + headerBtns.map(function (b) { return Math.round(b.getBoundingClientRect().top); }).join(',')) : 'missing'
+          );
+
+          // ---- 13. v1.7.1 Adversarial Unit & Black-Box Tests (AC-1..AC-6) ----
+
+          // 13a. AC-1: Radar source checks (MAX_RADAR_ZOOM = 7, needsDraw, 30s errorAt cooldown + cache.delete(url), parent-tile crop ptx/pty for z > 7) + .radar-legend
+          asyncTasks.push(
+            fetch('../js/radar.js')
+              .then(function (r) { return r.text(); })
+              .then(function (radarSrc) {
+                assert('v1.7.1 AC-1 js/radar.js caps MAX_RADAR_ZOOM = 7, sets needsDraw, applies 30s errorAt cooldown & crops ptx/pty for z > 7',
+                  /var\s+MAX_RADAR_ZOOM\s*=\s*7\s*;/.test(radarSrc) &&
+                  radarSrc.indexOf('needsDraw') !== -1 &&
+                  radarSrc.indexOf('errorAt') !== -1 &&
+                  radarSrc.indexOf('30000') !== -1 &&
+                  radarSrc.indexOf('cache.delete(url)') !== -1 &&
+                  radarSrc.indexOf('ptx') !== -1 &&
+                  radarSrc.indexOf('pty') !== -1 &&
+                  radarSrc.indexOf('state.zoom <= MAX_RADAR_ZOOM') !== -1
+                );
+              })
+              .catch(function (e) { assert('v1.7.1 AC-1 js/radar.js source fetchable', false, e.message); })
+          );
+
+          var radarModalEl = doc.getElementById('radar-modal');
+          var radarLegendEl = radarModalEl ? radarModalEl.querySelector('.radar-legend') : null;
+          var radarLegendItems = radarLegendEl ? radarLegendEl.querySelectorAll('.radar-legend-item') : [];
+          assert('v1.7.1 AC-1 .radar-legend with 4 intensity items is present inside #radar-modal',
+            Boolean(radarLegendEl && radarLegendItems.length === 4),
+            'items=' + radarLegendItems.length
+          );
+
+          // 13b. AC-2: .city-header has #favorite-btn & #share-btn neatly aligned with 40x40px bounds
+          var cityHeaderEl = doc.querySelector('.city-header');
+          var favBtnEl = cityHeaderEl ? cityHeaderEl.querySelector('#favorite-btn') : null;
+          var shareBtnEl = cityHeaderEl ? cityHeaderEl.querySelector('#share-btn') : null;
+          var mcForHeader = doc.getElementById('main-content');
+          var mcWasHiddenHdr = Boolean(mcForHeader && mcForHeader.classList.contains('hidden'));
+          if (mcWasHiddenHdr && mcForHeader) mcForHeader.classList.remove('hidden');
+          var favRect = favBtnEl ? favBtnEl.getBoundingClientRect() : null;
+          var shareRect = shareBtnEl ? shareBtnEl.getBoundingClientRect() : null;
+          if (mcWasHiddenHdr && mcForHeader) mcForHeader.classList.add('hidden');
+          assert('v1.7.1 AC-2 .city-header aligns #favorite-btn & #share-btn at 40x40px on same row',
+            Boolean(
+              favBtnEl && shareBtnEl && favRect && shareRect &&
+              Math.round(favRect.width) === 40 && Math.round(favRect.height) === 40 &&
+              Math.round(shareRect.width) === 40 && Math.round(shareRect.height) === 40 &&
+              Math.abs(favRect.top - shareRect.top) <= 2 &&
+              shareRect.left >= favRect.right - 8 && shareRect.left <= favRect.right + 16
+            ),
+            favRect && shareRect
+              ? ('fav=' + Math.round(favRect.width) + 'x' + Math.round(favRect.height) + '@' + Math.round(favRect.top) +
+                ' share=' + Math.round(shareRect.width) + 'x' + Math.round(shareRect.height) + '@' + Math.round(shareRect.top))
+              : 'missing'
+          );
+
+          // 13c. AC-3: Black-ice threshold (+0.5..+1°C puddles must NOT emit ice; minH <= 0 with wet/recent precip DOES emit ice)
+          var puddlePlusHalfWeather = {
+            current: { temp: 1.0, weatherCode: 61, precipProb: 70, recentPrecipMm: 0.8, humidity: 95, windGustsMs: 4, uvIndex: 1, yesterdayTempDelta: null, pressureDeltaHpa: 0 },
+            hourly: [
+              { label: 'Сейчас', temp: 1.0, weatherCode: 61, precipProb: 70, precipMm: 0.6, windSpeedMs: 3, windGustsMs: 4 },
+              { label: '15:00', temp: 0.5, weatherCode: 3, precipProb: 30, precipMm: 0.0, windSpeedMs: 3, windGustsMs: 4 },
+              { label: '16:00', temp: 0.8, weatherCode: 3, precipProb: 20, precipMm: 0.0, windSpeedMs: 3, windGustsMs: 4 }
+            ],
+            daily: [{ tempMin: 0.5, tempMax: 2.0, uvMax: 1 }]
+          };
+          var puddleBrief = Core.buildWeatherBriefing(puddlePlusHalfWeather, null);
+          var puddleActivity = Core.buildActivityInsights(puddlePlusHalfWeather, null);
+          var puddleDrive = puddleActivity.filter(function (a) { return a.key === 'drive'; })[0];
+          assert('v1.7.1 AC-3 +0.5..+1°C with puddles does NOT emit Возможна гололедица or гололёд in briefing/activity',
+            !puddleBrief.chips.some(function (c) { return /гололед|гололёд/i.test(c.text); }) &&
+            !/гололед|гололёд/i.test(puddleBrief.summary) &&
+            Boolean(puddleDrive && !/гололед|гололёд/i.test(puddleDrive.detail)),
+            puddleBrief.summary + ' | ' + (puddleDrive ? puddleDrive.detail : '')
+          );
+
+          var nightFreezeAfterWetWeather = {
+            current: { temp: 1.0, weatherCode: 3, precipProb: 10, recentPrecipMm: 0.5, humidity: 85, windGustsMs: 4, uvIndex: 1, yesterdayTempDelta: null, pressureDeltaHpa: 0 },
+            hourly: [
+              { label: 'Сейчас', temp: 1.0, weatherCode: 3, precipProb: 10, precipMm: 0, windSpeedMs: 3, windGustsMs: 4 },
+              { label: '22:00', temp: 0.0, weatherCode: 3, precipProb: 10, precipMm: 0, windSpeedMs: 3, windGustsMs: 4 }
+            ],
+            daily: [{ tempMin: 0.0, tempMax: 2.0, uvMax: 1 }]
+          };
+          var nightFreezeBrief = Core.buildWeatherBriefing(nightFreezeAfterWetWeather, null);
+          var nightFreezeActivity = Core.buildActivityInsights(nightFreezeAfterWetWeather, null);
+          var nightFreezeDrive = nightFreezeActivity.filter(function (a) { return a.key === 'drive'; })[0];
+          assert('v1.7.1 AC-3 minH <= 0 with recent precip & cur.temp > 0.5 emits Возможна гололедица and К ночи подморозит до 0° — возможна гололедица.',
+            nightFreezeBrief.chips.some(function (c) { return c.text === 'Возможна гололедица'; }) &&
+            nightFreezeBrief.summary === 'К ночи подморозит до 0° — возможна гололедица.' &&
+            Boolean(nightFreezeDrive && nightFreezeDrive.tone === 'danger' && /гололедиц/i.test(nightFreezeDrive.detail)),
+            nightFreezeBrief.summary + ' | ' + (nightFreezeDrive ? nightFreezeDrive.detail : '')
+          );
+
+          var steadySubzeroWet = {
+            current: { temp: -0.5, weatherCode: 61, precipProb: 70, recentPrecipMm: 0.4, humidity: 90, windGustsMs: 4, uvIndex: 1, yesterdayTempDelta: null, pressureDeltaHpa: 0 },
+            hourly: [
+              { label: 'Сейчас', temp: -0.5, weatherCode: 61, precipProb: 70, precipMm: 0.5, windSpeedMs: 3, windGustsMs: 4 },
+              { label: '22:00', temp: -0.5, weatherCode: 61, precipProb: 70, precipMm: 0.5, windSpeedMs: 3, windGustsMs: 4 }
+            ],
+            daily: [{ tempMin: -1.0, tempMax: 0.0, uvMax: 1 }]
+          };
+          var steadySubzeroBrief = Core.buildWeatherBriefing(steadySubzeroWet, null);
+          assert('v1.7.1 AC-3 steady -0.5°C wet weather (minH === maxH === -0.5) emits Возможна гололедица',
+            steadySubzeroBrief.chips.some(function (c) { return c.text === 'Возможна гололедица'; }),
+            steadySubzeroBrief.chips.map(function (c) { return c.text; }).join(', ')
+          );
+
+          // 13d. AC-4: normalizeModelConsensus includes Russian desc on ECMWF / ICON / GFS
+          var consModelsDay0 = consHigh && consHigh.days && consHigh.days[0] ? consHigh.days[0].models : [];
+          var hasAllThreeModels = ['ECMWF', 'ICON', 'GFS'].every(function (lbl) {
+            return consModelsDay0.some(function (m) {
+              return m.label === lbl && typeof m.desc === 'string' && m.desc.trim().length > 5 && /[А-Яа-яЁё]/.test(m.desc);
+            });
+          });
+          assert('v1.7.1 AC-4 Core.normalizeModelConsensus attaches Russian desc to ECMWF, ICON & GFS',
+            hasAllThreeModels,
+            JSON.stringify(consModelsDay0.map(function (m) { return m.label + ':' + m.desc; }))
+          );
+
+          // 13e. AC-5: Minimalist #day-breakdown (no .day-parts-grid in CSS/DOM) & single-row .footer-line
+          assert('v1.7.1 AC-5 DOM omits .day-parts-grid and keeps minimalist #day-breakdown',
+            Boolean(doc.getElementById('day-breakdown')) && doc.querySelector('.day-parts-grid') === null
+          );
+          asyncTasks.push(
+            fetch('../css/app.css')
+              .then(function (r) { return r.text(); })
+              .then(function (cssSrc) {
+                assert('v1.7.1 AC-5 css/app.css removes obsolete .day-parts-grid rules',
+                  cssSrc.indexOf('.day-parts-grid') === -1
+                );
+              })
+              .catch(function (e) { assert('v1.7.1 AC-5 css/app.css fetchable', false, e.message); })
+          );
+
+          var footerLineEl = doc.querySelector('.footer-line');
+          var footerLineWrap = footerLineEl ? win.getComputedStyle(footerLineEl).flexWrap : '';
+          var fLinks = footerLineEl ? Array.prototype.slice.call(footerLineEl.querySelectorAll('a')) : [];
+          var fFirstTop = fLinks.length ? fLinks[0].getBoundingClientRect().top : 0;
+          var footerSingleRow = Boolean(
+            footerLineEl &&
+            footerLineWrap === 'nowrap' &&
+            fLinks.length >= 2 &&
+            fLinks.every(function (a) {
+              var r = a.getBoundingClientRect();
+              return r.height >= 36 && Math.abs(r.top - fFirstTop) <= 2;
+            })
+          );
+          assert('v1.7.1 AC-5 .footer-line is single-row nowrap with all .footer a >= 36px on same top',
+            footerSingleRow,
+            'wrap=' + footerLineWrap + ' tops=' + fLinks.map(function (a) { return Math.round(a.getBoundingClientRect().top); }).join(',')
+          );
+
+          // 13f. AC-6: manifest.json description contains v1.7.1 and #install-modal-ver displays v1.7.1
+          var installVerEl = doc.getElementById('install-modal-ver');
+          assert('v1.7.1 AC-6 #install-modal-ver displays v1.7.1',
+            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.7.1'),
+            installVerEl ? installVerEl.textContent : 'missing'
+          );
+          asyncTasks.push(
+            fetch('../manifest.json')
+              .then(function (r) { return r.json(); })
+              .then(function (man) {
+                assert('v1.7.1 AC-6 manifest.json description contains v1.7.1',
+                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.7.1') !== -1),
+                  man && man.description
+                );
+              })
+              .catch(function (e) { assert('v1.7.1 AC-6 manifest.json fetchable', false, e.message); })
           );
         } catch (err) {
           assert('Iframe & v1.6.1 test block ran without uncaught exception', false, err && err.message);

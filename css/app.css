@@ -857,7 +857,7 @@ button {
 .city-header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.25rem;
   flex-wrap: wrap;
 }
 
@@ -951,8 +951,10 @@ button {
 }
 
 .favorite-btn {
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 40px;
+  min-height: 40px;
+  width: 40px;
+  height: 40px;
   font-size: 1.55rem;
   border-radius: 50%;
   color: var(--text-subtle);
@@ -968,6 +970,7 @@ button {
 }
 
 .share-btn {
+  margin-left: -4px;
   color: var(--text-muted);
 }
 
@@ -1952,6 +1955,13 @@ button {
 .models-conf-badge.conf-medium { background: #c2410c; color: #ffffff; }
 .models-conf-badge.conf-low { background: #b91c1c; color: #ffffff; }
 
+.models-intro {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
 .models-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -1980,6 +1990,13 @@ button {
   font-weight: 800;
   color: var(--accent-secondary);
   letter-spacing: 0.03em;
+}
+
+.model-desc {
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: var(--text-subtle);
+  margin-bottom: 0.12rem;
 }
 
 .model-temps {
@@ -2057,34 +2074,6 @@ button {
   font-size: 0.75rem;
   color: var(--text-subtle);
 }
-
-.day-summary-row {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 0.45rem 0.55rem;
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  border: 1px solid var(--glass-border);
-}
-
-.day-summary-info {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.18rem;
-}
-
-.day-summary-desc {
-  font-size: 0.86rem;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.day-summary-source {
-  font-size: 0.74rem;
-  color: var(--text-subtle);
-}
 .daily-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2142,7 +2131,7 @@ button {
 /* Day Breakdown Panel */
 .day-breakdown {
   margin-top: 0.75rem;
-  padding: 0.9rem 1rem;
+  padding: 0.85rem 1rem;
 }
 
 .day-breakdown-head {
@@ -2151,7 +2140,13 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 0.4rem 0.85rem;
-  margin-bottom: 0.7rem;
+}
+
+.day-breakdown-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
 }
 
 .day-breakdown-title {
@@ -2159,6 +2154,19 @@ button {
   font-size: 0.94rem;
   font-weight: 700;
   color: var(--text);
+}
+
+.day-breakdown-summary {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.day-breakdown-source {
+  margin: 0.45rem 0 0;
+  font-size: 0.74rem;
+  color: var(--text-subtle);
 }
 
 .day-breakdown-meta {
@@ -2179,50 +2187,6 @@ button {
   border-radius: 999px;
   font-size: 0.76rem;
   gap: 0.3rem;
-}
-
-.day-parts-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem;
-}
-
-@media (min-width: 520px) {
-  .day-parts-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-
-.day-part-card {
-  padding: 0.6rem 0.5rem;
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  border: 1px solid var(--glass-border);
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.2rem;
-}
-
-.day-part-label {
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: var(--text-subtle);
-}
-
-.day-part-icon {
-  width: 30px;
-  height: 30px;
-}
-
-.day-part-temp {
-  font-size: 1.05rem;
-  font-weight: 800;
-}
-
-.day-part-sub {
-  font-size: 0.72rem;
-  color: var(--text-muted);
 }
 
 /* Skeletons */
@@ -2344,6 +2308,34 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.radar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin-top: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.radar-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.radar-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.radar-dot.radar-light { background: #38bdf8; }
+.radar-dot.radar-mod { background: #22c55e; }
+.radar-dot.radar-heavy { background: #facc15; }
+.radar-dot.radar-storm { background: #ef4444; }
+
 .radar-status {
   margin: 0.55rem 0 0;
   font-size: 0.78rem;
@@ -2360,6 +2352,19 @@ button {
 }
 
 .modal-header h2 { margin: 0; font-size: 1.2rem; }
+.modal-ver {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.48rem;
+  margin-left: 0.3rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  border: 1px solid var(--glass-border);
+  vertical-align: middle;
+}
 .modal-lead { margin: 0 0 1rem; color: var(--text-muted); font-size: 0.9rem; }
 .modal-native { margin-bottom: 0.9rem; }
 .install-steps { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: 0.55rem; font-size: 0.87rem; color: var(--text-muted); }
@@ -2398,16 +2403,33 @@ button {
 /* Footer */
 .footer {
   text-align: center;
-  padding: 1.5rem 0.5rem 0.5rem;
+  padding: 0.9rem 0.25rem 0.35rem;
   font-size: 0.8rem;
   color: var(--text-subtle);
+}
+
+.footer-line {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  white-space: nowrap;
+  font-size: clamp(10.5px, 2.9vw, 0.78rem);
+  margin: 0;
+}
+
+.footer .sep {
+  margin: 0 0.22rem;
 }
 
 .footer a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 36px;
   min-height: 36px;
-  padding: 0.2rem 0.3rem;
+  padding: 0.15rem 0.25rem;
   border-radius: 0.4rem;
   color: var(--accent-secondary);
   text-decoration: underline;

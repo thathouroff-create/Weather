@@ -875,15 +875,26 @@
     }
     var safeIdx = Math.max(0, Math.min(list.length - 1, idx));
     var d = list[safeIdx];
-    var parts = Array.isArray(d.parts) ? d.parts : [];
+    var dMeta = Core.getWmoMeta(d.weatherCode, true);
+    var tMax = Core.convertTemp(d.tempMax);
+    var tMin = Core.convertTemp(d.tempMin);
     box.replaceChildren();
 
     var head = document.createElement('div');
     head.className = 'day-breakdown-head';
 
+    var mainWrap = document.createElement('div');
+    mainWrap.className = 'day-breakdown-main';
+
     var title = document.createElement('h3');
     title.className = 'day-breakdown-title';
-    title.textContent = Core.formatDailyCardTitle(d.date, safeIdx) + (parts.length ? ' — по времени суток' : ' — детали дня');
+    title.textContent = Core.formatDailyCardTitle(d.date, safeIdx);
+    mainWrap.appendChild(title);
+
+    var summary = document.createElement('p');
+    summary.className = 'day-breakdown-summary';
+    summary.textContent = dMeta.desc + ' · днём ' + (tMax === null ? '—°' : tMax + '°') + ', ночью ' + (tMin === null ? '—°' : tMin + '°');
+    mainWrap.appendChild(summary);
 
     var meta = document.createElement('span');
     meta.className = 'day-breakdown-meta';
@@ -910,77 +921,15 @@
     });
     rightWrap.appendChild(icsBtn);
 
-    head.appendChild(title);
+    head.appendChild(mainWrap);
     head.appendChild(rightWrap);
     box.appendChild(head);
 
-    if (parts.length) {
-      var grid = document.createElement('div');
-      grid.className = 'day-parts-grid';
-      parts.forEach(function (p) {
-        var pMeta = Core.getWmoMeta(p.weatherCode, p.isDay);
-        var card = document.createElement('div');
-        card.className = 'day-part-card';
-
-        var lbl = document.createElement('span');
-        lbl.className = 'day-part-label';
-        lbl.textContent = p.label;
-
-        var iconWrap = document.createElement('div');
-        iconWrap.className = 'day-part-icon';
-        iconWrap.appendChild(Icons.createWeatherIcon(pMeta.icon, ''));
-
-        var tempEl = document.createElement('span');
-        tempEl.className = 'day-part-temp';
-        var pt = Core.convertTemp(p.temp);
-        tempEl.textContent = pt === null ? '—°' : pt + '°';
-
-        var sub = document.createElement('span');
-        sub.className = 'day-part-sub';
-        if (p.precipProb !== null && p.precipProb >= 15) {
-          sub.textContent = 'осадки ' + p.precipProb + '%';
-        } else if (p.windSpeedMs !== null) {
-          sub.textContent = p.windSpeedMs + ' ' + Core.windUnit();
-        } else {
-          sub.textContent = pMeta.desc;
-        }
-
-        card.appendChild(lbl);
-        card.appendChild(iconWrap);
-        card.appendChild(tempEl);
-        card.appendChild(sub);
-        grid.appendChild(card);
-      });
-      box.appendChild(grid);
-    } else {
-      var dMeta = Core.getWmoMeta(d.weatherCode, true);
-      var tMax = Core.convertTemp(d.tempMax);
-      var tMin = Core.convertTemp(d.tempMin);
-      var row = document.createElement('div');
-      row.className = 'day-summary-row';
-
-      var iconBox = document.createElement('div');
-      iconBox.className = 'day-part-icon';
-      iconBox.appendChild(Icons.createWeatherIcon(dMeta.icon, ''));
-
-      var infoCol = document.createElement('div');
-      infoCol.className = 'day-summary-info';
-
-      var descEl = document.createElement('div');
-      descEl.className = 'day-summary-desc';
-      descEl.textContent = dMeta.desc + ' · днём ' + (tMax === null ? '—°' : tMax + '°') + ', ночью ' + (tMin === null ? '—°' : tMin + '°');
-
-      var srcEl = document.createElement('div');
-      srcEl.className = 'day-summary-source';
-      srcEl.textContent = d.source === 'ensemble'
-        ? 'Долгосрочный ориентир: ансамбль GFS (медиана по 31 сценарию)'
-        : 'Детализированный прогноз Open-Meteo (1–16 дней)';
-
-      infoCol.appendChild(descEl);
-      infoCol.appendChild(srcEl);
-      row.appendChild(iconBox);
-      row.appendChild(infoCol);
-      box.appendChild(row);
+    if (d.source === 'ensemble') {
+      var srcEl = document.createElement('p');
+      srcEl.className = 'day-breakdown-source';
+      srcEl.textContent = 'Долгосрочный ориентир: ансамбль GFS (медиана по 31 сценарию)';
+      box.appendChild(srcEl);
     }
 
     box.classList.remove('hidden');
@@ -1062,6 +1011,11 @@
     head.appendChild(badge);
     panel.appendChild(head);
 
+    var intro = document.createElement('p');
+    intro.className = 'models-intro';
+    intro.textContent = 'Сравнение 3 метеомоделей: чем меньше разброс, тем выше точность прогноза.';
+    panel.appendChild(intro);
+
     var grid = document.createElement('div');
     grid.className = 'models-grid';
     day.models.forEach(function (m) {
@@ -1071,6 +1025,10 @@
       var nameEl = document.createElement('span');
       nameEl.className = 'model-name';
       nameEl.textContent = m.label;
+
+      var descEl = document.createElement('span');
+      descEl.className = 'model-desc';
+      descEl.textContent = m.desc || '';
 
       var tempsEl = document.createElement('span');
       tempsEl.className = 'model-temps';
@@ -1085,6 +1043,7 @@
         : 'без осадков';
 
       card.appendChild(nameEl);
+      if (m.desc) card.appendChild(descEl);
       card.appendChild(tempsEl);
       card.appendChild(precipEl);
       grid.appendChild(card);
@@ -2844,6 +2803,8 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     $('app-version').textContent = 'SkyCast v' + Core.APP_VERSION;
+    var installVer = $('install-modal-ver');
+    if (installVer) installVer.textContent = 'v' + Core.APP_VERSION;
     var settings = Storage.getSettings();
     applyTheme(settings.theme);
     syncInstallButtons();

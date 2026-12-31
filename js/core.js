@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.7.0';
+  var APP_VERSION = '1.7.1';
   var FORECAST_DAYS = 6;
   var FALLBACK_LOCATION_NAME = 'Моё местоположение';
 
@@ -130,9 +130,9 @@
   };
 
   var CONSENSUS_MODELS = [
-    { id: 'ecmwf_ifs025', label: 'ECMWF' },
-    { id: 'icon_seamless', label: 'ICON' },
-    { id: 'gfs_seamless', label: 'GFS' }
+    { id: 'ecmwf_ifs025', label: 'ECMWF', desc: 'Европейская (эталон по Европе и РФ)' },
+    { id: 'icon_seamless', label: 'ICON', desc: 'Немецкая DWD (точная по осадкам)' },
+    { id: 'gfs_seamless', label: 'GFS', desc: 'Американская NOAA (дальние сроки)' }
   ];
 
   var WIND_DIRS = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
@@ -245,81 +245,6 @@
     var m = rounded % 60;
     if (h > 0) return h + 'ч ' + String(m).padStart(2, '0') + 'м';
     return m + ' мин';
-  }
-
-  function buildDayParts(dateStr, hTimes, hTemps, hCodes, hIsDay, hPrecipProb, hPrecipMm, hWind) {
-    var buckets = [
-      { key: 'night', label: 'Ночь', minH: 0, maxH: 5, temps: [], codes: [], isDays: [], probs: [], mms: [], winds: [] },
-      { key: 'morning', label: 'Утро', minH: 6, maxH: 11, temps: [], codes: [], isDays: [], probs: [], mms: [], winds: [] },
-      { key: 'day', label: 'День', minH: 12, maxH: 17, temps: [], codes: [], isDays: [], probs: [], mms: [], winds: [] },
-      { key: 'evening', label: 'Вечер', minH: 18, maxH: 23, temps: [], codes: [], isDays: [], probs: [], mms: [], winds: [] }
-    ];
-    if (typeof dateStr !== 'string' || !dateStr) return [];
-
-    for (var i = 0; i < hTimes.length; i++) {
-      var ts = hTimes[i];
-      if (typeof ts !== 'string' || ts.slice(0, 10) !== dateStr) continue;
-      var hour = parseInt(ts.slice(11, 13), 10);
-      if (!Number.isFinite(hour)) continue;
-      var b = null;
-      for (var bi = 0; bi < buckets.length; bi++) {
-        if (hour >= buckets[bi].minH && hour <= buckets[bi].maxH) {
-          b = buckets[bi];
-          break;
-        }
-      }
-      if (!b) continue;
-      if (isFiniteNum(hTemps[i])) b.temps.push(hTemps[i]);
-      if (isFiniteNum(hCodes[i])) b.codes.push(hCodes[i]);
-      if (hIsDay.length > i && isFiniteNum(hIsDay[i])) b.isDays.push(hIsDay[i] === 1);
-      if (isFiniteNum(hPrecipProb[i])) b.probs.push(hPrecipProb[i]);
-      if (isFiniteNum(hPrecipMm[i])) b.mms.push(hPrecipMm[i]);
-      if (isFiniteNum(hWind[i])) b.winds.push(hWind[i]);
-    }
-
-    var out = [];
-    buckets.forEach(function (b) {
-      if (!b.temps.length && !b.codes.length) return;
-      var avgTemp = null;
-      if (b.temps.length) {
-        var sum = 0;
-        for (var ti = 0; ti < b.temps.length; ti++) sum += b.temps[ti];
-        avgTemp = sum / b.temps.length;
-      }
-      var repCode = 3;
-      var bestSev = -1;
-      for (var ci = 0; ci < b.codes.length; ci++) {
-        var sev = wmoSeverity(b.codes[ci]);
-        if (sev >= bestSev) {
-          bestSev = sev;
-          repCode = b.codes[ci];
-        }
-      }
-      var isDayPart;
-      if (b.isDays.length > 0) {
-        var dayTrueCount = 0;
-        for (var di = 0; di < b.isDays.length; di++) {
-          if (b.isDays[di]) dayTrueCount++;
-        }
-        isDayPart = dayTrueCount * 2 >= b.isDays.length;
-      } else {
-        isDayPart = b.key === 'morning' || b.key === 'day';
-      }
-      var maxProb = b.probs.length ? Math.round(Math.max.apply(null, b.probs)) : null;
-      var sumMm = b.mms.length ? Math.round(b.mms.reduce(function (a, c) { return a + c; }, 0) * 10) / 10 : null;
-      var maxWind = b.winds.length ? Math.round(Math.max.apply(null, b.winds)) : null;
-      out.push({
-        key: b.key,
-        label: b.label,
-        temp: avgTemp,
-        weatherCode: repCode,
-        isDay: isDayPart,
-        precipProb: maxProb,
-        precipMm: sumMm,
-        windSpeedMs: maxWind
-      });
-    });
-    return out;
   }
 
   function normalizeOpenMeteo(raw, cityMeta) {
@@ -446,8 +371,7 @@
         precipProb: isFiniteNum(dPrecip[k]) ? Math.round(dPrecip[k]) : null,
         precipSum: isFiniteNum(dPrecipSum[k]) ? Math.round(dPrecipSum[k] * 10) / 10 : null,
         windMax: isFiniteNum(dWindMax[k]) ? dWindMax[k] : null,
-        gustsMax: isFiniteNum(dGustsMax[k]) ? dGustsMax[k] : null,
-        parts: buildDayParts(dTimes[k], hTimes, hTemps, hCodes, hIsDay, hPrecip, hPrecipMm, hWind)
+        gustsMax: isFiniteNum(dGustsMax[k]) ? dGustsMax[k] : null
       });
     }
 
@@ -1308,11 +1232,15 @@
     var hasRecentWet = isFiniteNum(cur.recentPrecipMm) && cur.recentPrecipMm >= 0.3;
     var hasFogMoisture = (cur.weatherCode === 45 || cur.weatherCode === 48) || (isFiniteNum(cur.humidity) && cur.humidity >= 90 && minH <= 0.5);
     var hasWet = hasPrecipAny || (isFiniteNum(cur.precipProb) && cur.precipProb >= 35) || hasRecentWet || hasFogMoisture;
-    var crossesZero = hasWet && minH <= 0.5 && maxH >= -1.0 && (minH < maxH || (minH <= 0.3 && maxH >= -0.3));
+    var crossesZero = hasWet && minH <= 0 && maxH >= -1.0;
     if (hasFreezing || crossesZero) {
       chips.push({ text: 'Возможна гололедица', tone: 'warn' });
       if (!summaryParts.length) {
-        summaryParts.push('Осторожно на дорогах: температура около 0° после осадков.');
+        if (isFiniteNum(cur.temp) && cur.temp > 0.5) {
+          summaryParts.push('К ночи подморозит до 0° — возможна гололедица.');
+        } else {
+          summaryParts.push('Осторожно на дорогах: температура около 0° после осадков.');
+        }
       }
     }
 
@@ -1511,8 +1439,7 @@
           precipSum: isFiniteNum(dPrecipSum[i]) ? Math.round(dPrecipSum[i] * 10) / 10 : null,
           windMax: isFiniteNum(dWindMax[i]) ? dWindMax[i] : null,
           gustsMax: isFiniteNum(dGustsMax[i]) ? dGustsMax[i] : null,
-          source: 'forecast',
-          parts: []
+          source: 'forecast'
         };
       }
     }
@@ -1580,8 +1507,7 @@
           precipSum: mPrecip !== null ? Math.round(mPrecip * 10) / 10 : null,
           windMax: mWind !== null ? Math.round(mWind * 10) / 10 : null,
           gustsMax: null,
-          source: 'ensemble',
-          parts: []
+          source: 'ensemble'
         };
         hasEnsemble = true;
       }
@@ -1662,6 +1588,7 @@
           models.push({
             id: m.id,
             label: m.label,
+            desc: m.desc,
             tempMax: tMax,
             tempMin: tMin,
             precipSum: pSum
@@ -1809,7 +1736,7 @@
     }
     var hasRecentWet = isFiniteNum(cur.recentPrecipMm) && cur.recentPrecipMm >= 0.3;
     var hasWet = hasPrecip12 || hasRecentWet || (cur.weatherCode === 45 || cur.weatherCode === 48);
-    var crossesZero = hasWet && minH <= 0.5 && maxH >= -1.0 && (minH < maxH || (minH <= 0.3 && maxH >= -0.3));
+    var crossesZero = hasWet && minH <= 0 && maxH >= -1.0 && (minH < maxH || (minH <= 0.3 && maxH >= -0.3));
 
     var driveDetail = 'Спокойная обстановка';
     var driveTone = 'good';

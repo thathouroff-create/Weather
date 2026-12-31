@@ -1,6 +1,6 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.7.0`
+- **Актуальная версия**: `v1.7.1`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
 
@@ -122,3 +122,8 @@
 - [x] 12-часовой тренд AQI (`#aqi-trend-canvas`) и радар сезонной пыльцы (`#pollen-section`).
 - [x] Поделиться PNG-открыткой (`#share-btn`, Web Share API + `<canvas>`) и deep-link `#city=lat,lon,name`.
 - [x] Настраиваемые клиентские оповещения о резкой погоде (`#alerts-btn`, 6ч дедуп) и экспорт дня в календарь `.ics` (`#export-ics-btn`).
+
+## ✅ Milestone 5.1 — `v1.7.1` (Фикс осадков радара, порог гололедицы `<= 0°C`, описания моделей и компактный UI)
+- [x] Исправлен рендер осадков RainViewer (`needsDraw`, очистка битых тайлов, `MAX_RADAR_ZOOM = 7` с кропом на `z8..10`, `.radar-legend`).
+- [x] Выровнены отступы `Город ↔ ☆ ↔ Поделиться`, удалена разбивка по времени суток (`Ночь/Утро/День/Вечер`), добавлен 1-строчный футер `.footer-line`.
+- [x] Порог гололедицы строго `minH <= 0` в брифинге и активностях; русские описания моделей `ECMWF / ICON / GFS` в `#models-panel`; версия `1.7.1` в `manifest.json` и `#install-modal-ver`.
