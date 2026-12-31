@@ -1,5 +1,22 @@
 # 📜 История изменений (CHANGELOG): SkyCast Weather PWA
 
+## [1.7.0] — 2026-12-31
+### ✨ Новые возможности (Added)
+- **Интерактивный pan/drag + pinch/wheel радар и офлайн-кэш OSM тайлов** (`js/radar.js`, `sw.js`, `index.html`, `css/app.css`):
+  - добавлено перетаскивание карты (`pointerdown`/`pointermove`/`pointerup`), 2-пальцевый pinch-zoom, зум колёсиком мыши (`z4..10`), двойной клик и кнопка **`#radar-center-btn`** для возврата к городу, а маркер города остаётся привязанным к своим координатам;
+  - добавлена функция `Radar.tileToLatLon(x, y, z)` и ограниченный LRU-кэш тайлов OpenStreetMap `skycast-tiles-v1` (до 48 записей) в `sw.js`.
+- **Мультимодельный консенсус ECMWF / ICON / GFS** (`js/api.js`, `js/core.js`, `js/app.js`, `index.html`, `css/app.css`):
+  - добавлены `Api.fetchModelConsensus`, `Core.normalizeModelConsensus`, кнопка **`#models-toggle-btn`** и ленивая панель **`#models-panel`** с общим индексом согласованности моделей (`high` / `medium` / `low`) и карточками на выбранный день.
+- **Почасовые советы по активностям (`#activity-strip`)** (`js/core.js`, `js/app.js`, `index.html`, `css/app.css`):
+  - добавлена функция `Core.buildActivityInsights(weather, aqi)` с 3 компактными рекомендациями: **Прогулка** (лучшее сухое/тихое окно в ближайшие 12 ч), **Дорога** (видимость, гололедица, порывы) и **Метео** (скачки давления, УФ, AQI).
+- **Расширенный AQI: 12-часовой тренд и сезонная пыльца** (`js/api.js`, `js/core.js`, `js/storage.js`, `js/app.js`, `index.html`, `css/app.css`):
+  - добавлен HiDPI спарклайн **`#aqi-trend-canvas`** внутри `#aqi-trend-wrap` и блок сезонной пыльцы **`#pollen-section`** (ольха, берёза, злаки, полынь, амброзия) с проверкой схемы в `Storage.isValidCachedAqi`;
+  - шкала `.aqi-scale-legend` (`Хорошо`..`Опасно`) переведена в одну непереносимую строку даже на `320px–375px`.
+- **Погодная открытка (Web Share PNG) и deep-link города** (`js/core.js`, `js/icons.js`, `js/app.js`, `index.html`, `css/app.css`):
+  - добавлена кнопка **`#share-btn`** (генерация PNG-открытки 900×520 на `<canvas>` + Web Share API с фолбэком на скачивание и копирование ссылки) и парсер/генератор ссылок `#city=<lat>,<lon>,<name>`.
+- **Клиентские оповещения и экспорт дня в календарь `.ics`** (`js/core.js`, `js/storage.js`, `js/app.js`, `index.html`, `css/app.css`):
+  - добавлена кнопка **`#alerts-btn`** в шапке (без переноса на `320px @ 135%`), 6-часовая дедупликация локальных уведомлений через `Core.detectCriticalAlerts` и кнопка **`#export-ics-btn`** в разбивке дня для скачивания RFC 5545 файла `.ics`.
+
 ## [1.6.3] — 2026-12-31
 ### 🐛 Исправленные баги (Fixed)
 - **Стабильный оттенок фона `.main-card` при раскрытии и закрытии детализации AQI** (`css/app.css`, `tests/weather.test.html`):

@@ -133,7 +133,10 @@
     var params = [
       'latitude=' + encodeURIComponent(String(rLat)),
       'longitude=' + encodeURIComponent(String(rLon)),
-      'current=european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone'
+      'current=european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen',
+      'hourly=european_aqi,pm2_5',
+      'timezone=auto',
+      'forecast_days=1'
     ].join('&');
     var url = 'https://air-quality-api.open-meteo.com/v1/air-quality?' + params;
     var key = 'aqi_' + rLat.toFixed(3) + '_' + rLon.toFixed(3);
@@ -434,12 +437,37 @@
     return { det: res[0], ens: res[1] };
   }
 
+  async function fetchModelConsensus(lat, lon, opts) {
+    var options = opts || {};
+    var rLat = roundCoord(lat);
+    var rLon = roundCoord(lon);
+    var params = [
+      'latitude=' + encodeURIComponent(String(rLat)),
+      'longitude=' + encodeURIComponent(String(rLon)),
+      'daily=temperature_2m_max,temperature_2m_min,precipitation_sum',
+      'models=ecmwf_ifs025,icon_seamless,gfs_seamless',
+      'forecast_days=6',
+      'timezone=auto'
+    ].join('&');
+    var url = 'https://api.open-meteo.com/v1/forecast?' + params;
+    var key = 'models_' + rLat.toFixed(3) + '_' + rLon.toFixed(3);
+    var raw = await fetchJson(url, {
+      signal: options.signal,
+      timeoutMs: 8000,
+      cacheKey: key,
+      force: Boolean(options.force)
+    });
+    if (raw && raw.error) throw new Error(raw.reason || 'Ошибка сравнения моделей');
+    return raw;
+  }
+
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Api = {
     roundCoord: roundCoord,
     clearMemCache: clearMemCache,
     fetchWeather: fetchWeather,
     fetchExtendedForecast: fetchExtendedForecast,
+    fetchModelConsensus: fetchModelConsensus,
     fetchCurrentBatch: fetchCurrentBatch,
     fetchAqi: fetchAqi,
     searchCities: searchCities,

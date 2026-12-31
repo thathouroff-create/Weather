@@ -1,8 +1,8 @@
 (function (root) {
   'use strict';
 
-  var MIN_ZOOM = 5;
-  var MAX_ZOOM = 8;
+  var MIN_ZOOM = 4;
+  var MAX_ZOOM = 10;
   var TILE_SIZE = 256;
   var MAX_BASE_TILES = 64;
   var MAX_RADAR_TILES = 240;
@@ -11,6 +11,8 @@
 
   var state = {
     city: null,
+    viewLat: 0,
+    viewLon: 0,
     isDark: true,
     zoom: 6,
     frames: [],
@@ -27,6 +29,17 @@
 
   var baseTileCache = new Map();
   var radarTileCache = new Map();
+  var pointers = new Map();
+  var dragState = {
+    active: false,
+    startX: 0,
+    startY: 0,
+    startTileX: 0,
+    startTileY: 0,
+    pinchDist: 0,
+    pinchZoomed: false,
+    wheelLockUntil: 0
+  };
 
   function sanitizeRadarHost(rawHost) {
     if (typeof rawHost !== 'string' || !rawHost.trim()) return 'https://tilecache.rainviewer.com';
@@ -54,6 +67,15 @@
     var x = ((safeLon + 180) / 360) * n;
     var y = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
     return { x: x, y: y, z: z };
+  }
+
+  function tileToLatLon(x, y, z) {
+    var zoom = Math.max(0, Math.min(18, Math.round(Number(z) || 6)));
+    var nTiles = Math.pow(2, zoom);
+    var lon = (Number(x) / nTiles) * 360 - 180;
+    var n = Math.PI - (2 * Math.PI * Number(y)) / nTiles;
+    var lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+    return { lat: lat, lon: lon };
   }
 
   function formatFrameTime(unixSec, utcOffsetSec, isForecast) {
@@ -159,7 +181,9 @@
     ctx.fillStyle = state.isDark ? '#0f172a' : '#e2e8f0';
     ctx.fillRect(0, 0, w, h);
 
-    var tileCoord = latLonToTile(state.city.lat, state.city.lon, state.zoom);
+    var viewLat = typeof state.viewLat === 'number' && Number.isFinite(state.viewLat) ? state.viewLat : state.city.lat;
+    var viewLon = typeof state.viewLon === 'number' && Number.isFinite(state.viewLon) ? state.viewLon : state.city.lon;
+    var tileCoord = latLonToTile(viewLat, viewLon, state.zoom);
     var centerX = Math.floor(tileCoord.x);
     var centerY = Math.floor(tileCoord.y);
     var offsetX = (tileCoord.x - centerX) * TILE_SIZE;
@@ -242,46 +266,52 @@
       }
     }
 
-    // Center city pin
-    var cx = w / 2;
-    var cy = h / 2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
-    ctx.fill();
+    // Anchored city pin projected relative to viewport center
+    var cityTile = latLonToTile(state.city.lat, state.city.lon, state.zoom);
+    var dxTiles = cityTile.x - tileCoord.x;
+    if (dxTiles > maxTiles / 2) dxTiles -= maxTiles;
+    if (dxTiles < -maxTiles / 2) dxTiles += maxTiles;
+    var pinX = w / 2 + dxTiles * TILE_SIZE;
+    var pinY = h / 2 + (cityTile.y - tileCoord.y) * TILE_SIZE;
 
-    ctx.beginPath();
-    ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#0ea5e9';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
+    if (pinX >= -80 && pinX <= w + 80 && pinY >= -80 && pinY <= h + 80) {
+      ctx.beginPath();
+      ctx.arc(pinX, pinY, 12, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.fill();
 
-    // City label pill
-    var label = state.city.name || 'Выбранная точка';
-    ctx.font = '700 11.5px system-ui, -apple-system, sans-serif';
-    var tw = Math.min(w - 32, ctx.measureText(label).width);
-    var pw = tw + 14;
-    var ph = 20;
-    var lxPill = Math.max(8, Math.min(w - pw - 8, cx - pw / 2));
-    var lyPill = Math.max(8, cy - 34);
-    ctx.fillStyle = state.isDark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.92)';
-    ctx.beginPath();
-    if (typeof ctx.roundRect === 'function') {
-      ctx.roundRect(lxPill, lyPill, pw, ph, 999);
-    } else {
-      ctx.rect(lxPill, lyPill, pw, ph);
+      ctx.beginPath();
+      ctx.arc(pinX, pinY, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      var label = state.city.name || 'Выбранная точка';
+      ctx.font = '700 11.5px system-ui, -apple-system, sans-serif';
+      var tw = Math.min(w - 32, ctx.measureText(label).width);
+      var pw = tw + 14;
+      var ph = 20;
+      var lxPill = Math.max(8, Math.min(w - pw - 8, pinX - pw / 2));
+      var lyPill = Math.max(8, Math.min(h - ph - 26, pinY - 34));
+      ctx.fillStyle = state.isDark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(lxPill, lyPill, pw, ph, 999);
+      } else {
+        ctx.rect(lxPill, lyPill, pw, ph);
+      }
+      ctx.fill();
+      ctx.strokeStyle = state.isDark ? 'rgba(56, 189, 248, 0.45)' : 'rgba(2, 132, 199, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = state.isDark ? '#f1f5f9' : '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, lxPill + pw / 2, lyPill + ph / 2, pw - 10);
     }
-    ctx.fill();
-    ctx.strokeStyle = state.isDark ? 'rgba(56, 189, 248, 0.45)' : 'rgba(2, 132, 199, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    ctx.fillStyle = state.isDark ? '#f1f5f9' : '#0f172a';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, lxPill + pw / 2, lyPill + ph / 2, pw - 10);
 
     // Attribution badge inside canvas
     var attr = '© OpenStreetMap · RainViewer (z' + state.zoom + ')';
@@ -299,6 +329,15 @@
     if (!state.isOpen) return;
     if (state.rafId) return;
     state.rafId = requestAnimationFrame(draw);
+  }
+
+  function resetView() {
+    if (!state.city) return;
+    state.viewLat = state.city.lat;
+    state.viewLon = state.city.lon;
+    state.zoom = 6;
+    syncControls();
+    scheduleDraw();
   }
 
   function stopPlayback() {
@@ -328,15 +367,124 @@
     }, 650);
   }
 
+  function bindCanvasInteractions() {
+    var canvas = $('radar-canvas');
+    if (!canvas) return;
+
+    canvas.addEventListener('pointerdown', function (e) {
+      if (!state.isOpen || !state.city) return;
+      if (typeof canvas.setPointerCapture === 'function') {
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        var st = latLonToTile(state.viewLat, state.viewLon, state.zoom);
+        dragState.active = true;
+        dragState.startX = e.clientX;
+        dragState.startY = e.clientY;
+        dragState.startTileX = st.x;
+        dragState.startTileY = st.y;
+        canvas.classList.add('is-dragging');
+      } else if (pointers.size === 2) {
+        dragState.active = false;
+        canvas.classList.remove('is-dragging');
+        var pts = Array.from(pointers.values());
+        dragState.pinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        dragState.pinchZoomed = false;
+      }
+    });
+
+    canvas.addEventListener('pointermove', function (e) {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        var pts = Array.from(pointers.values());
+        var dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (dragState.pinchDist > 10 && !dragState.pinchZoomed) {
+          var scale = dist / dragState.pinchDist;
+          if (scale > 1.28 && state.zoom < MAX_ZOOM) {
+            state.zoom++;
+            dragState.pinchZoomed = true;
+            dragState.pinchDist = dist;
+            syncControls();
+            scheduleDraw();
+          } else if (scale < 0.78 && state.zoom > MIN_ZOOM) {
+            state.zoom--;
+            dragState.pinchZoomed = true;
+            dragState.pinchDist = dist;
+            syncControls();
+            scheduleDraw();
+          }
+        }
+      } else if (pointers.size === 1 && dragState.active) {
+        var dx = e.clientX - dragState.startX;
+        var dy = e.clientY - dragState.startY;
+        var maxTiles = Math.pow(2, state.zoom);
+        var nextTx = ((dragState.startTileX - dx / TILE_SIZE) % maxTiles + maxTiles) % maxTiles;
+        var nextTy = Math.max(0.25, Math.min(maxTiles - 0.25, dragState.startTileY - dy / TILE_SIZE));
+        var nextGeo = tileToLatLon(nextTx, nextTy, state.zoom);
+        state.viewLat = Math.max(-85, Math.min(85, nextGeo.lat));
+        state.viewLon = nextGeo.lon;
+        scheduleDraw();
+      }
+    });
+
+    function endPointer(e) {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) {
+        dragState.pinchDist = 0;
+        dragState.pinchZoomed = false;
+      }
+      if (pointers.size === 0) {
+        dragState.active = false;
+        canvas.classList.remove('is-dragging');
+      } else if (pointers.size === 1) {
+        dragState.active = false;
+        canvas.classList.remove('is-dragging');
+      }
+    }
+
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+    canvas.addEventListener('lostpointercapture', endPointer);
+
+    canvas.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      var now = Date.now();
+      if (now < dragState.wheelLockUntil || e.deltaY === 0) return;
+      if (e.deltaY < 0 && state.zoom < MAX_ZOOM) {
+        state.zoom++;
+        dragState.wheelLockUntil = now + 140;
+        syncControls();
+        scheduleDraw();
+      } else if (e.deltaY > 0 && state.zoom > MIN_ZOOM) {
+        state.zoom--;
+        dragState.wheelLockUntil = now + 140;
+        syncControls();
+        scheduleDraw();
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('dblclick', function () {
+      resetView();
+    });
+  }
+
   function bindControls() {
     if (state.bound) return;
     state.bound = true;
 
+    var centerBtn = $('radar-center-btn');
     var zoomIn = $('radar-zoom-in');
     var zoomOut = $('radar-zoom-out');
     var playBtn = $('radar-play-btn');
     var slider = $('radar-slider');
 
+    if (centerBtn) {
+      centerBtn.addEventListener('click', function () {
+        resetView();
+      });
+    }
     if (zoomIn) {
       zoomIn.addEventListener('click', function () {
         if (state.zoom < MAX_ZOOM) {
@@ -374,6 +522,8 @@
         scheduleDraw();
       });
     }
+
+    bindCanvasInteractions();
   }
 
   async function fetchRadarFrames() {
@@ -435,6 +585,8 @@
     if (!city || typeof city.lat !== 'number' || typeof city.lon !== 'number') return;
     bindControls();
     state.city = city;
+    state.viewLat = city.lat;
+    state.viewLon = city.lon;
     state.isDark = Boolean(isDark);
     state.zoom = 6;
     state.frames = [];
@@ -450,6 +602,10 @@
   function close() {
     state.isOpen = false;
     stopPlayback();
+    pointers.clear();
+    dragState.active = false;
+    var canvas = $('radar-canvas');
+    if (canvas) canvas.classList.remove('is-dragging');
     if (state.fetchAbort) {
       state.fetchAbort.abort();
       state.fetchAbort = null;
@@ -470,6 +626,7 @@
     open: open,
     close: close,
     setTheme: setTheme,
-    latLonToTile: latLonToTile
+    latLonToTile: latLonToTile,
+    tileToLatLon: tileToLatLon
   };
 })(window);

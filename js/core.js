@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.6.3';
+  var APP_VERSION = '1.7.0';
   var FORECAST_DAYS = 6;
   var FALLBACK_LOCATION_NAME = 'Моё местоположение';
 
@@ -120,6 +120,20 @@
       limits: [4000, 7000, 10000, 15000]
     }
   };
+
+  var POLLEN_META = {
+    alder_pollen: { label: 'Ольха', limits: [10, 50, 100, 200] },
+    birch_pollen: { label: 'Берёза', limits: [10, 50, 100, 200] },
+    grass_pollen: { label: 'Злаки', limits: [5, 30, 60, 120] },
+    mugwort_pollen: { label: 'Полынь', limits: [5, 25, 50, 100] },
+    ragweed_pollen: { label: 'Амброзия', limits: [5, 20, 50, 100] }
+  };
+
+  var CONSENSUS_MODELS = [
+    { id: 'ecmwf_ifs025', label: 'ECMWF' },
+    { id: 'icon_seamless', label: 'ICON' },
+    { id: 'gfs_seamless', label: 'GFS' }
+  ];
 
   var WIND_DIRS = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
 
@@ -598,6 +612,58 @@
       }
     });
 
+    var pollen = [];
+    Object.keys(POLLEN_META).forEach(function (pk) {
+      var pVal = cur[pk];
+      if (isFiniteNum(pVal) && pVal >= 0) {
+        var pm = POLLEN_META[pk];
+        var pLim = pm.limits;
+        var pLvl = 1;
+        if (pVal <= pLim[0]) pLvl = 1;
+        else if (pVal <= pLim[1]) pLvl = 2;
+        else if (pVal <= pLim[2]) pLvl = 3;
+        else if (pVal <= pLim[3]) pLvl = 4;
+        else pLvl = 5;
+        var pMeta = AQI_LEVELS[pLvl];
+        pollen.push({
+          key: pk,
+          label: pm.label,
+          value: Math.round(pVal * 10) / 10,
+          level: pLvl,
+          statusLabel: pVal === 0 ? 'Нет' : pMeta.statusLabel,
+          badgeClass: pVal === 0 ? 'badge-good' : pMeta.badgeClass
+        });
+      }
+    });
+
+    var hourlyTrend = [];
+    if (raw.hourly && Array.isArray(raw.hourly.time)) {
+      var hTimes = raw.hourly.time;
+      var hAqi = Array.isArray(raw.hourly.european_aqi) ? raw.hourly.european_aqi : [];
+      var hPm = Array.isArray(raw.hourly.pm2_5) ? raw.hourly.pm2_5 : [];
+      var curPrefix = typeof cur.time === 'string' && cur.time.length >= 13 ? cur.time.slice(0, 13) : '';
+      var hStart = 0;
+      if (curPrefix) {
+        for (var hi = 0; hi < hTimes.length; hi++) {
+          if (typeof hTimes[hi] === 'string' && hTimes[hi].slice(0, 13) >= curPrefix) {
+            hStart = hi;
+            break;
+          }
+        }
+      }
+      var hEnd = Math.min(hTimes.length, hStart + 12);
+      for (var hj = hStart; hj < hEnd; hj++) {
+        var aqiPt = isFiniteNum(hAqi[hj]) ? Math.round(hAqi[hj]) : null;
+        var pmPt = isFiniteNum(hPm[hj]) ? Math.round(hPm[hj] * 10) / 10 : null;
+        if (aqiPt === null && pmPt === null) continue;
+        hourlyTrend.push({
+          label: extractHHMM(hTimes[hj]),
+          aqi: aqiPt,
+          pm2_5: pmPt
+        });
+      }
+    }
+
     var meta = AQI_LEVELS[level];
     return {
       europeanAqi: Math.round(euAqi),
@@ -605,7 +671,9 @@
       label: meta.label,
       badgeClass: meta.badgeClass,
       advice: meta.advice,
-      components: components
+      components: components,
+      pollen: pollen,
+      hourlyTrend: hourlyTrend
     };
   }
 
@@ -1565,6 +1633,369 @@
     return (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 95 && code <= 99);
   }
 
+  function normalizeModelConsensus(raw) {
+    if (!raw || typeof raw !== 'object' || raw.error || !raw.daily || !Array.isArray(raw.daily.time)) {
+      return null;
+    }
+    var d = raw.daily;
+    var times = d.time;
+    var days = [];
+    var spreads = [];
+
+    for (var i = 0; i < times.length; i++) {
+      var date = times[i];
+      if (typeof date !== 'string' || !date) continue;
+      var models = [];
+      var maxVals = [];
+
+      for (var mi = 0; mi < CONSENSUS_MODELS.length; mi++) {
+        var m = CONSENSUS_MODELS[mi];
+        var maxArr = d['temperature_2m_max_' + m.id];
+        var minArr = d['temperature_2m_min_' + m.id];
+        var prArr = d['precipitation_sum_' + m.id];
+
+        var tMax = (Array.isArray(maxArr) && isFiniteNum(maxArr[i])) ? Math.round(maxArr[i] * 10) / 10 : null;
+        var tMin = (Array.isArray(minArr) && isFiniteNum(minArr[i])) ? Math.round(minArr[i] * 10) / 10 : null;
+        var pSum = (Array.isArray(prArr) && isFiniteNum(prArr[i])) ? Math.round(prArr[i] * 10) / 10 : null;
+
+        if (tMax !== null || tMin !== null || pSum !== null) {
+          models.push({
+            id: m.id,
+            label: m.label,
+            tempMax: tMax,
+            tempMin: tMin,
+            precipSum: pSum
+          });
+          if (tMax !== null) maxVals.push(tMax);
+        }
+      }
+
+      var minOfMax = maxVals.length ? Math.min.apply(null, maxVals) : null;
+      var maxOfMax = maxVals.length ? Math.max.apply(null, maxVals) : null;
+      var spreadMaxC = maxVals.length >= 2
+        ? Math.round((maxOfMax - minOfMax) * 10) / 10
+        : (maxVals.length === 1 ? 0 : null);
+
+      var conf = 'low';
+      if (spreadMaxC !== null) {
+        if (spreadMaxC <= 2.0) conf = 'high';
+        else if (spreadMaxC <= 4.5) conf = 'medium';
+        else conf = 'low';
+        if (maxVals.length >= 2) spreads.push(spreadMaxC);
+      }
+
+      days.push({
+        date: date,
+        models: models,
+        spreadMaxC: spreadMaxC,
+        minOfMax: minOfMax,
+        maxOfMax: maxOfMax,
+        confidence: conf
+      });
+    }
+
+    if (!days.length) return null;
+
+    var avgSpreadC = null;
+    if (spreads.length) {
+      var sum = 0;
+      for (var si = 0; si < spreads.length; si++) sum += spreads[si];
+      avgSpreadC = Math.round((sum / spreads.length) * 10) / 10;
+    } else if (days.some(function (day) { return day.spreadMaxC !== null; })) {
+      avgSpreadC = 0;
+    }
+
+    var overallConf = 'medium';
+    var badgeText = 'Средняя согласованность';
+    if (avgSpreadC === null) {
+      overallConf = 'low';
+      badgeText = 'Нет данных моделей';
+    } else if (!spreads.length) {
+      overallConf = 'medium';
+      badgeText = 'Доступна 1 модель';
+    } else if (avgSpreadC <= 2.0) {
+      overallConf = 'high';
+      badgeText = 'Высокий консенсус (Δ ' + avgSpreadC + '°)';
+    } else if (avgSpreadC <= 4.5) {
+      overallConf = 'medium';
+      badgeText = 'Средний консенсус (Δ ' + avgSpreadC + '°)';
+    } else {
+      overallConf = 'low';
+      badgeText = 'Низкий консенсус (Δ ' + avgSpreadC + '°)';
+    }
+
+    return {
+      days: days,
+      overall: {
+        confidence: overallConf,
+        avgSpreadC: avgSpreadC,
+        badgeText: badgeText
+      }
+    };
+  }
+
+  function buildActivityInsights(weather, aqi) {
+    if (!weather || !weather.current) return [];
+    var cur = weather.current;
+    var hourly = Array.isArray(weather.hourly) ? weather.hourly : [];
+    var daily = Array.isArray(weather.daily) ? weather.daily : [];
+
+    // 1. Walk window in next 12h
+    var bestStart = -1;
+    var bestEnd = -1;
+    var curStart = -1;
+    for (var i = 0; i < hourly.length; i++) {
+      var h = hourly[i];
+      var isWet = (isFiniteNum(h.precipProb) && h.precipProb >= 40) ||
+        (isFiniteNum(h.precipMm) && h.precipMm >= 0.3) ||
+        Core_isLiquidPrecipCode(h.weatherCode) ||
+        Core_isSnowCode(h.weatherCode);
+      var windy = isFiniteNum(h.windSpeedMs) && h.windSpeedMs >= 10;
+      var extremeTemp = isFiniteNum(h.temp) && (h.temp <= -18 || h.temp >= 33);
+      var comfortable = !isWet && !windy && !extremeTemp;
+
+      if (comfortable) {
+        if (curStart === -1) curStart = i;
+        if (i - curStart >= bestEnd - bestStart) {
+          bestStart = curStart;
+          bestEnd = i;
+        }
+      } else {
+        curStart = -1;
+      }
+    }
+
+    var walkDetail = 'Погода подходит для прогулки';
+    var walkTone = 'good';
+    if (aqi && isFiniteNum(aqi.level) && aqi.level >= 4) {
+      walkDetail = 'Лучше сократить (AQI ' + aqi.europeanAqi + ')';
+      walkTone = aqi.level >= 5 ? 'danger' : 'warn';
+    } else if (bestStart !== -1 && hourly.length) {
+      var sLabel = hourly[bestStart].label === 'Сейчас'
+        ? (extractHHMM(hourly[bestStart].timeIso) !== '—' ? extractHHMM(hourly[bestStart].timeIso) : 'Сейчас')
+        : hourly[bestStart].label;
+      var eLabel = hourly[bestEnd].label === 'Сейчас'
+        ? (extractHHMM(hourly[bestEnd].timeIso) !== '—' ? extractHHMM(hourly[bestEnd].timeIso) : 'Сейчас')
+        : hourly[bestEnd].label;
+      if (bestEnd > bestStart) {
+        walkDetail = 'Лучше ' + sLabel + '–' + eLabel;
+      } else {
+        walkDetail = 'Окно около ' + sLabel;
+      }
+      walkTone = 'good';
+    } else if (hourly.length) {
+      walkDetail = 'Осадки или ветер в ближайшие 12 ч';
+      walkTone = 'info';
+    }
+
+    // 2. Drive safety
+    var minH = isFiniteNum(cur.temp) ? cur.temp : Infinity;
+    var maxH = isFiniteNum(cur.temp) ? cur.temp : -Infinity;
+    var maxGust = isFiniteNum(cur.windGustsMs) ? cur.windGustsMs : 0;
+    var hasPrecip12 = Core_isLiquidPrecipCode(cur.weatherCode) || Core_isSnowCode(cur.weatherCode);
+    var hasFreezing = cur.weatherCode === 56 || cur.weatherCode === 57 || cur.weatherCode === 66 || cur.weatherCode === 67;
+    var hasHeavyPrecip = cur.weatherCode === 65 || cur.weatherCode === 82 || cur.weatherCode === 75 || cur.weatherCode === 86 || cur.weatherCode >= 95;
+
+    for (var j = 0; j < hourly.length; j++) {
+      var hj = hourly[j];
+      if (isFiniteNum(hj.temp)) {
+        if (hj.temp < minH) minH = hj.temp;
+        if (hj.temp > maxH) maxH = hj.temp;
+      }
+      if (isFiniteNum(hj.windGustsMs) && hj.windGustsMs > maxGust) maxGust = hj.windGustsMs;
+      if (hj.weatherCode === 56 || hj.weatherCode === 57 || hj.weatherCode === 66 || hj.weatherCode === 67) hasFreezing = true;
+      if (hj.weatherCode === 65 || hj.weatherCode === 82 || hj.weatherCode === 75 || hj.weatherCode === 86 || hj.weatherCode >= 95) hasHeavyPrecip = true;
+      if ((isFiniteNum(hj.precipProb) && hj.precipProb >= 45) || (isFiniteNum(hj.precipMm) && hj.precipMm >= 0.3)) hasPrecip12 = true;
+    }
+    var hasRecentWet = isFiniteNum(cur.recentPrecipMm) && cur.recentPrecipMm >= 0.3;
+    var hasWet = hasPrecip12 || hasRecentWet || (cur.weatherCode === 45 || cur.weatherCode === 48);
+    var crossesZero = hasWet && minH <= 0.5 && maxH >= -1.0 && (minH < maxH || (minH <= 0.3 && maxH >= -0.3));
+
+    var driveDetail = 'Спокойная обстановка';
+    var driveTone = 'good';
+    if (isFiniteNum(cur.visibilityM) && cur.visibilityM < 1500) {
+      driveDetail = 'Туман, видимость ' + convertVisibility(cur.visibilityM);
+      driveTone = 'warn';
+    } else if (hasFreezing || crossesZero) {
+      driveDetail = 'Риск гололедицы на дорогах';
+      driveTone = 'danger';
+    } else if (hasHeavyPrecip || maxGust >= 14) {
+      driveDetail = maxGust >= 14 ? ('Порывы до ' + Math.round(maxGust) + ' м/с') : 'Сильные осадки, дистанция';
+      driveTone = 'warn';
+    }
+
+    // 3. Meteo sensitivity
+    var peakUv = Math.max(isFiniteNum(cur.uvIndex) ? cur.uvIndex : 0, (daily[0] && isFiniteNum(daily[0].uvMax)) ? daily[0].uvMax : 0);
+    var meteoDetail = 'Стабильный фон';
+    var meteoTone = 'good';
+    if (isFiniteNum(cur.pressureDeltaHpa) && Math.abs(cur.pressureDeltaHpa) >= 2.5) {
+      meteoDetail = (cur.pressureDeltaHpa > 0 ? 'Рост' : 'Спад') + ' давления ' + (cur.pressureDeltaHpa > 0 ? '+' : '') + cur.pressureDeltaHpa + ' гПа';
+      meteoTone = 'warn';
+    } else if (aqi && isFiniteNum(aqi.level) && aqi.level >= 4) {
+      meteoDetail = 'Воздух ' + aqi.label.toLowerCase() + ' (AQI ' + aqi.europeanAqi + ')';
+      meteoTone = aqi.level >= 5 ? 'danger' : 'warn';
+    } else if (peakUv >= 6) {
+      meteoDetail = 'Высокий УФ ' + Math.round(peakUv * 10) / 10 + ' · SPF';
+      meteoTone = 'warn';
+    }
+
+    return [
+      { key: 'walk', label: 'Прогулка', detail: walkDetail, tone: walkTone },
+      { key: 'drive', label: 'Дорога', detail: driveDetail, tone: driveTone },
+      { key: 'meteo', label: 'Метео', detail: meteoDetail, tone: meteoTone }
+    ];
+  }
+
+  function buildCityDeepLinkHash(city) {
+    if (!city || !isFiniteNum(city.lat) || !isFiniteNum(city.lon)) return '';
+    if (Math.abs(city.lat) > 90 || Math.abs(city.lon) > 180) return '';
+    var name = typeof city.name === 'string' ? city.name.trim().slice(0, 80) : '';
+    if (!name) name = FALLBACK_LOCATION_NAME;
+    return '#city=' + city.lat.toFixed(3) + ',' + city.lon.toFixed(3) + ',' + encodeURIComponent(name);
+  }
+
+  function parseCityDeepLinkHash(hash) {
+    if (typeof hash !== 'string') return null;
+    var trimmed = hash.trim();
+    if (!trimmed) return null;
+    if (trimmed.indexOf('#') === 0) trimmed = trimmed.slice(1);
+    var low = trimmed.toLowerCase();
+    if (low === 'geo' || low === 'search') return null;
+    if (trimmed.indexOf('city=') !== 0) return null;
+    var payload = trimmed.slice(5);
+    var parts = payload.split(',');
+    if (parts.length < 3) return null;
+    if (!parts[0].trim() || !parts[1].trim()) return null;
+    var lat = Number(parts[0]);
+    var lon = Number(parts[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    var rawName = parts.slice(2).join(',');
+    var decoded = '';
+    try {
+      decoded = decodeURIComponent(rawName);
+    } catch (e) {
+      return null;
+    }
+    var cleanName = decoded.replace(/[\x00-\x1F\x7F]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!cleanName) return null;
+    return {
+      name: cleanName,
+      country: '',
+      lat: lat,
+      lon: lon
+    };
+  }
+
+  function detectCriticalAlerts(weather, aqi) {
+    if (!weather || !weather.current) return [];
+    var cur = weather.current;
+    var alerts = [];
+    var code = cur.weatherCode;
+
+    if (code === 56 || code === 57 || code === 66 || code === 67) {
+      alerts.push({
+        code: 'freezing-rain',
+        title: 'Ледяной дождь и гололедица',
+        body: 'Высокий риск обледенения на дорогах и тротуарах.'
+      });
+    }
+
+    var gust = isFiniteNum(cur.windGustsMs) ? cur.windGustsMs : 0;
+    if (code === 95 || code === 96 || code === 99 || gust >= 15) {
+      alerts.push({
+        code: 'storm-wind',
+        title: code >= 95 ? 'Гроза и шквалистый ветер' : 'Сильные порывы ветра',
+        body: gust >= 15 ? ('Порывы ветра до ' + Math.round(gust) + ' м/с.') : 'Ожидается гроза и усиление ветра.'
+      });
+    }
+
+    if (isFiniteNum(cur.temp) && cur.temp <= -20) {
+      alerts.push({
+        code: 'extreme-frost',
+        title: 'Сильный мороз (' + Math.round(cur.temp) + '°C)',
+        body: 'Ограничьте длительное пребывание на холоде.'
+      });
+    }
+
+    if (isFiniteNum(cur.temp) && cur.temp >= 35) {
+      alerts.push({
+        code: 'extreme-heat',
+        title: 'Экстремальная жара (+' + Math.round(cur.temp) + '°C)',
+        body: 'Избегайте перегрева и пейте больше воды.'
+      });
+    }
+
+    if (aqi && isFiniteNum(aqi.level) && aqi.level >= 4) {
+      alerts.push({
+        code: 'poor-air',
+        title: 'Плохое качество воздуха (AQI ' + aqi.europeanAqi + ')',
+        body: aqi.advice || 'Сократите время на открытом воздухе.'
+      });
+    }
+
+    return alerts;
+  }
+
+  function escapeIcsText(str) {
+    return String(str === null || str === undefined ? '' : str)
+      .replace(/\\/g, '\\\\')
+      .replace(/\r?\n/g, '\\n')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,');
+  }
+
+  function formatIcsDateCompact(dtUtc) {
+    var y = dtUtc.getUTCFullYear();
+    var m = String(dtUtc.getUTCMonth() + 1).padStart(2, '0');
+    var d = String(dtUtc.getUTCDate()).padStart(2, '0');
+    return String(y) + m + d;
+  }
+
+  function buildDayIcs(city, day, outfitAdvice) {
+    var dateStr = (day && typeof day.date === 'string') ? day.date : '';
+    var startDt = parseIsoDateUtc(dateStr) || new Date();
+    var endDt = new Date(startDt.getTime() + 86400000);
+    var dtStart = formatIcsDateCompact(startDt);
+    var dtEnd = formatIcsDateCompact(endDt);
+
+    var now = new Date();
+    var stamp = formatIcsDateCompact(now) + 'T' +
+      String(now.getUTCHours()).padStart(2, '0') +
+      String(now.getUTCMinutes()).padStart(2, '0') +
+      String(now.getUTCSeconds()).padStart(2, '0') + 'Z';
+
+    var cityName = (city && typeof city.name === 'string' && city.name.trim()) ? city.name.trim() : FALLBACK_LOCATION_NAME;
+    var wmo = day ? getWmoMeta(day.weatherCode, true) : DEFAULT_WMO;
+    var tMax = day && isFiniteNum(day.tempMax) ? Math.round(day.tempMax) + '°C' : '—';
+    var tMin = day && isFiniteNum(day.tempMin) ? Math.round(day.tempMin) + '°C' : '—';
+    var summary = cityName + ': ' + wmo.desc + ' (' + tMax + ' / ' + tMin + ')';
+
+    var descParts = ['Прогноз SkyCast для ' + cityName + ' на ' + (dateStr || dtStart) + '.'];
+    descParts.push('Погода: ' + wmo.desc + ', днём ' + tMax + ', ночью ' + tMin + '.');
+    if (day && isFiniteNum(day.precipProb)) descParts.push('Вероятность осадков: ' + day.precipProb + '%.');
+    if (day && isFiniteNum(day.windMax)) descParts.push('Ветер до ' + Math.round(day.windMax) + ' м/с.');
+    if (outfitAdvice) descParts.push(outfitAdvice);
+
+    var uid = 'skycast-' + dtStart + '-' + Math.abs(Math.round((city && isFiniteNum(city.lat) ? city.lat : 0) * 1000)) + '@skycast.pwa';
+
+    return [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//SkyCast//Weather PWA//RU',
+      'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      'UID:' + uid,
+      'DTSTAMP:' + stamp,
+      'DTSTART;VALUE=DATE:' + dtStart,
+      'DTEND;VALUE=DATE:' + dtEnd,
+      'SUMMARY:' + escapeIcsText(summary),
+      'DESCRIPTION:' + escapeIcsText(descParts.join(' ')),
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n') + '\r\n';
+  }
+
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Core = {
     APP_VERSION: APP_VERSION,
@@ -1573,6 +2004,7 @@
     WMO_MAP: WMO_MAP,
     AQI_LEVELS: AQI_LEVELS,
     POLLUTANT_META: POLLUTANT_META,
+    POLLEN_META: POLLEN_META,
     isFiniteNum: isFiniteNum,
     prefersReducedMotion: prefersReducedMotion,
     getTempBand: getTempBand,
@@ -1594,7 +2026,13 @@
     getMoonPhase: getMoonPhase,
     buildWeatherBriefing: buildWeatherBriefing,
     buildOutfitAdvice: buildOutfitAdvice,
+    buildActivityInsights: buildActivityInsights,
     normalizeExtendedForecast: normalizeExtendedForecast,
+    normalizeModelConsensus: normalizeModelConsensus,
+    buildCityDeepLinkHash: buildCityDeepLinkHash,
+    parseCityDeepLinkHash: parseCityDeepLinkHash,
+    detectCriticalAlerts: detectCriticalAlerts,
+    buildDayIcs: buildDayIcs,
     coordKey: coordKey,
     isCoordinateName: isCoordinateName,
     isPlaceholderLocationName: isPlaceholderLocationName,

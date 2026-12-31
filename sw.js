@@ -1,23 +1,26 @@
 'use strict';
 
-const APP_VERSION = '1.6.3';
+const APP_VERSION = '1.7.0';
 const CACHE_NAME = 'skycast-static-' + APP_VERSION;
 const API_CACHE_NAME = 'skycast-api-v1';
+const TILE_CACHE_NAME = 'skycast-tiles-v1';
 const MAX_API_ENTRIES = 40;
+const MAX_TILE_ENTRIES = 48;
 let isTrimmingApi = false;
+let isTrimmingTiles = false;
 
 const STATIC_ASSETS = [
   './index.html',
   './manifest.json',
-  './css/app.css?v=1.6.3',
-  './js/theme-init.js?v=1.6.3',
-  './js/core.js?v=1.6.3',
-  './js/icons.js?v=1.6.3',
-  './js/storage.js?v=1.6.3',
-  './js/api.js?v=1.6.3',
-  './js/chart.js?v=1.6.3',
-  './js/radar.js?v=1.6.3',
-  './js/app.js?v=1.6.3',
+  './css/app.css?v=1.7.0',
+  './js/theme-init.js?v=1.7.0',
+  './js/core.js?v=1.7.0',
+  './js/icons.js?v=1.7.0',
+  './js/storage.js?v=1.7.0',
+  './js/api.js?v=1.7.0',
+  './js/chart.js?v=1.7.0',
+  './js/radar.js?v=1.7.0',
+  './js/app.js?v=1.7.0',
   './icons/icon.svg',
   './icons/icon-maskable.svg',
   './icons/apple-touch-icon.png',
@@ -62,6 +65,22 @@ async function trimCache(cacheName, maxEntries) {
   }
 }
 
+async function trimTileCache(maxEntries) {
+  if (isTrimmingTiles) return;
+  isTrimmingTiles = true;
+  try {
+    const cache = await caches.open(TILE_CACHE_NAME);
+    const keys = await cache.keys();
+    if (keys.length <= maxEntries) return;
+    const excess = keys.length - maxEntries;
+    for (let i = 0; i < excess; i++) {
+      await cache.delete(keys[i]);
+    }
+  } finally {
+    isTrimmingTiles = false;
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
@@ -81,7 +100,7 @@ self.addEventListener('activate', (event) => {
     caches.keys()
       .then((keys) => Promise.all(
         keys
-          .filter((k) => k.startsWith('skycast-') && k !== CACHE_NAME && k !== API_CACHE_NAME)
+          .filter((k) => k.startsWith('skycast-') && k !== CACHE_NAME && k !== API_CACHE_NAME && k !== TILE_CACHE_NAME)
           .map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
@@ -91,6 +110,37 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
+
+  // Cache-First with bounded LRU for OpenStreetMap base tiles
+  if (url.origin === 'https://tile.openstreetmap.org') {
+    event.respondWith(
+      caches.open(TILE_CACHE_NAME)
+        .then((cache) =>
+          cache.match(event.request).then((cached) => {
+            if (cached) {
+              const touchClone = cached.clone();
+              cache.delete(event.request)
+                .then(() => cache.put(event.request, touchClone))
+                .catch(() => {});
+              return cached;
+            }
+            return fetch(event.request)
+              .then((response) => {
+                if (response && (response.ok || response.type === 'opaque')) {
+                  const clone = response.clone();
+                  cache.put(event.request, clone)
+                    .then(() => trimTileCache(MAX_TILE_ENTRIES))
+                    .catch(() => {});
+                }
+                return response;
+              })
+              .catch(() => Response.error());
+          })
+        )
+        .catch(() => Response.error())
+    );
+    return;
+  }
 
   // Network-first with bounded cache for weather & AQI APIs
   if (CACHEABLE_API_ORIGINS.includes(url.origin)) {

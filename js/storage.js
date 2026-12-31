@@ -24,7 +24,8 @@
 
   var DEFAULT_SETTINGS = {
     theme: 'dark',
-    lastCity: null
+    lastCity: null,
+    alertsEnabled: false
   };
 
   function isFiniteNum(v) {
@@ -128,17 +129,13 @@
   }
 
   function isValidCachedAqi(aqi) {
-    return (
-      aqi === null ||
-      Boolean(
-        isPlainObj(aqi) &&
-        isFiniteNum(aqi.europeanAqi) &&
-        typeof aqi.label === 'string' &&
-        ALLOWED_AQI_BADGES.indexOf(aqi.badgeClass) !== -1 &&
-        Array.isArray(aqi.components) &&
-        aqi.components.every(isPlainObj)
-      )
-    );
+    if (aqi === null) return true;
+    if (!isPlainObj(aqi) || !isFiniteNum(aqi.europeanAqi) || typeof aqi.label !== 'string') return false;
+    if (ALLOWED_AQI_BADGES.indexOf(aqi.badgeClass) === -1) return false;
+    if (!Array.isArray(aqi.components) || !aqi.components.every(isPlainObj)) return false;
+    if (aqi.pollen !== undefined && (!Array.isArray(aqi.pollen) || !aqi.pollen.every(isPlainObj))) return false;
+    if (aqi.hourlyTrend !== undefined && (!Array.isArray(aqi.hourlyTrend) || !aqi.hourlyTrend.every(isPlainObj))) return false;
+    return true;
   }
 
   function isValidCachedWeather(w) {
@@ -234,11 +231,12 @@
   function getSettings() {
     var raw = safeReadJson(KEYS.SET, null);
     if (!raw || typeof raw !== 'object') {
-      return { theme: detectSystemTheme(), lastCity: null };
+      return { theme: detectSystemTheme(), lastCity: null, alertsEnabled: false };
     }
     return {
       theme: (raw.theme === 'light' || raw.theme === 'dark') ? raw.theme : detectSystemTheme(),
-      lastCity: sanitizeCity(raw.lastCity)
+      lastCity: sanitizeCity(raw.lastCity),
+      alertsEnabled: Boolean(raw.alertsEnabled)
     };
   }
 
@@ -248,7 +246,10 @@
       theme: patch && (patch.theme === 'light' || patch.theme === 'dark') ? patch.theme : current.theme,
       lastCity: patch && Object.prototype.hasOwnProperty.call(patch, 'lastCity')
         ? sanitizeCity(patch.lastCity)
-        : current.lastCity
+        : current.lastCity,
+      alertsEnabled: patch && Object.prototype.hasOwnProperty.call(patch, 'alertsEnabled')
+        ? Boolean(patch.alertsEnabled)
+        : current.alertsEnabled
     };
     safeWriteJson(KEYS.SET, next);
     return next;
@@ -335,10 +336,14 @@
 
   function getMeta() {
     var raw = safeReadJson(KEYS.META, {});
-    if (!raw || typeof raw !== 'object') return { seenVersion: '', installDismissedAt: 0 };
+    if (!raw || typeof raw !== 'object') {
+      return { seenVersion: '', installDismissedAt: 0, lastAlertSig: '', lastAlertAt: 0 };
+    }
     return {
       seenVersion: typeof raw.seenVersion === 'string' ? raw.seenVersion : '',
-      installDismissedAt: isFiniteNum(raw.installDismissedAt) ? raw.installDismissedAt : 0
+      installDismissedAt: isFiniteNum(raw.installDismissedAt) ? raw.installDismissedAt : 0,
+      lastAlertSig: typeof raw.lastAlertSig === 'string' ? raw.lastAlertSig : '',
+      lastAlertAt: isFiniteNum(raw.lastAlertAt) ? raw.lastAlertAt : 0
     };
   }
 
@@ -346,7 +351,9 @@
     var cur = getMeta();
     var next = {
       seenVersion: patch && typeof patch.seenVersion === 'string' ? patch.seenVersion : cur.seenVersion,
-      installDismissedAt: patch && isFiniteNum(patch.installDismissedAt) ? patch.installDismissedAt : cur.installDismissedAt
+      installDismissedAt: patch && isFiniteNum(patch.installDismissedAt) ? patch.installDismissedAt : cur.installDismissedAt,
+      lastAlertSig: patch && typeof patch.lastAlertSig === 'string' ? patch.lastAlertSig : cur.lastAlertSig,
+      lastAlertAt: patch && isFiniteNum(patch.lastAlertAt) ? patch.lastAlertAt : cur.lastAlertAt
     };
     safeWriteJson(KEYS.META, next);
     return next;

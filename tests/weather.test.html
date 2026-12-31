@@ -1141,9 +1141,9 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.6.3 and footer displays v1.6.3',
-            Core.APP_VERSION === '1.6.3' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.6.3') !== -1)
+          assert('Core.APP_VERSION === 1.7.0 and footer displays v1.7.0',
+            Core.APP_VERSION === '1.7.0' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.7.0') !== -1)
           );
 
           assert('CSP allows RainViewer & OSM tile/API hosts',
@@ -1330,22 +1330,22 @@
             restoreLocalStorage(moscowUpgradeSnap);
           }
 
-          // 11f. AC-1 & AC-5: index.html v1.6.3 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
+          // 11f. AC-1 & AC-5: index.html v1.7.0 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
           var headNodes = Array.prototype.slice.call(doc.head.querySelectorAll('script[src], link[rel="stylesheet"]'));
           var themeInitIdx = -1;
           var appCssIdx = -1;
           headNodes.forEach(function (n, idx) {
             var ref = n.getAttribute('src') || n.getAttribute('href') || '';
-            if (ref.indexOf('js/theme-init.js?v=1.6.3') !== -1) themeInitIdx = idx;
-            if (ref.indexOf('css/app.css?v=1.6.3') !== -1) appCssIdx = idx;
+            if (ref.indexOf('js/theme-init.js?v=1.7.0') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.7.0') !== -1) appCssIdx = idx;
           });
-          var expectedScripts = ['js/core.js?v=1.6.3', 'js/icons.js?v=1.6.3', 'js/storage.js?v=1.6.3', 'js/api.js?v=1.6.3', 'js/chart.js?v=1.6.3', 'js/app.js?v=1.6.3'];
-          var allV161Scripts = expectedScripts.every(function (s) {
+          var expectedScripts = ['js/core.js?v=1.7.0', 'js/icons.js?v=1.7.0', 'js/storage.js?v=1.7.0', 'js/api.js?v=1.7.0', 'js/chart.js?v=1.7.0', 'js/app.js?v=1.7.0'];
+          var allV170Scripts = expectedScripts.every(function (s) {
             return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
           });
-          assert('AC-1 index.html loads js/theme-init.js?v=1.6.3 before css/app.css?v=1.6.3 and all ?v=1.6.3 scripts',
-            themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV161Scripts,
-            themeInitIdx + '<' + appCssIdx + ' scripts=' + allV161Scripts
+          assert('AC-1 index.html loads js/theme-init.js?v=1.7.0 before css/app.css?v=1.7.0 and all ?v=1.7.0 scripts',
+            themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV170Scripts,
+            themeInitIdx + '<' + appCssIdx + ' scripts=' + allV170Scripts
           );
 
           var appleTouch = doc.head.querySelector('link[rel="apple-touch-icon"][href="icons/apple-touch-icon.png"]');
@@ -1424,6 +1424,281 @@
                 assert('manifest.json separates any & maskable purposes', man.icons.every(function (i) { return i.purpose !== 'any maskable'; }));
               })
               .catch(function (e) { assert('manifest.json fetchable & valid JSON', false, e.message); })
+          );
+
+          // ---- 12. v1.7.0 Adversarial Unit & Black-Box Tests (AC-1..AC-7) ----
+
+          // 12a. AC-1: Single-line .aqi-scale-legend at 375px (Опасно never wraps onto row 2)
+          var mainContentEl = doc.getElementById('main-content');
+          var mainWasHidden = Boolean(mainContentEl && mainContentEl.classList.contains('hidden'));
+          var aqiDetailsWasOpen = Boolean(aqiDetailsEl && aqiDetailsEl.classList.contains('open'));
+          if (mainWasHidden && mainContentEl) mainContentEl.classList.remove('hidden');
+          if (!aqiDetailsWasOpen && aqiToggleBtn) aqiToggleBtn.click();
+          if (aqiDetailsEl && !aqiDetailsEl.classList.contains('open')) aqiDetailsEl.classList.add('open');
+          var legendEl = doc.querySelector('.aqi-scale-legend');
+          var legendItems = legendEl ? Array.prototype.slice.call(legendEl.querySelectorAll('.aqi-legend-item')) : [];
+          var legendWrap = legendEl ? win.getComputedStyle(legendEl).flexWrap : '';
+          var firstLegendTop = legendItems.length ? legendItems[0].getBoundingClientRect().top : 0;
+          var legendSingleRow = legendItems.length === 5 && legendItems.every(function (item) {
+            var r = item.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && Math.abs(r.top - firstLegendTop) <= 4;
+          });
+          assert('AC-1 .aqi-scale-legend uses nowrap and all 5 items (incl. Опасно) stay on 1 line at 375px',
+            legendWrap === 'nowrap' && legendSingleRow,
+            'flexWrap=' + legendWrap + ' tops=' + legendItems.map(function (i) { return Math.round(i.getBoundingClientRect().top); }).join(',')
+          );
+          if (!aqiDetailsWasOpen && aqiToggleBtn && aqiToggleBtn.getAttribute('aria-expanded') === 'true') aqiToggleBtn.click();
+          if (!aqiDetailsWasOpen && aqiDetailsEl) aqiDetailsEl.classList.remove('open');
+          if (mainWasHidden && mainContentEl) mainContentEl.classList.add('hidden');
+
+          // 12b. AC-2: Radar.tileToLatLon round-trip across zooms 4..10 + sw.js tile cache contract
+          var tileRoundTripOk = Boolean(Radar && typeof Radar.tileToLatLon === 'function');
+          if (tileRoundTripOk) {
+            var testPoints = [
+              { lat: 55.7558, lon: 37.6173 },
+              { lat: 0, lon: 0 },
+              { lat: -33.8688, lon: 151.2093 }
+            ];
+            for (var rz = 4; rz <= 10; rz++) {
+              testPoints.forEach(function (pt) {
+                var tile = Radar.latLonToTile(pt.lat, pt.lon, rz);
+                var back = Radar.tileToLatLon(tile.x, tile.y, rz);
+                if (Math.abs(back.lat - pt.lat) >= 0.01 || Math.abs(back.lon - pt.lon) >= 0.01) {
+                  tileRoundTripOk = false;
+                }
+              });
+            }
+          }
+          assert('AC-2 Radar.tileToLatLon round-trips with latLonToTile within 0.01 deg across zooms 4..10', tileRoundTripOk);
+
+          asyncTasks.push(
+            fetch('../sw.js')
+              .then(function (r) { return r.text(); })
+              .then(function (swSrc) {
+                assert('AC-2 sw.js defines TILE_CACHE_NAME=skycast-tiles-v1, MAX_TILE_ENTRIES and caches tile.openstreetmap.org',
+                  swSrc.indexOf('TILE_CACHE_NAME') !== -1 &&
+                  swSrc.indexOf("'skycast-tiles-v1'") !== -1 &&
+                  swSrc.indexOf('MAX_TILE_ENTRIES') !== -1 &&
+                  swSrc.indexOf('tile.openstreetmap.org') !== -1
+                );
+              })
+              .catch(function (e) { assert('sw.js fetchable for tile cache contract check', false, e.message); })
+          );
+
+          // 12c. AC-3: Core.normalizeModelConsensus (high/medium/low, partial 2-model, 1-model, null/invalid)
+          var consHigh = Core.normalizeModelConsensus({
+            daily: {
+              time: ['2026-12-27', '2026-12-28'],
+              temperature_2m_max_ecmwf_ifs025: [2.0, 3.0],
+              temperature_2m_min_ecmwf_ifs025: [-2.0, -1.0],
+              precipitation_sum_ecmwf_ifs025: [0.5, 0.0],
+              temperature_2m_max_icon_seamless: [2.5, 3.5],
+              temperature_2m_min_icon_seamless: [-1.5, -0.5],
+              precipitation_sum_icon_seamless: [0.4, 0.1],
+              temperature_2m_max_gfs_seamless: [3.2, 4.1],
+              temperature_2m_min_gfs_seamless: [-1.8, -0.9],
+              precipitation_sum_gfs_seamless: [0.6, 0.0]
+            }
+          });
+          var consMed = Core.normalizeModelConsensus({
+            daily: {
+              time: ['2026-12-27'],
+              temperature_2m_max_ecmwf_ifs025: [10.0],
+              temperature_2m_max_icon_seamless: [12.0],
+              temperature_2m_max_gfs_seamless: [13.5]
+            }
+          });
+          var consLow = Core.normalizeModelConsensus({
+            daily: {
+              time: ['2026-12-27'],
+              temperature_2m_max_ecmwf_ifs025: [4.0],
+              temperature_2m_max_icon_seamless: [7.0],
+              temperature_2m_max_gfs_seamless: [10.5]
+            }
+          });
+          var consPartial2 = Core.normalizeModelConsensus({
+            daily: {
+              time: ['2026-12-27'],
+              temperature_2m_max_ecmwf_ifs025: [5.0],
+              temperature_2m_max_icon_seamless: [6.0]
+            }
+          });
+          var consSingle = Core.normalizeModelConsensus({
+            daily: {
+              time: ['2026-12-27'],
+              temperature_2m_max_ecmwf_ifs025: [5.0]
+            }
+          });
+          assert('AC-3 Core.normalizeModelConsensus classifies high (<=2.0), medium (<=4.5) and low (>4.5) spreads',
+            Boolean(
+              consHigh && consHigh.overall.confidence === 'high' && consHigh.days[0].confidence === 'high' && consHigh.days[0].spreadMaxC === 1.2 &&
+              consMed && consMed.overall.confidence === 'medium' && consMed.days[0].confidence === 'medium' && consMed.days[0].spreadMaxC === 3.5 &&
+              consLow && consLow.overall.confidence === 'low' && consLow.days[0].confidence === 'low' && consLow.days[0].spreadMaxC === 6.5
+            )
+          );
+          assert('AC-3 Core.normalizeModelConsensus handles partial (2-model / 1-model) and null/invalid payloads safely',
+            Boolean(
+              consPartial2 && consPartial2.days[0].models.length === 2 && consPartial2.overall.confidence === 'high' &&
+              consSingle && consSingle.days[0].models.length === 1 && consSingle.overall.confidence === 'medium' &&
+              Core.normalizeModelConsensus(null) === null &&
+              Core.normalizeModelConsensus({ error: true }) === null &&
+              Core.normalizeModelConsensus({ daily: { time: [] } }) === null
+            )
+          );
+
+          // 12d. AC-4: Core.buildActivityInsights (walk window, icy/fog drive, pressure/AQI meteo, null safety)
+          var actWalkCalm = Core.buildActivityInsights({
+            current: { temp: 16, weatherCode: 1, windGustsMs: 4, visibilityM: 10000, uvIndex: 2, pressureDeltaHpa: 0.4 },
+            hourly: [
+              { label: '12:00', temp: 15, weatherCode: 61, precipProb: 80, precipMm: 1.5, windSpeedMs: 5, windGustsMs: 8 },
+              { label: '13:00', temp: 16, weatherCode: 1, precipProb: 10, precipMm: 0, windSpeedMs: 4, windGustsMs: 6 },
+              { label: '14:00', temp: 17, weatherCode: 0, precipProb: 5, precipMm: 0, windSpeedMs: 3, windGustsMs: 5 },
+              { label: '15:00', temp: 17, weatherCode: 0, precipProb: 5, precipMm: 0, windSpeedMs: 3, windGustsMs: 5 }
+            ],
+            daily: [{ uvMax: 2 }]
+          }, { level: 1, europeanAqi: 12, label: 'Хорошо' });
+          var actFogPress = Core.buildActivityInsights({
+            current: { temp: 2, weatherCode: 45, windGustsMs: 5, visibilityM: 600, uvIndex: 1, pressureDeltaHpa: -4.2 },
+            hourly: [{ label: 'Сейчас', temp: 2, weatherCode: 45, precipProb: 10, precipMm: 0, windSpeedMs: 4, windGustsMs: 5 }],
+            daily: [{ uvMax: 1 }]
+          }, { level: 1, europeanAqi: 15, label: 'Хорошо' });
+          var actIceBadAqi = Core.buildActivityInsights({
+            current: { temp: -1, weatherCode: 66, windGustsMs: 6, visibilityM: 8000, uvIndex: 1, pressureDeltaHpa: 0.5 },
+            hourly: [{ label: 'Сейчас', temp: -1, weatherCode: 66, precipProb: 85, precipMm: 1.2, windSpeedMs: 6, windGustsMs: 9 }],
+            daily: [{ uvMax: 1 }]
+          }, { level: 4, europeanAqi: 72, label: 'Плохо' });
+          assert('AC-4 Core.buildActivityInsights detects dry walk window, fog/ice driving & pressure/AQI meteo (plus null safety)',
+            actWalkCalm.length === 3 &&
+            actWalkCalm[0].key === 'walk' && actWalkCalm[0].tone === 'good' && /13:00–15:00/.test(actWalkCalm[0].detail) &&
+            actFogPress[1].key === 'drive' && actFogPress[1].tone === 'warn' && /Туман/.test(actFogPress[1].detail) &&
+            actFogPress[2].key === 'meteo' && actFogPress[2].tone === 'warn' && /-4\.2/.test(actFogPress[2].detail) &&
+            actIceBadAqi[1].tone === 'danger' && /гололедиц/i.test(actIceBadAqi[1].detail) &&
+            actIceBadAqi[2].tone === 'warn' && /72/.test(actIceBadAqi[2].detail) &&
+            Core.buildActivityInsights(null, null).length === 0 &&
+            Core.buildActivityInsights({}, null).length === 0
+          );
+
+          // 12e. AC-5: Core.normalizeAqi pollen + hourlyTrend + Storage.isValidCachedAqi
+          var aqiPollenRaw = {
+            current: {
+              time: '2026-05-10T10:00',
+              european_aqi: 28,
+              pm2_5: 11,
+              alder_pollen: 0,
+              birch_pollen: 155.4,
+              grass_pollen: 14.2,
+              mugwort_pollen: 3.1,
+              ragweed_pollen: 1.0
+            },
+            hourly: {
+              time: ['2026-05-10T09:00', '2026-05-10T10:00', '2026-05-10T11:00', '2026-05-10T12:00'],
+              european_aqi: [24, 28, 35, 42],
+              pm2_5: [9.5, 11.0, 14.2, 18.6]
+            }
+          };
+          var aqiWithPollen = Core.normalizeAqi(aqiPollenRaw);
+          var aqiLegacy = Core.normalizeAqi({ current: { european_aqi: 18, pm2_5: 6 } });
+          assert('AC-5 Core.normalizeAqi populates 5 pollen items & hourlyTrend starting at current hour',
+            Boolean(
+              aqiWithPollen &&
+              aqiWithPollen.pollen.length === 5 &&
+              aqiWithPollen.pollen[0].statusLabel === 'Нет' &&
+              aqiWithPollen.pollen[1].key === 'birch_pollen' && aqiWithPollen.pollen[1].level === 4 &&
+              aqiWithPollen.pollen[2].key === 'grass_pollen' && aqiWithPollen.pollen[2].level === 2 &&
+              aqiWithPollen.hourlyTrend.length === 3 &&
+              aqiWithPollen.hourlyTrend[0].label === '10:00' && aqiWithPollen.hourlyTrend[0].aqi === 28
+            )
+          );
+          assert('AC-5 Core.normalizeAqi without pollen/hourly returns empty arrays without throwing',
+            Boolean(
+              aqiLegacy &&
+              Array.isArray(aqiLegacy.pollen) && aqiLegacy.pollen.length === 0 &&
+              Array.isArray(aqiLegacy.hourlyTrend) && aqiLegacy.hourlyTrend.length === 0
+            )
+          );
+          assert('AC-5 Storage.isValidCachedAqi accepts valid pollen/hourlyTrend and rejects malformed pollen',
+            Storage.isValidCachedAqi(aqiWithPollen) === true &&
+            Storage.isValidCachedAqi({ europeanAqi: 20, label: 'Хорошо', badgeClass: 'badge-good', components: [], pollen: 'bad' }) === false &&
+            Storage.isValidCachedAqi({ europeanAqi: 20, label: 'Хорошо', badgeClass: 'badge-good', components: [], pollen: [null] }) === false &&
+            Storage.isValidCachedAqi({ europeanAqi: 20, label: 'Хорошо', badgeClass: 'badge-good', components: [], hourlyTrend: ['bad'] }) === false
+          );
+
+          // 12f. AC-6: Deep-link hash round-trip & XSS/bounds/malformed rejection
+          var dlHash = Core.buildCityDeepLinkHash({ name: 'Казань', lat: 55.79, lon: 49.12 });
+          var dlParsed = Core.parseCityDeepLinkHash(dlHash);
+          var dlXss = Core.parseCityDeepLinkHash('#city=55.75,37.62,%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E%00%07');
+          assert('AC-6 Deep-link hash round-trips city and rejects/sanitizes invalid hashes & XSS payloads',
+            dlHash === '#city=55.790,49.120,%D0%9A%D0%B0%D0%B7%D0%B0%D0%BD%D1%8C' &&
+            Boolean(dlParsed && dlParsed.name === 'Казань' && Math.abs(dlParsed.lat - 55.79) < 0.002 && Math.abs(dlParsed.lon - 49.12) < 0.002) &&
+            Core.parseCityDeepLinkHash('#geo') === null &&
+            Core.parseCityDeepLinkHash('#search') === null &&
+            Core.parseCityDeepLinkHash('') === null &&
+            Core.parseCityDeepLinkHash('#city=,,Test') === null &&
+            Core.parseCityDeepLinkHash('#city= , ,Test') === null &&
+            Core.parseCityDeepLinkHash('#city=55,,Test') === null &&
+            Core.parseCityDeepLinkHash('#city=,37,Test') === null &&
+            Core.parseCityDeepLinkHash('#city=95,10,Bad') === null &&
+            Core.parseCityDeepLinkHash('#city=55,200,Bad') === null &&
+            Core.parseCityDeepLinkHash('#city=55,37,%E0%A4%A') === null &&
+            Core.buildCityDeepLinkHash({ name: 'Bad', lat: 95, lon: 0 }) === '' &&
+            Boolean(dlXss && dlXss.name.indexOf('\u0000') === -1 && Core.esc(dlXss.name).indexOf('<img') === -1)
+          );
+
+          // 12g. AC-7: detectCriticalAlerts, buildDayIcs & v1.7.0 UI DOM/header single-row contract
+          var alertsIce = Core.detectCriticalAlerts({ current: { weatherCode: 66, temp: -1, windGustsMs: 5 } }, null);
+          var alertsWind = Core.detectCriticalAlerts({ current: { weatherCode: 3, temp: 10, windGustsMs: 16.4 } }, null);
+          var alertsFrost = Core.detectCriticalAlerts({ current: { weatherCode: 0, temp: -22, windGustsMs: 3 } }, null);
+          var alertsHeat = Core.detectCriticalAlerts({ current: { weatherCode: 0, temp: 36, windGustsMs: 3 } }, null);
+          var alertsAir = Core.detectCriticalAlerts({ current: { weatherCode: 1, temp: 18, windGustsMs: 2 } }, { level: 4, europeanAqi: 78, advice: 'Оставайтесь дома' });
+          var alertsCalm = Core.detectCriticalAlerts({ current: { weatherCode: 1, temp: 18, windGustsMs: 4 } }, { level: 1, europeanAqi: 12 });
+          assert('AC-7 Core.detectCriticalAlerts flags freezing rain, gusts >=15, <= -20C, >= 35C, AQI >= 4 and returns [] for calm',
+            alertsIce.some(function (a) { return a.code === 'freezing-rain'; }) &&
+            alertsWind.some(function (a) { return a.code === 'storm-wind'; }) &&
+            alertsFrost.some(function (a) { return a.code === 'extreme-frost'; }) &&
+            alertsHeat.some(function (a) { return a.code === 'extreme-heat'; }) &&
+            alertsAir.some(function (a) { return a.code === 'poor-air'; }) &&
+            alertsCalm.length === 0 &&
+            Core.detectCriticalAlerts(null, null).length === 0
+          );
+
+          var icsStr = Core.buildDayIcs(
+            { name: 'Москва; Тест, 1', lat: 55.75, lon: 37.62 },
+            { date: '2026-12-27', weatherCode: 0, tempMax: 2.4, tempMin: -3.1, precipProb: 10, windMax: 4.6 },
+            'Тёплая куртка\nШарф'
+          );
+          assert('AC-7 Core.buildDayIcs outputs valid RFC5545 CRLF VCALENDAR/VEVENT with escaped text',
+            icsStr.indexOf('BEGIN:VCALENDAR\r\n') === 0 &&
+            icsStr.indexOf('DTSTART;VALUE=DATE:20261227\r\n') !== -1 &&
+            icsStr.indexOf('DTEND;VALUE=DATE:20261228\r\n') !== -1 &&
+            icsStr.indexOf('END:VCALENDAR\r\n') !== -1 &&
+            icsStr.indexOf('Москва\\; Тест\\, 1') !== -1 &&
+            icsStr.indexOf('\\n') !== -1
+          );
+
+          var v17Ids = [
+            'alerts-btn', 'share-btn', 'activity-strip', 'aqi-trend-wrap',
+            'aqi-trend-canvas', 'pollen-section', 'models-toggle-btn',
+            'models-panel', 'radar-center-btn'
+          ];
+          assert('AC-7 All v1.7.0 DOM elements present in index.html',
+            v17Ids.every(function (id) { return Boolean(doc.getElementById(id)); })
+          );
+
+          var logoEl = doc.querySelector('.header .logo');
+          var headerBtns = Array.prototype.slice.call(doc.querySelectorAll('.header-actions button'));
+          var logoRect = logoEl ? logoEl.getBoundingClientRect() : null;
+          var firstBtnTop = headerBtns.length ? headerBtns[0].getBoundingClientRect().top : 0;
+          var headerSingleRow = Boolean(
+            logoRect &&
+            headerBtns.length === 3 &&
+            headerBtns.every(function (b) {
+              var br = b.getBoundingClientRect();
+              return br.width > 0 && Math.abs(br.top - firstBtnTop) <= 4 && Math.abs(br.top - logoRect.top) < 12;
+            })
+          );
+          assert('AC-7 .header-actions 3 buttons stay on single row with .logo at 375px',
+            headerSingleRow,
+            logoRect ? ('logoTop=' + Math.round(logoRect.top) + ' btns=' + headerBtns.map(function (b) { return Math.round(b.getBoundingClientRect().top); }).join(',')) : 'missing'
           );
         } catch (err) {
           assert('Iframe & v1.6.1 test block ran without uncaught exception', false, err && err.message);
