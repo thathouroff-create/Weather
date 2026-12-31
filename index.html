@@ -17,19 +17,20 @@
   <meta property="og:type" content="website">
 
   <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
-  <link rel="dns-prefetch" href="https://air-quality-api.open-meteo.com">
+  <link rel="preconnect" href="https://air-quality-api.open-meteo.com" crossorigin>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <script src="js/theme-init.js?v=1.6.1"></script>
+  <link rel="stylesheet" href="css/app.css?v=1.6.1">
 
-  <script defer src="js/core.js"></script>
-  <script defer src="js/icons.js"></script>
-  <script defer src="js/storage.js"></script>
-  <script defer src="js/api.js"></script>
-  <script defer src="js/chart.js"></script>
-  <script defer src="js/app.js"></script>
+  <script defer src="js/core.js?v=1.6.1"></script>
+  <script defer src="js/icons.js?v=1.6.1"></script>
+  <script defer src="js/storage.js?v=1.6.1"></script>
+  <script defer src="js/api.js?v=1.6.1"></script>
+  <script defer src="js/chart.js?v=1.6.1"></script>
+  <script defer src="js/app.js?v=1.6.1"></script>
 </head>
 <body data-weather="cloudy" data-night="false" data-temp-band="mild">
   <div class="container">
@@ -55,6 +56,7 @@
           id="city-input"
           class="search-input"
           placeholder="Поиск города..."
+          maxlength="80"
           autocomplete="off"
           spellcheck="false"
           role="combobox"
@@ -384,7 +386,7 @@
 
     <footer class="footer">
       <p>
-        <span id="app-version">SkyCast v1.6.0</span>
+        <span id="app-version">SkyCast v1.6.1</span>
         <span class="sep">·</span>
         Данные:
         <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>

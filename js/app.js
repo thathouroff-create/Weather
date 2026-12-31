@@ -8,11 +8,14 @@
   var Chart = window.SkyCast.Chart;
 
   var DEFAULT_CITY = { name: 'Москва', country: 'Россия', lat: 55.7558, lon: 37.6173 };
+  var ALLOWED_AQI_BADGES = ['badge-good', 'badge-fair', 'badge-moderate', 'badge-poor', 'badge-hazardous', 'badge-neutral'];
 
   var state = {
     weather: null,
     aqi: null,
     city: null,
+    pendingCity: null,
+    pendingQuery: '',
     selectedDayIndex: 0,
     selectedHourIndex: 0,
     chartMode: 'daily',
@@ -22,9 +25,12 @@
     monthlyReqId: 0,
     monthlyAbort: null,
     solarTimer: 0,
+    lastSolarSig: '',
     compareOpen: false,
     favSnapshots: {},
     favLastFetchedAt: 0,
+    favFetching: false,
+    isLocating: false,
     isOfflineData: false,
     cachedAt: 0,
     searchResults: [],
@@ -52,6 +58,9 @@
   }
 
   function prefersReducedMotion() {
+    if (typeof Core.prefersReducedMotion === 'function') {
+      return Core.prefersReducedMotion();
+    }
     return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
@@ -280,6 +289,7 @@
     var favs = Storage.getFavorites();
     pruneFavSnapshots(favs);
     if (!favs.length || !Api.fetchCurrentBatch) return;
+    if (state.favFetching && !force) return;
     var now = Date.now();
     if (!force && now - state.favLastFetchedAt < 5 * 60 * 1000) return;
 
@@ -292,13 +302,20 @@
     if (state.favAbort) state.favAbort.abort();
     var controller = new AbortController();
     state.favAbort = controller;
-    state.favLastFetchedAt = now;
+    state.favFetching = true;
 
     Api.fetchCurrentBatch(stale, { signal: controller.signal, force: Boolean(force) }).then(function (results) {
+      if (state.favAbort !== controller) return;
+      state.favLastFetchedAt = Date.now();
       if (!Array.isArray(results)) return;
+      var currentFavs = Storage.getFavorites();
       var updated = false;
       stale.forEach(function (city, idx) {
-        if (results[idx]) {
+        if (!results[idx]) return;
+        var stillFavorite = currentFavs.some(function (f) {
+          return Storage.citiesMatch(f, city);
+        });
+        if (stillFavorite) {
           state.favSnapshots[Core.coordKey(city.lat, city.lon)] = results[idx];
           updated = true;
         }
@@ -307,7 +324,12 @@
         renderFavorites();
         renderFavoritesCompare();
       }
-    }).catch(function () {});
+    }).catch(function () {}).finally(function () {
+      if (state.favAbort === controller) {
+        state.favFetching = false;
+        state.favAbort = null;
+      }
+    });
   }
 
   function renderFavorites() {
@@ -401,7 +423,7 @@
     var gridEl = $('aqi-grid');
     gridEl.replaceChildren();
 
-    if (!aqi) {
+    if (!aqi || !Array.isArray(aqi.components)) {
       valEl.textContent = '—';
       textEl.textContent = 'Нет данных';
       textEl.className = 'aqi-badge badge-neutral';
@@ -414,9 +436,10 @@
       return;
     }
 
+    var safeAqiBadge = ALLOWED_AQI_BADGES.indexOf(aqi.badgeClass) !== -1 ? aqi.badgeClass : 'badge-neutral';
     valEl.textContent = String(aqi.europeanAqi);
-    textEl.textContent = aqi.label;
-    textEl.className = 'aqi-badge ' + aqi.badgeClass;
+    textEl.textContent = aqi.label || '—';
+    textEl.className = 'aqi-badge ' + safeAqiBadge;
 
     if (aqi.advice) {
       adviceEl.textContent = aqi.advice;
@@ -455,7 +478,8 @@
       titleWrap.appendChild(subEl);
 
       var badge = document.createElement('span');
-      badge.className = 'aqi-badge ' + (comp.badgeClass || 'badge-neutral');
+      var safeCompBadge = ALLOWED_AQI_BADGES.indexOf(comp.badgeClass) !== -1 ? comp.badgeClass : 'badge-neutral';
+      badge.className = 'aqi-badge ' + safeCompBadge;
       badge.textContent = comp.statusLabel || '—';
 
       top.appendChild(titleWrap);
@@ -476,7 +500,7 @@
       nums.appendChild(normSpan);
 
       var meter = document.createElement('div');
-      meter.className = 'aqi-meter aqi-lvl-' + Math.max(1, Math.min(5, comp.level || 1));
+      meter.className = 'aqi-meter aqi-lvl-' + Math.max(1, Math.min(5, Number(comp.level) || 1));
       meter.setAttribute('aria-hidden', 'true');
       for (var seg = 0; seg < 5; seg++) {
         var segEl = document.createElement('span');
@@ -514,7 +538,23 @@
       ? (hList[state.selectedHourIndex].timeIso || Core.getCityNowIso(city.utcOffsetSec, cur.timeIso))
       : Core.getCityNowIso(city.utcOffsetSec, cur.timeIso);
 
-    var sunInfo = Core.getSunProgress(targetTimeIso, cur.sunrise, cur.sunset, cur.daylightSec, cur.daylightDeltaMin, {
+    var targetDate = typeof targetTimeIso === 'string' ? targetTimeIso.slice(0, 10) : '';
+    var matchedDay = null;
+    if (targetDate && Array.isArray(state.weather.daily)) {
+      for (var di = 0; di < state.weather.daily.length; di++) {
+        if (state.weather.daily[di] && state.weather.daily[di].date === targetDate) {
+          matchedDay = state.weather.daily[di];
+          break;
+        }
+      }
+    }
+    var daySunrise = (matchedDay && matchedDay.sunrise) ? matchedDay.sunrise : cur.sunrise;
+    var daySunset = (matchedDay && matchedDay.sunset) ? matchedDay.sunset : cur.sunset;
+    var dayLengthSec = (matchedDay && typeof matchedDay.daylightSec === 'number' && Number.isFinite(matchedDay.daylightSec))
+      ? matchedDay.daylightSec
+      : cur.daylightSec;
+
+    var sunInfo = Core.getSunProgress(targetTimeIso, daySunrise, daySunset, dayLengthSec, cur.daylightDeltaMin, {
       lat: city.lat,
       lon: city.lon,
       utcOffsetSec: city.utcOffsetSec,
@@ -525,12 +565,16 @@
     if (sunRow) {
       sunRow.classList.toggle('hidden', sunInfo.polarState === 'polar-night' || sunInfo.polarState === 'polar-day');
     }
-    $('sunrise').textContent = sunInfo.sunriseLabel || Core.extractHHMM(cur.sunrise);
-    $('sunset').textContent = sunInfo.sunsetLabel || Core.extractHHMM(cur.sunset);
+    $('sunrise').textContent = sunInfo.sunriseLabel || Core.extractHHMM(daySunrise);
+    $('sunset').textContent = sunInfo.sunsetLabel || Core.extractHHMM(daySunset);
 
     var solarSlot = $('solar-arc-slot');
     if (solarSlot && Icons.createSolarArc) {
-      solarSlot.replaceChildren(Icons.createSolarArc(sunInfo));
+      var sig = targetTimeIso + '|' + sunInfo.polarState + '|' + (isScrubbed ? '1' : '0');
+      if (sig !== state.lastSolarSig || !solarSlot.firstChild) {
+        state.lastSolarSig = sig;
+        solarSlot.replaceChildren(Icons.createSolarArc(sunInfo));
+      }
       var tipParts = [];
       if (typeof sunInfo.altitudeDeg === 'number' && Number.isFinite(sunInfo.altitudeDeg)) {
         tipParts.push('Высота: ' + (sunInfo.altitudeDeg > 0 ? '+' : '') + sunInfo.altitudeDeg + '°');
@@ -905,7 +949,7 @@
     updateSolarLive();
     var moonBadge = $('moon-badge');
     if (moonBadge && Core.getMoonPhase) {
-      var moonInfo = Core.getMoonPhase(cur.timeIso || (weather.daily[0] && weather.daily[0].date));
+      var moonInfo = Core.getMoonPhase(cur.timeIso || (weather.daily[0] && weather.daily[0].date), weather.city.utcOffsetSec);
       moonBadge.replaceChildren(
         Icons.createMoonPhaseIcon(moonInfo.phaseIndex, 14),
         document.createTextNode(moonInfo.shortRu)
@@ -993,7 +1037,9 @@
     renderDayBreakdown(state.selectedDayIndex);
     renderChart();
     renderFavorites();
-    refreshFavoriteSnapshots(false);
+    setTimeout(function () {
+      refreshFavoriteSnapshots(false);
+    }, 350);
   }
 
   function renderDailyGrid() {
@@ -1188,6 +1234,13 @@
     state.searchIdx = -1;
   }
 
+  function syncAutocompleteViewport() {
+    var dd = $('autocomplete-dropdown');
+    if (!dd) return;
+    var vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    dd.classList.toggle('is-compact-vp', vh < 480);
+  }
+
   function highlightAutocomplete() {
     var items = $('autocomplete-dropdown').querySelectorAll('.autocomplete-item');
     var input = $('city-input');
@@ -1198,6 +1251,9 @@
     });
     if (state.searchIdx >= 0 && items[state.searchIdx]) {
       input.setAttribute('aria-activedescendant', items[state.searchIdx].id);
+      if (typeof items[state.searchIdx].scrollIntoView === 'function') {
+        items[state.searchIdx].scrollIntoView({ block: 'nearest' });
+      }
     } else {
       input.removeAttribute('aria-activedescendant');
     }
@@ -1214,6 +1270,8 @@
       closeAutocomplete();
       return;
     }
+
+    syncAutocompleteViewport();
 
     state.searchResults.forEach(function (city, idx) {
       var li = document.createElement('li');
@@ -1289,6 +1347,15 @@
       var resolvedName = needsReverse ? '' : String(cityObj.name).trim();
       var resolvedCountry = cityObj.country || '';
 
+      if (needsReverse) {
+        var localNear = findNearestKnownCity(cityObj.lat, cityObj.lon, 4);
+        if (localNear) {
+          resolvedName = localNear.name;
+          resolvedCountry = localNear.country || resolvedCountry;
+          needsReverse = false;
+        }
+      }
+
       var wxPromise = Api.fetchWeather(cityObj.lat, cityObj.lon, { signal: controller.signal, force: force });
       var aqiPromise = Api.fetchAqi(cityObj.lat, cityObj.lon, { signal: controller.signal, force: force }).catch(function () { return null; });
       var revPromise = needsReverse
@@ -1329,6 +1396,9 @@
       state.aqi = normalizedAqi;
       state.selectedDayIndex = 0;
       state.selectedHourIndex = 0;
+      state.pendingCity = null;
+      state.pendingQuery = '';
+      state.lastSolarSig = '';
       state.city = {
         name: normalized.city.name,
         country: normalized.city.country,
@@ -1356,6 +1426,14 @@
       if (err && err.name === 'AbortError') return;
       if (reqId !== state.weatherReqId) return;
 
+      state.pendingCity = {
+        name: cityObj.name || '',
+        country: cityObj.country || '',
+        lat: cityObj.lat,
+        lon: cityObj.lon
+      };
+      state.pendingQuery = '';
+
       if (options.silent && state.weather) {
         state.isOfflineData = true;
         updateOfflineBanner();
@@ -1372,6 +1450,7 @@
           state.selectedHourIndex = 0;
           showToast('Нет сети. Показаны сохранённые данные для ' + cached.weather.city.name + '.');
         }
+        state.lastSolarSig = '';
         state.weather = cached.weather;
         state.aqi = cached.aqi || null;
         state.city = {
@@ -1394,7 +1473,7 @@
   }
 
   async function searchAndLoad(query) {
-    var q = String(query || '').trim();
+    var q = String(query || '').trim().slice(0, 80);
     if (!q) return;
     var reqId = ++state.weatherReqId;
     if (state.weatherAbort) state.weatherAbort.abort();
@@ -1411,6 +1490,8 @@
       var list = await Api.searchCities(q, { signal: controller.signal });
       if (reqId !== state.weatherReqId) return;
       if (!list.length) {
+        state.pendingQuery = q;
+        state.pendingCity = null;
         setRefreshingUI(false);
         showError('Город «' + q + '» не найден. Попробуйте другое название.');
         return;
@@ -1420,11 +1501,14 @@
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       if (reqId !== state.weatherReqId) return;
+      state.pendingQuery = q;
+      state.pendingCity = null;
       setRefreshingUI(false);
       var cached = Storage.getLastCached();
       if (cached && Storage.isValidCachedWeather(cached.weather)) {
         state.selectedDayIndex = 0;
         state.selectedHourIndex = 0;
+        state.lastSolarSig = '';
         state.weather = cached.weather;
         state.aqi = cached.aqi || null;
         state.city = {
@@ -1443,13 +1527,28 @@
     }
   }
 
+  function setLocatingUI(active) {
+    state.isLocating = Boolean(active);
+    var geoBtn = $('geo-btn');
+    if (geoBtn) {
+      geoBtn.classList.toggle('is-locating', state.isLocating);
+      geoBtn.setAttribute('aria-busy', state.isLocating ? 'true' : 'false');
+    }
+  }
+
   function requestGeolocation(fallbackToDefault) {
+    if (state.isLocating && !fallbackToDefault) return;
     var startReqId = state.weatherReqId;
     if (state.monthlyAbort) {
       state.monthlyAbort.abort();
       state.monthlyAbort = null;
     }
-    state.monthlyLoading = false;
+    if (state.monthlyLoading) {
+      state.monthlyLoading = false;
+      renderDailyGrid();
+    } else {
+      state.monthlyLoading = false;
+    }
     $('city-input').value = '';
 
     if (!navigator.geolocation) {
@@ -1458,12 +1557,14 @@
       return;
     }
 
+    setLocatingUI(true);
     if (!fallbackToDefault) {
       showToast('Определяем ваше местоположение…');
     }
 
     navigator.geolocation.getCurrentPosition(
       function (pos) {
+        setLocatingUI(false);
         if (state.weatherReqId !== startReqId) return;
         loadCityWeather({
           name: '',
@@ -1473,6 +1574,7 @@
         });
       },
       function () {
+        setLocatingUI(false);
         if (state.weatherReqId !== startReqId) return;
         if (fallbackToDefault) {
           loadCityWeather(DEFAULT_CITY);
@@ -1487,6 +1589,16 @@
   }
 
   /* ============ PWA INSTALL & UPDATE LIFECYCLE ============ */
+  function syncBodyModalLock() {
+    var installEl = $('install-modal');
+    var radarEl = $('radar-modal');
+    var anyModalOpen = Boolean(
+      (installEl && !installEl.classList.contains('hidden')) ||
+      (radarEl && !radarEl.classList.contains('hidden'))
+    );
+    document.body.classList.toggle('modal-open', anyModalOpen);
+  }
+
   function syncInstallButtons() {
     var installed = isStandaloneMode();
     var installBtn = $('install-btn');
@@ -1502,6 +1614,7 @@
     state.lastModalTrigger = document.activeElement;
     syncInstallButtons();
     $('install-modal').classList.remove('hidden');
+    syncBodyModalLock();
     $('install-modal-close').focus();
   }
 
@@ -1509,6 +1622,7 @@
     var modal = $('install-modal');
     if (modal.classList.contains('hidden')) return;
     modal.classList.add('hidden');
+    syncBodyModalLock();
     var trigger = state.lastModalTrigger;
     state.lastModalTrigger = null;
     if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
@@ -1523,7 +1637,7 @@
     if (state.radarLoadPromise) return state.radarLoadPromise;
     state.radarLoadPromise = new Promise(function (resolve, reject) {
       var script = document.createElement('script');
-      script.src = './js/radar.js';
+      script.src = './js/radar.js?v=' + encodeURIComponent(Core.APP_VERSION);
       script.async = true;
       script.onload = function () {
         if (window.SkyCast && window.SkyCast.Radar) {
@@ -1547,6 +1661,7 @@
     if (!modal) return;
     state.lastModalTrigger = document.activeElement;
     modal.classList.remove('hidden');
+    syncBodyModalLock();
     $('radar-modal-close').focus();
     var statusEl = $('radar-status');
     if (statusEl) statusEl.textContent = 'Загружаем модуль радара…';
@@ -1578,6 +1693,7 @@
       window.SkyCast.Radar.close();
     }
     modal.classList.add('hidden');
+    syncBodyModalLock();
     var trigger = state.lastModalTrigger;
     state.lastModalTrigger = null;
     if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
@@ -1802,6 +1918,12 @@
       });
     }
 
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncAutocompleteViewport);
+    } else {
+      window.addEventListener('resize', syncAutocompleteViewport);
+    }
+
     var chartTabs = $('chart-mode-tabs');
     if (chartTabs) {
       chartTabs.addEventListener('click', function (e) {
@@ -1813,15 +1935,13 @@
         if (nextMode === 'monthly') {
           setForecastRange('30d', false);
         } else {
-          if (nextRangeCheckNeeded()) setForecastRange('6d', false);
+          if (nextMode === 'daily' && state.forecastRange === '30d') {
+            setForecastRange('6d', false);
+          }
           renderChart();
           updateSolarLive();
         }
       });
-    }
-
-    function nextRangeCheckNeeded() {
-      return state.forecastRange === '30d';
     }
 
     var forecastTabs = $('forecast-mode-tabs');
@@ -1909,8 +2029,14 @@
     });
 
     function retryCurrent() {
-      var target = state.city || Storage.getSettings().lastCity || DEFAULT_CITY;
-      loadCityWeather(target, { force: true });
+      if (state.pendingQuery) {
+        searchAndLoad(state.pendingQuery);
+      } else if (state.pendingCity) {
+        loadCityWeather(state.pendingCity, { force: true });
+      } else {
+        var target = state.city || Storage.getSettings().lastCity || DEFAULT_CITY;
+        loadCityWeather(target, { force: true });
+      }
     }
 
     $('retry-btn').addEventListener('click', retryCurrent);
@@ -2119,7 +2245,9 @@
     }
 
     state.solarTimer = setInterval(updateSolarLive, 30000);
+    document.body.classList.toggle('is-tab-hidden', document.hidden);
     document.addEventListener('visibilitychange', function () {
+      document.body.classList.toggle('is-tab-hidden', document.hidden);
       if (document.hidden) return;
       updateSolarLive();
       checkSwUpdate();

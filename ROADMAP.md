@@ -1,8 +1,15 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.6.0`
+- **Актуальная версия**: `v1.6.1`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
+
+## ✅ Milestone 4.7 — `v1.6.1` (Zero-FOUC тема, `?v=`-паритет, GPU-эффекты, Drag-график и аудит)
+- [x] Pre-CSS `js/theme-init.js` (0 FOUC), `icons/apple-touch-icon.png` (180×180), `"start_url": "./"` и SVG `"purpose": "any"` в `manifest.json`, `preconnect` к AQI и `maxlength="80"`.
+- [x] Атомарное версионирование `?v=1.6.1`, постоянный `skycast-api-v1`, защита HTML-кэша в `sw.js` и lock `isTrimmingApi`.
+- [x] Исправленный сухой переход через `0°C` (`recentPrecipMm`), `buildDayParts` majority `is_day`, `CO` в `мг/м³`, `detDaysCount`/`modeWmo`/`getMoonPhase(utcOffsetSec)` и `isValidCachedAqi`.
+- [x] GPU `translate3d` для `.fx-rain`/`.fx-snow`, `body.is-tab-hidden`, split LRU в `js/radar.js` (64/240 + preload + валидация `host`/`path` + динамические границы), pointer drag в `js/chart.js`.
+- [x] Фиксы состояния (`pendingCity`/`pendingQuery`, `isLocating`, privacy `<= 4 км`, `24ч` сохраняет `30д`, `lastSolarSig`), мобильной геометрии `320px@135%`, тап-таргетов `>= 36px` и CI headless Chrome.
 
 ## ✅ Milestone 4.6 — `v1.6.0` (Радар осадков, 24ч Solar-скраббер, `past_days=1`, советы по одежде и полный аудит)
 - [x] Лениво загружаемый интерактивный **Радар осадков** (`js/radar.js`, OSM 3×3 Web Mercator + анимация RainViewer в `#radar-modal`).
@@ -102,4 +109,9 @@
 - [x] Добавлены `VERSION`, `CHANGELOG.md` и стартовый `tests/weather.test.html`.
 
 ## ⏳ Milestone 5 — `v1.7.0` (Будущие улучшения)
-- [ ] Сравнение погодных моделей (ECMWF / ICON / GFS) и пользовательские оповещения о резких перепадах.
+- [ ] Сравнение погодных моделей (**ECMWF / ICON / DWD / GFS**) с наложением или переключением на графике.
+- [ ] Настраиваемые клиентские оповещения и подсветка порогов (заморозки, порывы ветра, высокий УФ, скачок давления) без серверного бэкенда.
+- [ ] Интерактивное панорамирование (pan) и pinch-to-zoom на канвасе радара осадков `js/radar.js`.
+- [ ] Расширенный режим сравнения избранных городов (суточная таблица температуры, ветра, осадков и AQI).
+- [ ] Локализованная роза ветров и переключение слоёв влажности / давления / УФ-индекса на 24-часовом графике.
+- [ ] Портативный экспорт и импорт списка избранных городов через компактный JSON или URL-параметр без регистрации.

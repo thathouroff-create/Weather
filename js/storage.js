@@ -20,12 +20,17 @@
   var CACHE_TTL_MS = 24 * 60 * 60 * 1000;
   var MONTHLY_TTL_MS = 12 * 60 * 60 * 1000;
 
+  var ALLOWED_AQI_BADGES = ['badge-good', 'badge-fair', 'badge-moderate', 'badge-poor', 'badge-hazardous', 'badge-neutral'];
+
   var DEFAULT_SETTINGS = {
     theme: 'dark',
     lastCity: null
   };
 
   function isFiniteNum(v) {
+    if (root.SkyCast && root.SkyCast.Core && typeof root.SkyCast.Core.isFiniteNum === 'function') {
+      return root.SkyCast.Core.isFiniteNum(v);
+    }
     return typeof v === 'number' && Number.isFinite(v);
   }
 
@@ -120,6 +125,20 @@
     if (!a || !b) return false;
     if (!isFiniteNum(a.lat) || !isFiniteNum(a.lon) || !isFiniteNum(b.lat) || !isFiniteNum(b.lon)) return false;
     return haversineKm(a.lat, a.lon, b.lat, b.lon) <= 5.5;
+  }
+
+  function isValidCachedAqi(aqi) {
+    return (
+      aqi === null ||
+      Boolean(
+        isPlainObj(aqi) &&
+        isFiniteNum(aqi.europeanAqi) &&
+        typeof aqi.label === 'string' &&
+        ALLOWED_AQI_BADGES.indexOf(aqi.badgeClass) !== -1 &&
+        Array.isArray(aqi.components) &&
+        aqi.components.every(isPlainObj)
+      )
+    );
   }
 
   function isValidCachedWeather(w) {
@@ -253,6 +272,12 @@
       if (!item || typeof item !== 'object' || !isFiniteNum(item.t) || nowMs - item.t > CACHE_TTL_MS || !isValidCachedWeather(item.weather)) {
         delete map.entries[k];
         dirty = true;
+      } else {
+        var sanitizedAqi = isValidCachedAqi(item.aqi) ? item.aqi : null;
+        if (item.aqi !== sanitizedAqi) {
+          item.aqi = sanitizedAqi;
+          dirty = true;
+        }
       }
     });
     var remaining = Object.keys(map.entries);
@@ -281,7 +306,7 @@
     if (!key || !isValidCachedWeather(weather)) return;
     var nowMs = Date.now();
     var map = readCacheMap();
-    map.entries[key] = { weather: weather, aqi: aqi || null, t: nowMs };
+    map.entries[key] = { weather: weather, aqi: isValidCachedAqi(aqi) ? aqi : null, t: nowMs };
     map.lastKey = key;
     pruneCache(map, nowMs);
     delete map._dirty;
@@ -418,7 +443,8 @@
     var target = { lat: lat, lon: lon };
     var changed = false;
     var updated = list.map(function (item) {
-      if (citiesMatch(item, target) && (isCoordString(item.name) || item.name === 'Моё местоположение')) {
+      var isLatinToCyrillic = /^[A-Za-z\s.'-]+$/.test(item.name) && /[А-Яа-яЁё]/.test(cleanName);
+      if (citiesMatch(item, target) && (isCoordString(item.name) || item.name === 'Моё местоположение' || isLatinToCyrillic)) {
         changed = true;
         return {
           name: cleanName,
@@ -449,6 +475,7 @@
     MAX_CACHE_CITIES: MAX_CACHE_CITIES,
     CACHE_TTL_MS: CACHE_TTL_MS,
     citiesMatch: citiesMatch,
+    isValidCachedAqi: isValidCachedAqi,
     isValidCachedWeather: isValidCachedWeather,
     getFavorites: getFavorites,
     addFavorite: addFavorite,

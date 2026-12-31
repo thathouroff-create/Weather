@@ -6,7 +6,6 @@ on:
     paths:
       - "icons/icon.svg"
       - "icons/icon-maskable.svg"
-      - ".github/workflows/sync-icons.yml"
   workflow_dispatch:
 
 permissions:
@@ -28,20 +27,21 @@ jobs:
       - name: Install rsvg-convert and optipng
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends librsvg2-bin optipng
 
-      - name: Render 192x192 and 512x512 PNG icons from SVG
+      - name: Render 192x192, 512x512 and 180x180 PNG icons from SVG
         run: |
           rsvg-convert -w 192 -h 192 icons/icon.svg -o icons/icon-192.png
           rsvg-convert -w 512 -h 512 icons/icon.svg -o icons/icon-512.png
           rsvg-convert -w 192 -h 192 icons/icon-maskable.svg -o icons/icon-maskable-192.png
           rsvg-convert -w 512 -h 512 icons/icon-maskable.svg -o icons/icon-maskable-512.png
-          optipng -o2 -quiet icons/icon-*.png
-          ls -lh icons/icon-192.png icons/icon-512.png icons/icon-maskable-192.png icons/icon-maskable-512.png
+          rsvg-convert -w 180 -h 180 icons/icon-maskable.svg -o icons/apple-touch-icon.png
+          optipng -o2 -quiet icons/icon-*.png icons/apple-touch-icon.png
+          ls -lh icons/icon-192.png icons/icon-512.png icons/icon-maskable-192.png icons/icon-maskable-512.png icons/apple-touch-icon.png
 
       - name: Commit updated PNG icons if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add icons/icon-192.png icons/icon-512.png icons/icon-maskable-192.png icons/icon-maskable-512.png
+          git add icons/icon-192.png icons/icon-512.png icons/icon-maskable-192.png icons/icon-maskable-512.png icons/apple-touch-icon.png
           if git diff --cached --quiet; then
             echo "PNG icons already up to date."
           else

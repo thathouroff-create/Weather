@@ -1,23 +1,26 @@
 'use strict';
 
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 const CACHE_NAME = 'skycast-static-' + APP_VERSION;
-const API_CACHE_NAME = 'skycast-api-' + APP_VERSION;
+const API_CACHE_NAME = 'skycast-api-v1';
 const MAX_API_ENTRIES = 40;
+let isTrimmingApi = false;
 
 const STATIC_ASSETS = [
   './index.html',
   './manifest.json',
-  './css/app.css',
-  './js/core.js',
-  './js/icons.js',
-  './js/storage.js',
-  './js/api.js',
-  './js/chart.js',
-  './js/radar.js',
-  './js/app.js',
+  './css/app.css?v=1.6.1',
+  './js/theme-init.js?v=1.6.1',
+  './js/core.js?v=1.6.1',
+  './js/icons.js?v=1.6.1',
+  './js/storage.js?v=1.6.1',
+  './js/api.js?v=1.6.1',
+  './js/chart.js?v=1.6.1',
+  './js/radar.js?v=1.6.1',
+  './js/app.js?v=1.6.1',
   './icons/icon.svg',
   './icons/icon-maskable.svg',
+  './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-192.png',
@@ -44,12 +47,18 @@ function offlineHtmlResponse() {
 }
 
 async function trimCache(cacheName, maxEntries) {
-  const cache = await caches.open(cacheName);
-  const keys = await cache.keys();
-  if (keys.length <= maxEntries) return;
-  const excess = keys.length - maxEntries;
-  for (let i = 0; i < excess; i++) {
-    await cache.delete(keys[i]);
+  if (isTrimmingApi) return;
+  isTrimmingApi = true;
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length <= maxEntries) return;
+    const excess = keys.length - maxEntries;
+    for (let i = 0; i < excess; i++) {
+      await cache.delete(keys[i]);
+    }
+  } finally {
+    isTrimmingApi = false;
   }
 }
 
@@ -97,12 +106,16 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(event.request).then((cached) =>
-          cached || new Response(JSON.stringify({ error: 'offline' }), {
-            status: 503,
-            headers: { 'Content-Type': 'application/json' }
-          })
-        ))
+        .catch(() =>
+          caches.open(API_CACHE_NAME)
+            .then((cache) => cache.match(event.request))
+            .then((cached) =>
+              cached || new Response(JSON.stringify({ error: 'offline' }), {
+                status: 503,
+                headers: { 'Content-Type': 'application/json' }
+              })
+            )
+        )
     );
     return;
   }
@@ -110,19 +123,30 @@ self.addEventListener('fetch', (event) => {
   // Pass through other cross-origin requests natively (geocoding, reverse-geocoding)
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML document navigations (only cache app-shell into ./index.html)
+  // Network-first for HTML document navigations (only cache matching-version app-shell into ./index.html)
   if (event.request.mode === 'navigate' || event.request.destination === 'document') {
     if (isAppShellPath(url.pathname)) {
       event.respondWith(
         fetch(event.request)
           .then((response) => {
             if (response && response.ok) {
-              const clone = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone)).catch(() => {});
+              const textClone = response.clone();
+              const cacheClone = response.clone();
+              textClone.text()
+                .then((html) => {
+                  if (html.indexOf('SkyCast v' + APP_VERSION) !== -1) {
+                    return caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', cacheClone));
+                  }
+                })
+                .catch(() => {});
             }
             return response;
           })
-          .catch(() => caches.match('./index.html').then((cached) => cached || offlineHtmlResponse()))
+          .catch(() =>
+            caches.open(CACHE_NAME)
+              .then((cache) => cache.match('./index.html'))
+              .then((cached) => cached || offlineHtmlResponse())
+          )
       );
     } else {
       event.respondWith(
@@ -133,22 +157,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for same-origin static assets with destination-aware fallback
+  // Cache-first for same-origin static assets inside CACHE_NAME with destination-aware fallback
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => {
-          if (event.request.destination === 'image') return Response.error();
-          return new Response('', { status: 503, statusText: 'Offline' });
-        });
-    })
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request)
+          .then((response) => {
+            if (response && response.status === 200 && response.type === 'basic') {
+              const clone = response.clone();
+              cache.put(event.request, clone).catch(() => {});
+            }
+            return response;
+          })
+          .catch(() => {
+            if (event.request.destination === 'image') return Response.error();
+            return new Response('', { status: 503, statusText: 'Offline' });
+          });
+      })
+    )
   );
 });

@@ -14,8 +14,13 @@
   var rafId = 0;
   var lastWidth = 0;
   var lastHeight = 0;
+  var isDragging = false;
+  var activePointerId = null;
 
   function prefersReducedMotion() {
+    if (root.SkyCast && root.SkyCast.Core && typeof root.SkyCast.Core.prefersReducedMotion === 'function') {
+      return root.SkyCast.Core.prefersReducedMotion();
+    }
     return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
@@ -854,6 +859,38 @@
     }
   }
 
+  function handlePointerDown(ev) {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    isDragging = true;
+    activePointerId = ev.pointerId;
+    if (ev.pointerType === 'mouse' && boundCanvas && typeof boundCanvas.setPointerCapture === 'function') {
+      try {
+        boundCanvas.setPointerCapture(ev.pointerId);
+      } catch (e) {
+        // ignore pointer capture failure
+      }
+    }
+    var best = findNearestIndex(ev.clientX);
+    if (best !== -1) {
+      commitSelection(best);
+    }
+  }
+
+  function handlePointerMove(ev) {
+    if (!isDragging || ev.pointerId !== activePointerId) return;
+    var best = findNearestIndex(ev.clientX);
+    if (best !== -1) {
+      commitSelection(best);
+    }
+  }
+
+  function handlePointerEnd(ev) {
+    if (!isDragging) return;
+    if (ev.type !== 'lostpointercapture' && ev.pointerId !== activePointerId) return;
+    isDragging = false;
+    activePointerId = null;
+  }
+
   function handleKeyDown(ev) {
     var list = lastState ? (lastState.mode === 'hourly' ? lastState.hourly : lastState.days) : null;
     if (!list || !list.length) return;
@@ -876,14 +913,26 @@
     if (boundCanvas === canvas) return;
     if (boundCanvas) {
       boundCanvas.removeEventListener('click', handleClick);
+      boundCanvas.removeEventListener('pointerdown', handlePointerDown);
+      boundCanvas.removeEventListener('pointermove', handlePointerMove);
+      boundCanvas.removeEventListener('pointerup', handlePointerEnd);
+      boundCanvas.removeEventListener('pointercancel', handlePointerEnd);
+      boundCanvas.removeEventListener('lostpointercapture', handlePointerEnd);
       boundCanvas.removeEventListener('keydown', handleKeyDown);
     }
     if (resizeObserver) {
       resizeObserver.disconnect();
       resizeObserver = null;
     }
+    isDragging = false;
+    activePointerId = null;
     boundCanvas = canvas;
     boundCanvas.addEventListener('click', handleClick);
+    boundCanvas.addEventListener('pointerdown', handlePointerDown);
+    boundCanvas.addEventListener('pointermove', handlePointerMove);
+    boundCanvas.addEventListener('pointerup', handlePointerEnd);
+    boundCanvas.addEventListener('pointercancel', handlePointerEnd);
+    boundCanvas.addEventListener('lostpointercapture', handlePointerEnd);
     boundCanvas.addEventListener('keydown', handleKeyDown);
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(function () {

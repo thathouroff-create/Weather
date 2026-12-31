@@ -1,5 +1,27 @@
 # 📜 История изменений (CHANGELOG): SkyCast Weather PWA
 
+## [1.6.1] — 2026-12-31
+### ✨ Улучшения и производительность (Improved)
+- **Zero-FOUC тема и PWA-полировка** (`js/theme-init.js`, `index.html`, `manifest.json`, `icons/apple-touch-icon.png`, `sw.js`):
+  - добавлен pre-CSS скрипт `js/theme-init.js` для мгновенной установки `data-theme` и `meta[name="theme-color"]` до отрисовки страницы;
+  - добавлен непрозрачный `icons/apple-touch-icon.png` (180×180), `"start_url": "./"`, векторная иконка `"purpose": "any"` в `manifest.json`, `preconnect` к `air-quality-api.open-meteo.com` и `maxlength="80"` на поле поиска;
+  - внедрено атомарное версионирование `?v=1.6.1` для CSS/JS/ленивого `radar.js`, постоянный `API_CACHE_NAME = 'skycast-api-v1'`, лок `isTrimmingApi`, точный поиск статики внутри `CACHE_NAME` и защита кэша `index.html` от отравления несовпадающей версией.
+- **GPU-слои атмосферы и плавный UI** (`css/app.css`, `js/chart.js`, `js/radar.js`, `js/app.js`):
+  - `.fx-rain` и `.fx-snow` переведены на аппаратное ускорение `transform: translate3d(...)` с мягким затуханием через `.weather-bg::after`, а анимации автоматически ставятся на паузу в фоне (`body.is-tab-hidden`);
+  - в `js/chart.js` добавлен плавный pointer drag-scrubbing на `#tempChart`;
+  - в `js/radar.js` кэш тайлов разделён на `baseTileCache` (64) и `radarTileCache` (240) с настоящим LRU-обновлением, предзагрузкой следующего кадра и динамическим покрытием тайлами широких холстов;
+  - оптимизированы `updateSolarLive` (`lastSolarSig` + учёт даты при скраббинге за полночь) и отложенный `refreshFavoriteSnapshots` (`setTimeout(..., 350)`).
+
+### 🐛 Исправленные баги и безопасность (Fixed & Hardened)
+- **Доменная логика** (`js/core.js`, `js/storage.js`, `js/api.js`):
+  - убрана ложная гололедица при сухих переходах через `0°C` (учитываются недавние осадки `recentPrecipMm >= 0.3` за последние 12 ч и влажность тумана);
+  - `buildDayParts` определяет день/ночь по большинству голосов `is_day`; `CO` в `normalizeAqi` выводится в `мг/м³` (`normMax: 7`); исправлены `detDaysCount`, влажный `modeWmo` и учёт `utcOffsetSec` в `getMoonPhase`;
+  - добавлена валидация `isValidCachedAqi` (с очисткой битого `aqi` до `null` без потери кэша погоды), автоапгрейд латинских имён избранного на кириллические (`"Moscow"` → `"Москва"`), валидация `host`/`frame.path` в `radar.js` и лимит 80 символов в `searchCities`.
+- **Состояние UI, мобильная вёрстка и CI** (`js/app.js`, `css/app.css`, `.github/workflows/ci.yml`, `.github/workflows/sync-icons.yml`):
+  - добавлены `pendingCity`/`pendingQuery` для `retryCurrent()`/`online`, индикация `isLocating` на `#geo-btn`, локальная privacy-first проверка `<= 4 км` до внешнего геокодера, сохранение режима `30д` при просмотре графика `24 часа`, `scrollIntoView` + `.is-compact-vp` и `body.modal-open`;
+  - исправлена 1-строчная шапка на `320px @ 135%`, 2-колоночная сетка `.mini-cards`, тап-таргеты `>= 36px` на `.footer a`, `.solar-live-reset` и `.radar-slider`;
+  - CI-пайплайн дополнен проверкой `?v=`-паритета и прогоном `tests/weather.test.html` в headless Chrome.
+
 ## [1.6.0] — 2026-12-31
 ### ✨ Новые возможности (Added)
 - **Интерактивный радар осадков с ленивой загрузкой** (`js/radar.js`, `index.html`, `js/app.js`, `css/app.css`, `sw.js`):

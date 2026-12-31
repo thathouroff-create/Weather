@@ -4,7 +4,10 @@
   var MIN_ZOOM = 5;
   var MAX_ZOOM = 8;
   var TILE_SIZE = 256;
-  var MAX_TILE_CACHE = 120;
+  var MAX_BASE_TILES = 64;
+  var MAX_RADAR_TILES = 240;
+  var ALLOWED_RADAR_HOSTS = ['tilecache.rainviewer.com'];
+  var RADAR_PATH_RE = /^\/v2\/radar\/[A-Za-z0-9_\/-]+$/;
 
   var state = {
     city: null,
@@ -22,7 +25,21 @@
     rafId: 0
   };
 
-  var tileCache = new Map();
+  var baseTileCache = new Map();
+  var radarTileCache = new Map();
+
+  function sanitizeRadarHost(rawHost) {
+    if (typeof rawHost !== 'string' || !rawHost.trim()) return 'https://tilecache.rainviewer.com';
+    try {
+      var u = new URL(rawHost.trim());
+      if (u.protocol === 'https:' && ALLOWED_RADAR_HOSTS.indexOf(u.hostname) !== -1) {
+        return u.origin;
+      }
+    } catch (e) {
+      // ignore invalid URL
+    }
+    return 'https://tilecache.rainviewer.com';
+  }
 
   function $(id) {
     return document.getElementById(id);
@@ -88,13 +105,19 @@
     }
   }
 
-  function loadTile(url) {
-    var existing = tileCache.get(url);
-    if (existing) return existing;
+  function loadTile(url, isRadar, preloadOnly) {
+    var cache = isRadar ? radarTileCache : baseTileCache;
+    var maxLimit = isRadar ? MAX_RADAR_TILES : MAX_BASE_TILES;
+    var existing = cache.get(url);
+    if (existing) {
+      cache.delete(url);
+      cache.set(url, existing);
+      return existing;
+    }
 
-    if (tileCache.size >= MAX_TILE_CACHE) {
-      var oldestKey = tileCache.keys().next().value;
-      if (oldestKey !== undefined) tileCache.delete(oldestKey);
+    if (cache.size >= maxLimit) {
+      var oldestKey = cache.keys().next().value;
+      if (oldestKey !== undefined) cache.delete(oldestKey);
     }
 
     var img = new Image();
@@ -102,13 +125,13 @@
     var entry = { img: img, loaded: false, error: false };
     img.addEventListener('load', function () {
       entry.loaded = true;
-      scheduleDraw();
+      if (!preloadOnly) scheduleDraw();
     });
     img.addEventListener('error', function () {
       entry.error = true;
     });
     img.src = url;
-    tileCache.set(url, entry);
+    cache.set(url, entry);
     return entry;
   }
 
@@ -143,17 +166,22 @@
     var offsetY = (tileCoord.y - centerY) * TILE_SIZE;
     var maxTiles = Math.pow(2, state.zoom);
 
+    var minOx = Math.floor((offsetX - w / 2) / TILE_SIZE);
+    var maxOx = Math.floor((offsetX + w / 2) / TILE_SIZE);
+    var minOy = Math.floor((offsetY - h / 2) / TILE_SIZE);
+    var maxOy = Math.floor((offsetY + h / 2) / TILE_SIZE);
+
     // Subtle grid fallback in case base tiles are still loading or offline
     ctx.strokeStyle = state.isDark ? 'rgba(148, 163, 184, 0.10)' : 'rgba(15, 23, 42, 0.08)';
     ctx.lineWidth = 1;
-    for (var gx = -1; gx <= 1; gx++) {
+    for (var gx = minOx; gx <= maxOx + 1; gx++) {
       var lx = Math.round(w / 2 - offsetX + gx * TILE_SIZE);
       ctx.beginPath();
       ctx.moveTo(lx, 0);
       ctx.lineTo(lx, h);
       ctx.stroke();
     }
-    for (var gy = -1; gy <= 1; gy++) {
+    for (var gy = minOy; gy <= maxOy + 1; gy++) {
       var ly = Math.round(h / 2 - offsetY + gy * TILE_SIZE);
       ctx.beginPath();
       ctx.moveTo(0, ly);
@@ -161,10 +189,10 @@
       ctx.stroke();
     }
 
-    // 3x3 OSM base map tiles
+    // Dynamic OSM base map tiles covering the viewport
     var drawnTileRects = [];
-    for (var ox = -1; ox <= 1; ox++) {
-      for (var oy = -1; oy <= 1; oy++) {
+    for (var ox = minOx; ox <= maxOx; ox++) {
+      for (var oy = minOy; oy <= maxOy; oy++) {
         var ty = centerY + oy;
         if (ty < 0 || ty >= maxTiles) continue;
         var tx = ((centerX + ox) % maxTiles + maxTiles) % maxTiles;
@@ -173,7 +201,7 @@
         if (px + TILE_SIZE < 0 || py + TILE_SIZE < 0 || px > w || py > h) continue;
 
         var osmUrl = 'https://tile.openstreetmap.org/' + state.zoom + '/' + tx + '/' + ty + '.png';
-        var osmEntry = loadTile(osmUrl);
+        var osmEntry = loadTile(osmUrl, false, false);
         if (osmEntry.loaded && !osmEntry.error) {
           ctx.drawImage(osmEntry.img, px, py, TILE_SIZE, TILE_SIZE);
         }
@@ -188,18 +216,30 @@
 
     // RainViewer radar layer
     var frame = state.frames[state.frameIdx];
-    if (frame && frame.path) {
+    if (frame && frame.path && RADAR_PATH_RE.test(frame.path)) {
       ctx.save();
       ctx.globalAlpha = 0.72;
       for (var i = 0; i < drawnTileRects.length; i++) {
         var tr = drawnTileRects[i];
         var rvUrl = state.host + frame.path + '/' + TILE_SIZE + '/' + state.zoom + '/' + tr.tx + '/' + tr.ty + '/2/1_1.png';
-        var rvEntry = loadTile(rvUrl);
+        var rvEntry = loadTile(rvUrl, true, false);
         if (rvEntry.loaded && !rvEntry.error) {
           ctx.drawImage(rvEntry.img, tr.px, tr.py, TILE_SIZE, TILE_SIZE);
         }
       }
       ctx.restore();
+    }
+
+    // Preload next radar frame tiles for smooth animation
+    if (state.frames.length > 1) {
+      var nextFrame = state.frames[(state.frameIdx + 1) % state.frames.length];
+      if (nextFrame && typeof nextFrame.path === 'string' && RADAR_PATH_RE.test(nextFrame.path)) {
+        for (var p = 0; p < drawnTileRects.length; p++) {
+          var ptr = drawnTileRects[p];
+          var nextRvUrl = state.host + nextFrame.path + '/' + TILE_SIZE + '/' + state.zoom + '/' + ptr.tx + '/' + ptr.ty + '/2/1_1.png';
+          loadTile(nextRvUrl, true, true);
+        }
+      }
     }
 
     // Center city pin
@@ -358,12 +398,10 @@
       var past = (data && data.radar && Array.isArray(data.radar.past)) ? data.radar.past : [];
       var nowcast = (data && data.radar && Array.isArray(data.radar.nowcast)) ? data.radar.nowcast : [];
       var allFrames = past.concat(nowcast).filter(function (f) {
-        return f && typeof f.path === 'string' && typeof f.time === 'number';
+        return f && typeof f.path === 'string' && RADAR_PATH_RE.test(f.path) && typeof f.time === 'number';
       });
 
-      state.host = (data && typeof data.host === 'string' && data.host.indexOf('https://') === 0)
-        ? data.host.replace(/\/+$/, '')
-        : 'https://tilecache.rainviewer.com';
+      state.host = sanitizeRadarHost(data && data.host);
       state.pastCount = past.length;
       state.frames = allFrames;
       state.frameIdx = past.length > 0 ? (past.length - 1) : 0;

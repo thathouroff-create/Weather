@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.6.0';
+  var APP_VERSION = '1.6.1';
   var FORECAST_DAYS = 6;
   var FALLBACK_LOCATION_NAME = 'Моё местоположение';
 
@@ -128,6 +128,10 @@
 
   function isFiniteNum(v) {
     return typeof v === 'number' && Number.isFinite(v);
+  }
+
+  function prefersReducedMotion() {
+    return Boolean(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
   function getTempBand(tempC) {
@@ -277,9 +281,16 @@
           repCode = b.codes[ci];
         }
       }
-      var isDayPart = b.key === 'morning' || b.key === 'day'
-        ? true
-        : (b.key === 'night' ? false : (b.isDays.length ? b.isDays[0] : false));
+      var isDayPart;
+      if (b.isDays.length > 0) {
+        var dayTrueCount = 0;
+        for (var di = 0; di < b.isDays.length; di++) {
+          if (b.isDays[di]) dayTrueCount++;
+        }
+        isDayPart = dayTrueCount * 2 >= b.isDays.length;
+      } else {
+        isDayPart = b.key === 'morning' || b.key === 'day';
+      }
       var maxProb = b.probs.length ? Math.round(Math.max.apply(null, b.probs)) : null;
       var sumMm = b.mms.length ? Math.round(b.mms.reduce(function (a, c) { return a + c; }, 0) * 10) / 10 : null;
       var maxWind = b.winds.length ? Math.round(Math.max.apply(null, b.winds)) : null;
@@ -332,6 +343,23 @@
     if (startIdx >= 24 && isFiniteNum(cur.temperature_2m) && isFiniteNum(hTemps[startIdx - 24])) {
       yesterdayTempDelta = Math.round(cur.temperature_2m - hTemps[startIdx - 24]);
     }
+
+    var recentPrecipMm = 0;
+    var hasRecentPrecipData = false;
+    var rpStart = Math.max(0, startIdx - 12);
+    for (var rp = rpStart; rp <= startIdx && rp < hTimes.length; rp++) {
+      var rpMm = isFiniteNum(hPrecipMm[rp]) ? hPrecipMm[rp] : 0;
+      var rpSnow = isFiniteNum(hSnowCm[rp]) ? hSnowCm[rp] : 0;
+      if (isFiniteNum(hPrecipMm[rp]) || isFiniteNum(hSnowCm[rp])) {
+        hasRecentPrecipData = true;
+      }
+      if (rpMm > 0) {
+        recentPrecipMm += rpMm;
+      } else if (rpSnow > 0) {
+        recentPrecipMm += rpSnow * 0.7;
+      }
+    }
+    recentPrecipMm = hasRecentPrecipData ? Math.round(recentPrecipMm * 10) / 10 : null;
 
     var hourly24 = [];
     var endIdx24 = Math.min(hTimes.length, startIdx + 24);
@@ -468,6 +496,7 @@
         isDay: isFiniteNum(cur.is_day) ? cur.is_day === 1 : true,
         visibilityM: visibilityM,
         precipProb: precipProb,
+        recentPrecipMm: recentPrecipMm,
         uvIndex: uvIndex,
         sunrise: daily[0] ? daily[0].sunrise : '',
         sunset: daily[0] ? daily[0].sunset : '',
@@ -544,18 +573,26 @@
       if (isFiniteNum(val)) {
         var metaItem = POLLUTANT_META[k];
         var assessment = getPollutantAssessment(k, val);
+        var unit = metaItem.unit;
+        var displayVal = Math.round(val * 10) / 10;
+        var normMax = assessment.normMax;
+        if (k === 'co') {
+          unit = 'мг/м³';
+          displayVal = Math.round((val / 1000) * 100) / 100;
+          normMax = 7;
+        }
         components.push({
           key: k,
           label: metaItem.label,
           title: metaItem.title,
           hint: metaItem.hint,
-          unit: metaItem.unit,
-          value: Math.round(val * 10) / 10,
+          unit: unit,
+          value: displayVal,
           level: assessment.level,
           statusLabel: assessment.statusLabel,
           badgeClass: assessment.badgeClass,
           levelClass: assessment.dotClass,
-          normMax: assessment.normMax,
+          normMax: normMax,
           isWithinNorm: assessment.isWithinNorm
         });
       }
@@ -1114,12 +1151,15 @@
     { name: 'Стареющий серп', short: 'Стареющ.' }
   ];
 
-  function getMoonPhase(isoDateOrTime) {
-    var dt = null;
-    if (typeof isoDateOrTime === 'string') {
-      dt = parseIsoDateUtc(isoDateOrTime);
+  function getMoonPhase(isoDateOrTime, utcOffsetSec) {
+    var ms = null;
+    if (typeof isoDateOrTime === 'string' && /T\d{2}:\d{2}/.test(isoDateOrTime)) {
+      ms = parseLocalIsoToUtcMs(isoDateOrTime, utcOffsetSec);
     }
-    var ms = dt ? (dt.getTime() + 12 * 3600 * 1000) : Date.now();
+    if (ms === null) {
+      var dt = typeof isoDateOrTime === 'string' ? parseIsoDateUtc(isoDateOrTime) : null;
+      ms = dt ? (dt.getTime() + 12 * 3600 * 1000) : Date.now();
+    }
     var refNewMoonMs = Date.UTC(2000, 0, 6, 18, 14, 0);
     var synodicMs = 29.53058867 * 86400000;
     var age = (((ms - refNewMoonMs) % synodicMs) + synodicMs) % synodicMs;
@@ -1197,8 +1237,10 @@
     }
 
     // 2. Black ice / freezing rain risk
-    var hasWet = hasPrecipAny || (isFiniteNum(cur.precipProb) && cur.precipProb >= 35);
-    var crossesZero = ((minH <= 0.5 && maxH >= -1.0 && minH < maxH) && hasWet) || (minH <= 0 && maxH >= 0.5);
+    var hasRecentWet = isFiniteNum(cur.recentPrecipMm) && cur.recentPrecipMm >= 0.3;
+    var hasFogMoisture = (cur.weatherCode === 45 || cur.weatherCode === 48) || (isFiniteNum(cur.humidity) && cur.humidity >= 90 && minH <= 0.5);
+    var hasWet = hasPrecipAny || (isFiniteNum(cur.precipProb) && cur.precipProb >= 35) || hasRecentWet || hasFogMoisture;
+    var crossesZero = hasWet && minH <= 0.5 && maxH >= -1.0 && (minH < maxH || (minH <= 0.3 && maxH >= -0.3));
     if (hasFreezing || crossesZero) {
       chips.push({ text: 'Возможна гололедица', tone: 'warn' });
       if (!summaryParts.length) {
@@ -1339,12 +1381,17 @@
     return nums.length % 2 === 1 ? nums[mid] : (nums[mid - 1] + nums[mid]) / 2;
   }
 
-  function modeWmo(codes) {
+  function modeWmo(codes, precipProb) {
+    var list = Array.isArray(codes) ? codes : [];
+    if (isFiniteNum(precipProb) && precipProb >= 50) {
+      var wetCodes = list.filter(function (c) { return isFiniteNum(c) && c >= 51; });
+      if (wetCodes.length) list = wetCodes;
+    }
     var counts = Object.create(null);
     var bestCode = 3;
     var bestCount = 0;
-    for (var i = 0; i < codes.length; i++) {
-      var c = codes[i];
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
       if (!isFiniteNum(c)) continue;
       counts[c] = (counts[c] || 0) + 1;
       if (counts[c] > bestCount || (counts[c] === bestCount && wmoSeverity(c) > wmoSeverity(bestCode))) {
@@ -1357,7 +1404,9 @@
 
   function normalizeExtendedForecast(detRaw, ensRaw, baseDaily6) {
     var byDate = Object.create(null);
-    var detDaysCount = 0;
+    var anchorDate = (Array.isArray(baseDaily6) && baseDaily6[0] && baseDaily6[0].date) ||
+      (detRaw && detRaw.daily && Array.isArray(detRaw.daily.time) && detRaw.daily.time[0]) ||
+      '';
 
     if (detRaw && detRaw.daily && Array.isArray(detRaw.daily.time)) {
       var d = detRaw.daily;
@@ -1376,7 +1425,7 @@
 
       for (var i = 0; i < dTimes.length; i++) {
         var dt = dTimes[i];
-        if (typeof dt !== 'string' || !dt) continue;
+        if (typeof dt !== 'string' || !dt || (anchorDate && dt < anchorDate)) continue;
         var tMax = isFiniteNum(dMax[i]) ? dMax[i] : null;
         var tMin = isFiniteNum(dMin[i]) ? dMin[i] : null;
         var tempAvg = (tMax !== null && tMin !== null) ? (tMin + tMax) / 2 : (tMax !== null ? tMax : tMin);
@@ -1397,17 +1446,14 @@
           source: 'forecast',
           parts: []
         };
-        detDaysCount++;
       }
     }
 
     if (Array.isArray(baseDaily6)) {
       for (var bi = 0; bi < baseDaily6.length; bi++) {
         var bd = baseDaily6[bi];
-        if (!bd || typeof bd.date !== 'string' || !bd.date) continue;
-        var copy = Object.assign({}, bd, { source: 'forecast' });
-        if (!byDate[bd.date]) detDaysCount++;
-        byDate[bd.date] = copy;
+        if (!bd || typeof bd.date !== 'string' || !bd.date || (anchorDate && bd.date < anchorDate)) continue;
+        byDate[bd.date] = Object.assign({}, bd, { source: 'forecast' });
       }
     }
 
@@ -1424,7 +1470,7 @@
 
       for (var ei = 0; ei < eTimes.length; ei++) {
         var eDate = eTimes[ei];
-        if (typeof eDate !== 'string' || !eDate || byDate[eDate]) continue;
+        if (typeof eDate !== 'string' || !eDate || (anchorDate && eDate < anchorDate) || byDate[eDate]) continue;
 
         var eMaxVals = [];
         maxKeys.forEach(function (k) { if (Array.isArray(ed[k]) && isFiniteNum(ed[k][ei])) eMaxVals.push(ed[k][ei]); });
@@ -1457,7 +1503,7 @@
           tempMin: mMin,
           tempMax: mMax,
           tempAvg: mAvg,
-          weatherCode: eCodeVals.length ? modeWmo(eCodeVals) : 3,
+          weatherCode: eCodeVals.length ? modeWmo(eCodeVals, mProb) : 3,
           sunrise: '',
           sunset: '',
           daylightSec: null,
@@ -1475,10 +1521,11 @@
 
     var sortedDates = Object.keys(byDate).sort().slice(0, 30);
     var days = sortedDates.map(function (dt) { return byDate[dt]; });
+    var detDaysCount = days.filter(function (d) { return d.source === 'forecast'; }).length;
     return {
       days: days,
       totalDays: days.length,
-      detDaysCount: Math.min(detDaysCount, days.length),
+      detDaysCount: detDaysCount,
       hasEnsemble: hasEnsemble
     };
   }
@@ -1526,6 +1573,8 @@
     WMO_MAP: WMO_MAP,
     AQI_LEVELS: AQI_LEVELS,
     POLLUTANT_META: POLLUTANT_META,
+    isFiniteNum: isFiniteNum,
+    prefersReducedMotion: prefersReducedMotion,
     getTempBand: getTempBand,
     getWmoMeta: getWmoMeta,
     extractHHMM: extractHHMM,

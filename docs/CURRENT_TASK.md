@@ -1,38 +1,38 @@
-# 📋 Контракт текущей задачи (`CURRENT_TASK.md`): SkyCast (`v1.6.0`)
+# 📋 Контракт текущей задачи (`CURRENT_TASK.md`): SkyCast (`v1.6.1`)
 
 - **Каталог**: `D:\Antigravity\git\Weather`
 - **Репозиторий / Ветка**: `thathouroff-create/Weather` @ `main`
 - **Live URL**: `https://thathouroff-create.github.io/Weather/`
-- **Уровень (`Tier`)**: `Tier M (Feature / Bugfix)` | **Профиль**: `PWA`
-- **Попытка (`Attempt`)**: `1 / 2`
+- **Уровень (`Tier`)**: `Tier M (Feature/Bugfix)` | **Профиль**: `PWA`
+- **Попытка (`Attempt`)**: `2 / 2`
 
 ## 1. Дословная цель пользователя
-> "Давай применяем все улучшения. Используй web teamwork"
+> "Да давай применим все корректировки. Используй web teamwork"
 
 ## 2. Затрагиваемые файлы и Контракт API/DOM
-- **Файлы**: `VERSION`, `sw.js`, `index.html`, `manifest.json`, `.gitignore`, `.github/workflows/sync-icons.yml`, `css/app.css`, `js/core.js`, `js/icons.js`, `js/storage.js`, `js/api.js`, `js/chart.js`, `js/radar.js`, `js/app.js`, `CHANGELOG.md`, `ROADMAP.md`, `README.md`, `docs/SPEC.md`, `docs/ADR.md`, `tests/weather.test.html`.
-- **Новые `#id`**: `#briefing-outfit`, `#solar-live-reset`, `#radar-open-btn`, `#radar-modal`, `#radar-modal-close`, `#radar-modal-ok`, `#radar-canvas`, `#radar-play-btn`, `#radar-slider`, `#radar-time-label`, `#radar-zoom-in`, `#radar-zoom-out`, `#radar-status`.
-- **Публичные API**:
-  - `SkyCast.Core`: `APP_VERSION = '1.6.0'`, `FALLBACK_LOCATION_NAME = 'Моё местоположение'`, `buildOutfitAdvice(weather, aqi)`, `normalizeOpenMeteo` (`past_days=1` -> `current.yesterdayTempDelta`, `pressureTrend` 24/7).
-  - `SkyCast.Storage`: `KEYS.MONTHLY = 'skycast_v2_monthly'`, `cacheMonthly(key, data)`, `getCachedMonthly(key)`, `isValidCachedWeather` (bounds + elements), Haversine `citiesMatch` (`<= 5.5 km`).
-  - `SkyCast.Api`: `fetchWeather` (`past_days=1`), `fetchJson` (`credentials: 'omit'`).
-  - `SkyCast.Icons`: `createSolarArc` (fix 359° twilight wrap), lazy `<linearGradient>`, remove `createSolarOrbit`.
-  - `SkyCast.Radar` (`js/radar.js`, lazy): `open(city, isDark)`, `close()`, `setTheme(isDark)`, `latLonToTile(lat, lon, zoom)`.
+- **Файлы**: `VERSION`, `sw.js`, `index.html`, `manifest.json`, `icons/apple-touch-icon.png`, `css/app.css`, `js/theme-init.js`, `js/core.js`, `js/icons.js`, `js/storage.js`, `js/api.js`, `js/chart.js`, `js/radar.js`, `js/app.js`, `.github/workflows/ci.yml`, `.github/workflows/sync-icons.yml`, `CHANGELOG.md`, `ROADMAP.md`, `README.md`, `docs/SPEC.md`, `docs/ADR.md`, `tests/weather.test.html`.
+- **Публичные сигнатуры / `#id` / `data-*`**:
+  - `SkyCast.Core`: `APP_VERSION = '1.6.1'`, `isFiniteNum(v)`, `prefersReducedMotion()`, `normalizeOpenMeteo` (`current.recentPrecipMm`), `buildWeatherBriefing` (dry zero-cross fix), `buildDayParts` (`isDay` majority vote), `normalizeAqi` (`CO` в `мг/м³`, `normMax: 7`; `getPollutantAssessment('co', ugM3)` в `мкг/м³`), `normalizeExtendedForecast` (`detDaysCount`, wet `modeWmo`), `getMoonPhase(iso, utcOffsetSec)`.
+  - `SkyCast.Storage`: `isValidCachedAqi(aqi)`, `upgradeCoordinateFavorite` (вкл. `"Moscow"` → `"Москва"`).
+  - `SkyCast.Radar`: `ALLOWED_RADAR_HOSTS` + `/^\/v2\/radar\/[A-Za-z0-9_\/-]+$/`, split LRU `baseTileCache` (64) / `radarTileCache` (240) + next-frame preload, dynamic `minOx..maxOx`/`minOy..maxOy`.
+  - `SkyCast.Chart`: pointer drag-scrubbing (`pointerdown`/`pointermove`/`pointerup`/`pointercancel`).
+  - `js/theme-init.js`: pre-CSS `<head>` bootstrap темы и `meta[name="theme-color"]`.
 
 ## 3. Критерии приёмки (`Delta-AC`) и Non-Goals
 | ID | Сценарий | Проверка |
 | :--- | :--- | :--- |
-| **AC-1** | SW: нет релоада при `hadController=false`; `{ updateViaCache: 'none' }`; тихий авто-рефреш >15 мин | `tests/*.test.html` + код |
-| **AC-2** | 3D Солнце: нет 359° дуги на рассвете/закате; 24ч time-scrubber + `#solar-live-reset` | `tests/*.test.html` + CDP |
-| **AC-3** | `past_days=1`: вчерашняя дельта, ночной тренд давления, точный `crossesZero`, совет `#briefing-outfit` | `tests/*.test.html` |
-| **AC-4** | Safe-area в landscape (`>=640px`), `90dvh`/`42dvh`, фокус чипов, тапы 40–44px, `#main-card` в `390×720` | `verify_web.ps1 -Mode Full` |
-| **AC-5** | Офлайн 30д (`cacheMonthly`), ленивый радар (`#radar-modal`, OSM+RainViewer), `no-referrer`, тема без перерендера DOM, доки `v1.6.0` | `verify_web.ps1` + PNG осмотр |
-- **Non-Goals**: 0 внешних CDN, 0 inline `style=`/`innerHTML`, 0 регрессий на `320px–1440px` @ `135%`.
+| **AC-1** | `VERSION=1.6.1`, `?v=1.6.1` (CSS/JS/lazy `radar.js`), `API_CACHE_NAME='skycast-api-v1'`, `sw.js` `CACHE_NAME` match + HTML version guard, `js/theme-init.js` (0 FOUC), opaque `apple-touch-icon.png` (180×180), `manifest.json` | `verify_web.ps1` + `tests/*.test.html` |
+| **AC-2** | Сухой переход 0° не даёт гололедицу; `updateSolarLive` по дате; `buildDayParts` majority `is_day`; `CO` в `мг/м³`; точный `detDaysCount`/`modeWmo`/`getMoonPhase` | `tests/*.test.html` |
+| **AC-3** | `pendingCity`/`pendingQuery` в `retryCurrent()`/`online`; `isLocating` на `#geo-btn` + cleanup `#forecast-source-note`; `favLastFetchedAt` после успеха; `24ч` не сбрасывает `30д` | `tests/*.test.html` + код |
+| **AC-4** | `isValidCachedAqi` от битого `localStorage`; валидация `host`/`frame.path` в `radar.js`; локальный `<= 4 км` до внешнего геокодера; `maxlength="80"` | `tests/*.test.html` + код |
+| **AC-5** | GPU `transform: translate3d` для `.fx-rain`/`.fx-snow` + `is-tab-hidden`; split cache + dynamic bounds в `radar.js`; `lastSolarSig`; `preconnect` AQI; drag `#tempChart`; `320px@135%` 1-row header + grid `.mini-cards`; tap `>=36px`; rounded `:focus-visible`; `scrollIntoView` + `is-compact-vp`; `body.modal-open` | `verify_web.ps1 -Mode Full` + PNG |
+| **AC-6** | Изоляция `localStorage` в тестах; CI `?v=` + headless Chrome; `sync-icons.yml`; актуальные `README`/`CHANGELOG`/`ROADMAP`/`SPEC`/`ADR` | `ci.yml` + `verify_web.ps1` |
+- **Non-Goals**: 0 внешних CDN, 0 inline `style=`/`innerHTML`, 0 `el.style.*` мутаций.
 
 ## 4. Статусы шлюзов
-| Шлюз | Вердикт | Заметки |
+| Шлюз | Вердикт | Заметки / Блокеры |
 | :--- | :--- | :--- |
-| `verify_web.ps1` (`.qa_artifacts/verify_report.json`) | `PASSED` | `VERIFY_WEB: PASSED` (0 blockers, 158/158 tests, 135% zoom) |
-| `web_sdet_breaker` (`tests/` + PNG осмотр) | `PASSED` | `SDET_GATE: PASSED` (158/158, 5 PNG проверены) |
-| `web_auditor` (Read-Only Код + AppSec + UX) | `LGTM` | `AUDIT: LGTM` (AC-1..AC-5, AppSec, CSP, SW, math) |
-| `deploy_github_tree.ps1` (Live SHA-256) | `IN_PROGRESS` | `main` -> `thathouroff-create.github.io/Weather/` |
+| `verify_web.ps1` (`.qa_artifacts/verify_report.json`) | `PASSED` | `VERIFY_WEB: PASSED` (0 blockers, 0 warnings, 175/175 tests, 135% zoom) |
+| `web_sdet_breaker` (`tests/` + PNG осмотр) | `PASSED` | `SDET_GATE: PASSED` (175/175, 6 PNG проверены) |
+| `web_auditor` (Read-Only Код + AppSec + UX) | `LGTM` | `AUDIT: LGTM` (AC-1..AC-6, AppSec, CSP, SW, math) |
+| `deploy_github_tree.ps1` (Live SHA-256) | `PENDING` | — |

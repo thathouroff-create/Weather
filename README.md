@@ -13,7 +13,7 @@
   <p>
     <a href="https://thathouroff-create.github.io/Weather/"><strong>Открыть SkyCast онлайн</strong></a>
     ·
-    <a href="CHANGELOG.md">История изменений (v1.6.0)</a>
+    <a href="CHANGELOG.md">История изменений (v1.6.1)</a>
     ·
     <a href="ROADMAP.md">Дорожная карта</a>
     ·
@@ -29,14 +29,14 @@
 
 | Параметр | Значение |
 | :--- | :--- |
-| **Версия** | `v1.6.0` ([`VERSION`](VERSION)) |
+| **Версия** | `v1.6.1` ([`VERSION`](VERSION)) |
 | **Стек** | Vanilla HTML5, CSS3, ES6+ (классические IIFE-модули `window.SkyCast.*`) |
 | **Внешние зависимости / CDN** | **0** — системные шрифты, локальные SVG и собственный `<canvas>` |
 | **API-ключи** | **Не требуются** (Open-Meteo, RainViewer, BigDataCloud, Photon, OpenStreetMap) |
 | **Единицы измерения** | Метрическая система (`°C`, `м/с`, `мм рт.ст.`, `км`) |
 | **Безопасность** | Strict CSP без `'unsafe-inline'`, 0 динамического `innerHTML`, 0 `style=` |
 | **Доступность и адаптив** | WCAG 2.1 AA (`>= 4.5:1`), `320px–1440px` @ `135%`, разрешённый зум, `safe-area-inset-*` |
-| **Автотесты** | **172** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
+| **Автотесты** | **170+** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
 
 ---
 
@@ -52,7 +52,7 @@
 
 ### 📈 Интерактивный HiDPI-график ([`js/chart.js`](js/chart.js))
 - Три режима на одном полотне: **24 часа** (температура + столбики вероятности/интенсивности осадков), **6 дней** и **30 дней** (кривые днём/ночью).
-- Выбор точки кликом, тапом или стрелками клавиатуры (`←` / `→`), плавная направляющая без мерцания и умная раскладка подписей оси X с защитой от наложений на узких экранах (`320px+`).
+- **Интерактивный график ([`js/chart.js`](js/chart.js))**: выбор точки кликом, тапом, перетаскиванием (pointer drag-scrubbing) или стрелками клавиатуры (`←` / `→`), плавная направляющая без мерцания и умная раскладка подписей оси X с защитой от наложений на узких экранах (`320px+`).
 
 ### ☀️ 3D-сфера Солнца, 24ч скраббер и астрономия (NOAA / Jean Meeus)
 - **360° небесная сфера в реальном времени** (обновление каждые 30 секунд): ортографическая проекция суточной орбиты Солнца для текущей широты и сезона, мини-Земля с реальным терминатором день/ночь, горизонт (`В` / `З`), высота над горизонтом (`°`), азимут и фаза сумерек.
@@ -61,7 +61,7 @@
 - **Полярная ночь и полярный день**: корректное скрытие фиктивных `00:00 | 00:00` и автоматический астрономический расчёт даты первого восхода или первого заката (например, *«Полярная ночь · первый восход 11 янв (через 15 дней)»*).
 
 ### 🌧 Интерактивный радар осадков ([`js/radar.js`](js/radar.js))
-- Кнопка **«Радар»** рядом с вкладками графика лениво подгружает модуль `js/radar.js` и открывает модальное окно с картой OpenStreetMap (3×3 тайла Web Mercator) и анимированными кадрами осадков **RainViewer** (`Play/Pause`, слайдер времени, зум `5–8`, Dark/Light темы и честный офлайн-статус).
+- Кнопка **«Радар»** рядом с вкладками графика лениво подгружает модуль `js/radar.js` и открывает модальное окно с картой OpenStreetMap (динамическая сетка тайлов Web Mercator по размеру окна просмотра) и анимированными кадрами осадков **RainViewer** (`Play/Pause`, слайдер времени, зум `5–8`, Dark/Light темы и честный офлайн-статус).
 
 ### 🌬 Качество воздуха (AQI)
 - Европейский индекс качества воздуха (включая корректную обработку `0`) с рекомендацией по прогулкам и цветовой легендой.
@@ -74,7 +74,7 @@
 ### 🎨 Темы, атмосфера и автономность
 - **Тёмная и светлая темы** с автоопределением системной темы (`prefers-color-scheme`) и синхронизацией `<meta name="theme-color">`.
 - **Атмосферные эффекты**: температурная цветовая аура (`data-temp-band`), бесшовные слои дождя, снега, облаков, тумана, грозы и локальные анимированные SVG-иконки.
-- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.6.0`) кэширует всю статику и до 40 ответов погодных API (без двойной перезагрузки при первом визите и с тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч).
+- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.6.1`) кэширует всю статику и до 40 ответов погодных API в `skycast-api-v1` (без двойной перезагрузки при первом визите, с проверкой версии HTML при записи кэша и тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч).
 
 ---
 
@@ -95,44 +95,47 @@
 Weather/
 ├── index.html                  # Семантическая разметка, строгий CSP и PWA-метатеги
 ├── manifest.json               # Web App Manifest, maskable-иконки и shortcuts (#geo, #search)
-├── sw.js                       # Service Worker (APP_VERSION 1.6.0, network-first navigate)
-├── VERSION                     # Единый источник SemVer (1.6.0)
+├── sw.js                       # Service Worker (APP_VERSION 1.6.1, skycast-api-v1, HTML guard)
+├── VERSION                     # Единый источник SemVer (1.6.1)
 ├── CHANGELOG.md                # Подробная история релизов
 ├── ROADMAP.md                  # Дорожная карта проекта
 ├── css/
-│   └── app.css                 # Темы Dark/Light, погодные слои, WCAG AA, 16 углов ветра
+│   └── app.css                 # Темы Dark/Light, GPU-погодные слои, WCAG AA, 16 углов ветра
 ├── js/
+│   ├── theme-init.js           # Pre-CSS инициализация темы и theme-color (0 FOUC)
 │   ├── core.js                 # Чистое ядро: WMO, нормализация, AQI, астрономия NOAA, брифинг
 │   ├── icons.js                # Процедурные SVG-иконки погоды, Луны и 3D-сферы Солнца
 │   ├── storage.js              # Валидируемый localStorage с миграцией, TTL/LRU и авто-лечением имён
 │   ├── api.js                  # Open-Meteo и каскад обратного геокодинга с AbortController
-│   ├── chart.js                # HiDPI <canvas> график (24ч / 6д / 30д) и раскладка оси X
-│   ├── radar.js                # Ленивый радар осадков (OSM Web Mercator + RainViewer)
+│   ├── chart.js                # HiDPI <canvas> график (24ч / 6д / 30д) с drag-scrubbing
+│   ├── radar.js                # Ленивый радар осадков (OSM Web Mercator + RainViewer, split LRU)
 │   └── app.js                  # UI-контроллер, event delegation, жесты и жизненный цикл PWA
 ├── icons/
 │   ├── icon.svg                # Эталонная векторная иконка
 │   ├── icon-maskable.svg       # Maskable-иконка для адаптивных лаунчеров
+│   ├── apple-touch-icon.png    # Непрозрачная PNG 180×180 для iOS Safari
 │   ├── icon-192.png            # PNG 192×192 (генерируется в CI)
 │   ├── icon-512.png            # PNG 512×512 (генерируется в CI)
 │   ├── icon-maskable-192.png   # Maskable PNG 192×192 (для WebAPK)
 │   └── icon-maskable-512.png   # Maskable PNG 512×512 (для WebAPK)
 ├── tests/
-│   └── weather.test.html       # 172 unit- и black-box теста в браузере
+│   └── weather.test.html       # 170+ unit- и black-box тестов в браузере
 ├── docs/
+│   ├── CURRENT_TASK.md         # Контракт текущей задачи и критерии приёмки
 │   ├── SPEC.md                 # Спецификация и критерии приёмки AC-1..AC-12
-│   └── ADR.md                  # Архитектурные решения
+│   └── ADR.md                  # Архитектурные решения (ADR-001..ADR-009)
 └── .github/workflows/
-    ├── ci.yml                  # CI-шлюз: паритет SemVer, синтаксис JS, CSP, CSS и ассеты
-    └── sync-icons.yml          # Автогенерация PNG и maskable PNG из SVG
+    ├── ci.yml                  # CI-шлюз: паритет SemVer/?v=, синтаксис JS, CSP, CSS и Chrome-тесты
+    └── sync-icons.yml          # Автогенерация PNG, maskable PNG и apple-touch-icon из SVG
 ```
 
 ---
 
 ## 🛡 Безопасность, приватность и доступность
 
-- **Strict CSP**: запрещены `'unsafe-inline'`, `eval`, `object-src`, `base-uri` и `form-action`; разрешены только проверенные домены Open-Meteo, BigDataCloud, Photon и OpenStreetMap в `connect-src`.
+- **Strict CSP**: запрещены `'unsafe-inline'`, `eval`, `object-src`, `base-uri` и `form-action`; разрешены только проверенные домены Open-Meteo, RainViewer, BigDataCloud, Photon и OpenStreetMap в `connect-src` / `img-src`.
 - **Чистый DOM**: 0 динамических вставок через `innerHTML` и 0 inline-атрибутов `style=`.
-- **Приватность геолокации**: координаты округляются до 3 знаков после запятой (`~110 м`) перед отправкой в API и кэшированием, никаких трекеров и телеметрии нет.
+- **Приватность геолокации**: перед обращением к внешнему обратному геокодеру выполняется локальная проверка ближайших сохранённых городов (`<= 4 км`), а координаты всех внешних запросов округляются до 3 знаков после запятой (`~110 м`), никаких трекеров и телеметрии нет.
 - **WCAG 2.1 AA**: контраст текста и бейджей AQI `>= 4.5:1`, полноценная клавиатурная навигация (`ARIA 1.2 Combobox`, `Focus Trap` и возврат фокуса в модальном окне), поддержка `prefers-reduced-motion` и масштабирования экрана.
 
 ---
@@ -147,8 +150,8 @@ python -m http.server 8080
 # Автотесты:  http://localhost:8080/tests/weather.test.html
 ```
 
-- **GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))**: при каждом `push` в `main` и `pull_request` автоматически проверяет паритет версий (`VERSION`, `sw.js`, `js/core.js`, `index.html`), синтаксис всех JS-файлов, целостность `css/app.css`, строгий CSP и наличие всех файлов из `STATIC_ASSETS` и `manifest.json`.
-- **Локальные шлюзы проверки** (в среде разработки): `web_sast_scan.ps1`, `audit_pwa.ps1`, `pwa_collision_check.ps1` (`320px`, `375px`, `320px@135%`), `run_web_tests.ps1` (`172/172 PASS`) и `publish_web_check.ps1`.
+- **GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))**: при каждом `push` в `main` и `pull_request` автоматически проверяет паритет версий и `?v=` (`VERSION`, `sw.js`, `js/core.js`, `index.html`), синтаксис всех JS-файлов, целостность `css/app.css`, строгий CSP, наличие всех файлов из `STATIC_ASSETS` / `manifest.json` и прогон автотестов `tests/weather.test.html` в headless Chrome.
+- **Локальные шлюзы проверки** (в среде разработки): `verify_web.ps1 -Mode Full` (SAST, PWA-аудит, multi-viewport рендер `320px`, `375px`, `320px@135%`, `768px`, `1440px` и headless Chrome тесты) и детерминированная публикация через `deploy_github_tree.ps1`.
 
 ---
 

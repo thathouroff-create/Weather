@@ -143,7 +143,7 @@
   }
 
   async function searchCities(query, opts) {
-    var q = typeof query === 'string' ? query.trim() : '';
+    var q = typeof query === 'string' ? query.trim().slice(0, 80) : '';
     if (q.length < 2) return [];
     var options = opts || {};
     var url = 'https://geocoding-api.open-meteo.com/v1/search?name=' +

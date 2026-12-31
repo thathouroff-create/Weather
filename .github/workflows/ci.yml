@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@11d560a326750d5838078e36cf38b85af677262 # v4
 
       - name: Verify SemVer parity, JS syntax, CSP, CSS integrity & PWA assets
         run: |
@@ -46,6 +46,12 @@ jobs:
             }
             if (/\sstyle\s*=/i.test(html)) fail("Inline style= attribute detected in index.html");
 
+            const htmlVerMatches = [...html.matchAll(/(?:src|href)=["\x27]([^"\x27]+\?v=([^"\x27]+))["\x27]/g)];
+            if (htmlVerMatches.length < 8) fail("Expected versioned CSS/JS tags in index.html");
+            for (const m of htmlVerMatches) {
+              if (m[2] !== ver) fail("index.html ?v= mismatch on " + m[1] + " (expected " + ver + ")");
+            }
+
             const jsFiles = ["sw.js", ...fs.readdirSync("js").filter((f) => f.endsWith(".js")).map((f) => path.join("js", f))];
             for (const f of jsFiles) {
               const code = fs.readFileSync(f, "utf8");
@@ -56,10 +62,34 @@ jobs:
             if (!assetMatch) fail("STATIC_ASSETS not found in sw.js");
             const assets = [...assetMatch[1].matchAll(/[\x27"]([^"\x27]+)[\x27"]/g)].map((m) => m[1]);
             for (const a of assets) {
-              if (!fs.existsSync(a.replace(/^\.\//, ""))) fail("Missing STATIC_ASSETS file: " + a);
+              const clean = a.replace(/^\.\//, "").replace(/\?.*$/, "");
+              if (!fs.existsSync(clean)) fail("Missing STATIC_ASSETS file: " + a);
+              if (a.includes("?v=") && !a.endsWith("?v=" + ver)) {
+                fail("sw.js ?v= mismatch on " + a + " (expected " + ver + ")");
+              }
             }
             for (const ic of man.icons || []) {
               if (!fs.existsSync(ic.src.replace(/^\.\//, ""))) fail("Missing manifest icon: " + ic.src);
             }
             console.log("CI_OK: v" + ver + " (" + jsFiles.length + " JS, " + assets.length + " SW assets, CSS " + css.length + " bytes)");
+          '
+
+      - name: Run headless Chrome unit & DOM tests
+        run: |
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          SRV_PID=$!
+          trap 'kill $SRV_PID 2>/dev/null || true' EXIT
+          sleep 1
+          DOM_OUT=$(google-chrome --headless=new --no-sandbox --virtual-time-budget=5000 --dump-dom "http://127.0.0.1:8765/tests/weather.test.html")
+          echo "$DOM_OUT" | node -e '
+            const fs = require("fs");
+            const dom = fs.readFileSync(0, "utf8");
+            const m = dom.match(/<pre[^>]*id="result"[^>]*>([\s\S]*?)<\/pre>/i);
+            if (!m) { console.error("FAIL: #result not found in test DOM"); process.exit(1); }
+            const summary = m[1].trim();
+            console.log(summary);
+            if (!/PASS=\d+/.test(summary) || !/FAIL=0\b/.test(summary)) {
+              console.error("FAIL: Test suite failed or incomplete:", summary);
+              process.exit(1);
+            }
           '

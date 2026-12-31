@@ -3,6 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <title>SkyCast Weather PWA Unit &amp; Black-Box Test Suite</title>
+  <script>
+    window.__snapshotLocalStorage = function () {
+      var snap = {};
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (k !== null) snap[k] = localStorage.getItem(k);
+        }
+      } catch (e) {}
+      return snap;
+    };
+    window.__restoreLocalStorage = function (snap) {
+      try {
+        var keys = [];
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (k !== null) keys.push(k);
+        }
+        keys.forEach(function (k) {
+          if (!Object.prototype.hasOwnProperty.call(snap, k)) {
+            localStorage.removeItem(k);
+          }
+        });
+        Object.keys(snap).forEach(function (k) {
+          localStorage.setItem(k, snap[k]);
+        });
+      } catch (e) {}
+    };
+    window.__initialLocalStorageSnap = window.__snapshotLocalStorage();
+  </script>
   <script src="../js/core.js"></script>
   <script src="../js/icons.js"></script>
   <script src="../js/storage.js"></script>
@@ -33,6 +63,9 @@
       var Storage = window.SkyCast.Storage;
       var Api = window.SkyCast.Api;
       var Chart = window.SkyCast.Chart;
+      var snapshotLocalStorage = window.__snapshotLocalStorage;
+      var restoreLocalStorage = window.__restoreLocalStorage;
+      var initialSnap = window.__initialLocalStorageSnap || snapshotLocalStorage();
 
       // ---- 1. Core WMO mapping ----
       assert('WMO 0 day -> clear-day/clear', Core.getWmoMeta(0, true).icon === 'clear-day' && Core.getWmoMeta(0, true).effect === 'clear');
@@ -363,24 +396,29 @@
         Core.getPollutantAssessment('co', 843).isWithinNorm === true &&
         Core.getPollutantAssessment('co', 12000).isWithinNorm === false
       );
-      assert('Storage favorites add/match/remove round-trip', (function () {
-        var city = { name: 'Казань', country: 'Россия', lat: 55.79, lon: 49.12 };
-        Storage.addFavorite(city);
-        var added = Storage.isFavorite(city);
-        Storage.removeFavorite(city);
-        return added && !Storage.isFavorite(city);
-      })());
-      assert('Storage rejects invalid coordinates in addFavorite', (function () {
-        var before = Storage.getFavorites().length;
-        Storage.addFavorite({ name: 'Bad', lat: 999, lon: 0 });
-        return Storage.getFavorites().length === before;
-      })());
-      assert('Storage saveSettings rejects invalid theme', (function () {
-        Storage.saveSettings({ theme: 'neon' });
-        var t = Storage.getSettings().theme;
-        Storage.saveSettings({ theme: 'dark' });
-        return t === 'dark' || t === 'light';
-      })());
+      var sec5Snap = snapshotLocalStorage();
+      try {
+        assert('Storage favorites add/match/remove round-trip', (function () {
+          var city = { name: 'Казань', country: 'Россия', lat: 55.79, lon: 49.12 };
+          Storage.addFavorite(city);
+          var added = Storage.isFavorite(city);
+          Storage.removeFavorite(city);
+          return added && !Storage.isFavorite(city);
+        })());
+        assert('Storage rejects invalid coordinates in addFavorite', (function () {
+          var before = Storage.getFavorites().length;
+          Storage.addFavorite({ name: 'Bad', lat: 999, lon: 0 });
+          return Storage.getFavorites().length === before;
+        })());
+        assert('Storage saveSettings rejects invalid theme', (function () {
+          Storage.saveSettings({ theme: 'neon' });
+          var t = Storage.getSettings().theme;
+          Storage.saveSettings({ theme: 'dark' });
+          return t === 'dark' || t === 'light';
+        })());
+      } finally {
+        restoreLocalStorage(sec5Snap);
+      }
 
       // ---- 6. SVG Weather, Astro & UI Icons ----
       var iconEl = Icons.createWeatherIcon('snow', 'Снег');
@@ -488,6 +526,7 @@
       assert('safeUrl allows https:', Core.safeUrl('https://open-meteo.com/') === 'https://open-meteo.com/');
 
       // ---- 8. Storage resilience, schema validation, legacy cleanup & bounds ----
+      var sec8Snap = snapshotLocalStorage();
       try {
         localStorage.setItem(Storage.KEYS.FAV, '{corrupted_json');
         assert('Corrupted favorites return empty array', Array.isArray(Storage.getFavorites()) && Storage.getFavorites().length === 0);
@@ -515,14 +554,22 @@
         assert('Cache bounded to MAX_CACHE_CITIES (5)', Object.keys(cacheObj.entries).length <= Storage.MAX_CACHE_CITIES, String(Object.keys(cacheObj.entries).length));
       } catch (e) {
         assert('Storage tests ran without exception', false, e.message);
+      } finally {
+        restoreLocalStorage(sec8Snap);
       }
 
       // ---- 9. Live DOM, A11y & PWA contract in iframe ----
       var frame = document.getElementById('appFrame');
-      frame.addEventListener('load', function () {
-        setTimeout(function () {
-          var doc = frame.contentDocument;
-          var win = frame.contentWindow;
+      var iframeTestsStarted = false;
+      var pollDeadline = Date.now() + 2500;
+
+      function runIframeSuite() {
+        if (iframeTestsStarted) return;
+        iframeTestsStarted = true;
+        var doc = frame.contentDocument;
+        var win = frame.contentWindow;
+        var asyncTasks = [];
+        try {
           assert('Document loaded with SkyCast title', /SkyCast/i.test(doc.title), doc.title);
 
           var csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]');
@@ -696,17 +743,19 @@
             nomVil && nomVil.name === 'Боброво' && Api.parseNominatimReverse({ address: {}, name: '55.70, 37.81' }) === null
           );
 
-          var savedFavSnap = localStorage.getItem(Storage.KEYS.FAV);
-          localStorage.setItem(Storage.KEYS.FAV, JSON.stringify([
-            { name: '55.70, 37.81', country: '', lat: 55.70, lon: 37.81 },
-            { name: 'Нью-Йорк', country: 'США', lat: 40.71, lon: -74.01 }
-          ]));
-          var upgradedFavs = Storage.upgradeCoordinateFavorite(55.705, 37.812, 'Москва', 'Россия');
-          if (savedFavSnap === null) localStorage.removeItem(Storage.KEYS.FAV);
-          else localStorage.setItem(Storage.KEYS.FAV, savedFavSnap);
-          assert('Storage.upgradeCoordinateFavorite auto-heals coordinate-named favorites',
-            upgradedFavs.length === 2 && upgradedFavs[0].name === 'Москва' && upgradedFavs[0].country === 'Россия' && upgradedFavs[1].name === 'Нью-Йорк'
-          );
+          var savedFavSnap = snapshotLocalStorage();
+          try {
+            localStorage.setItem(Storage.KEYS.FAV, JSON.stringify([
+              { name: '55.70, 37.81', country: '', lat: 55.70, lon: 37.81 },
+              { name: 'Нью-Йорк', country: 'США', lat: 40.71, lon: -74.01 }
+            ]));
+            var upgradedFavs = Storage.upgradeCoordinateFavorite(55.705, 37.812, 'Москва', 'Россия');
+            assert('Storage.upgradeCoordinateFavorite auto-heals coordinate-named favorites',
+              upgradedFavs.length === 2 && upgradedFavs[0].name === 'Москва' && upgradedFavs[0].country === 'Россия' && upgradedFavs[1].name === 'Нью-Йорк'
+            );
+          } finally {
+            restoreLocalStorage(savedFavSnap);
+          }
 
           var cspMeta = doc.querySelector('meta[http-equiv="Content-Security-Policy"]');
           var cspContent = cspMeta ? cspMeta.getAttribute('content') : '';
@@ -1012,7 +1061,7 @@
           );
 
           // 10g. Storage.cacheMonthly / getCachedMonthly: round-trip, 12h TTL, max 3 eviction, corrupted JSON
-          var savedMonthlySnap = localStorage.getItem(Storage.KEYS.MONTHLY);
+          var savedMonthlySnap = snapshotLocalStorage();
           try {
             localStorage.removeItem(Storage.KEYS.MONTHLY);
             var sampleMonthly = { days: [{ date: '2026-12-26', tempMax: 1, tempMin: -3 }], totalDays: 1, detDaysCount: 1, hasEnsemble: false };
@@ -1050,8 +1099,7 @@
               Storage.getCachedMonthly('any') === null
             );
           } finally {
-            if (savedMonthlySnap === null) localStorage.removeItem(Storage.KEYS.MONTHLY);
-            else localStorage.setItem(Storage.KEYS.MONTHLY, savedMonthlySnap);
+            restoreLocalStorage(savedMonthlySnap);
           }
 
           // 10h. SkyCast.Radar.latLonToTile + lazy loading verification
@@ -1069,7 +1117,7 @@
             !doc.querySelector('script[src*="radar.js"]')
           );
 
-          // 10i. Security, Unicode & v1.6.0 Iframe DOM Contract
+          // 10i. Security, Unicode & v1.6.1 Iframe DOM Contract
           var xssPayload = '"><img src=x onerror=alert(1)>';
           var escXss = Core.esc(xssPayload);
           var unicodeCity = 'Йошкар-Ола · ☀️';
@@ -1079,9 +1127,9 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.6.0 and footer displays v1.6.0',
-            Core.APP_VERSION === '1.6.0' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.6.0') !== -1)
+          assert('Core.APP_VERSION === 1.6.1 and footer displays v1.6.1',
+            Core.APP_VERSION === '1.6.1' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.6.1') !== -1)
           );
 
           assert('CSP allows RainViewer & OSM tile/API hosts',
@@ -1135,27 +1183,290 @@
             themeBefore + '->' + themeMid + '->' + themeAfter
           );
 
-          fetch('../manifest.json')
-            .then(function (r) { return r.json(); })
-            .then(function (man) {
-              assert('manifest.json short_name <= 8', Boolean(man.short_name && man.short_name.length <= 8), man.short_name);
-              assert('manifest.json has id, scope & shortcuts', Boolean(man.id && man.scope && Array.isArray(man.shortcuts) && man.shortcuts.length >= 2));
-              assert('manifest.json declares >= 5 icons including maskable PNGs',
-                Array.isArray(man.icons) &&
-                man.icons.some(function (i) { return i.src === 'icons/icon-maskable-192.png' && i.purpose === 'maskable'; }) &&
-                man.icons.some(function (i) { return i.src === 'icons/icon-maskable-512.png' && i.purpose === 'maskable'; })
-              );
-              assert('manifest.json separates any & maskable purposes', man.icons.every(function (i) { return i.purpose !== 'any maskable'; }));
-            })
-            .catch(function (e) { assert('manifest.json fetchable & valid JSON', false, e.message); })
-            .finally(function () {
-              var pre = document.createElement('pre');
-              pre.id = 'result';
-              pre.textContent = 'TOTAL=' + (pass + fail) + ' PASS=' + pass + ' FAIL=' + fail + (lines.length ? '\n' + lines.join('\n') : '');
-              document.body.appendChild(pre);
-            });
-        }, 700);
-      });
+          // ---- 11. v1.6.1 Adversarial Unit & Black-Box Tests (AC-1..AC-6) ----
+
+          // 11a. AC-2: buildWeatherBriefing dry vs wet/recent-precip zero-crossing
+          var dryZeroCrossWeather = {
+            current: { temp: -3, weatherCode: 0, precipProb: 0, recentPrecipMm: 0, humidity: 60, windGustsMs: 3, uvIndex: 1, yesterdayTempDelta: null, pressureDeltaHpa: 0 },
+            hourly: [
+              { label: 'Сейчас', temp: -3, weatherCode: 0, precipProb: 0, precipMm: 0, windGustsMs: 3 },
+              { label: '14:00', temp: 7, weatherCode: 0, precipProb: 0, precipMm: 0, windGustsMs: 3 }
+            ],
+            daily: [{ tempMin: -3, tempMax: 7, uvMax: 1 }]
+          };
+          var dryZeroBrief = Core.buildWeatherBriefing(dryZeroCrossWeather, null);
+          assert('AC-2 buildWeatherBriefing dry zero-crossing (minH=-3, maxH=7, precipProb=0, recentPrecipMm=0) does NOT emit Возможна гололедица',
+            !dryZeroBrief.chips.some(function (c) { return c.text === 'Возможна гололедица'; }),
+            dryZeroBrief.chips.map(function (c) { return c.text; }).join(', ')
+          );
+
+          var recentWetZeroCross = JSON.parse(JSON.stringify(dryZeroCrossWeather));
+          recentWetZeroCross.current.recentPrecipMm = 0.3;
+          var recentWetBrief = Core.buildWeatherBriefing(recentWetZeroCross, null);
+          assert('AC-2 buildWeatherBriefing zero-crossing with recentPrecipMm >= 0.3 DOES emit Возможна гололедица',
+            recentWetBrief.chips.some(function (c) { return c.text === 'Возможна гололедица'; }),
+            recentWetBrief.chips.map(function (c) { return c.text; }).join(', ')
+          );
+
+          var probWetZeroCross = JSON.parse(JSON.stringify(dryZeroCrossWeather));
+          probWetZeroCross.hourly[1].precipProb = 45;
+          var probWetBrief = Core.buildWeatherBriefing(probWetZeroCross, null);
+          assert('AC-2 buildWeatherBriefing zero-crossing with precipProb >= 45 DOES emit Возможна гололедица',
+            probWetBrief.chips.some(function (c) { return c.text === 'Возможна гололедица'; }),
+            probWetBrief.chips.map(function (c) { return c.text; }).join(', ')
+          );
+
+          // 11b. AC-2: buildDayParts majority is_day (Polar Night noon + summer evening)
+          var polarNightRaw = JSON.parse(JSON.stringify(mockRaw));
+          polarNightRaw.daily.time = ['2026-12-26'];
+          polarNightRaw.hourly.time = [];
+          polarNightRaw.hourly.temperature_2m = [];
+          polarNightRaw.hourly.weather_code = [];
+          polarNightRaw.hourly.is_day = [];
+          polarNightRaw.hourly.visibility = [];
+          polarNightRaw.hourly.precipitation_probability = [];
+          polarNightRaw.hourly.precipitation = [];
+          polarNightRaw.hourly.snowfall = [];
+          polarNightRaw.hourly.wind_speed_10m = [];
+          polarNightRaw.hourly.wind_gusts_10m = [];
+          polarNightRaw.hourly.surface_pressure = [];
+          for (var pnH = 0; pnH < 24; pnH++) {
+            polarNightRaw.hourly.time.push('2026-12-26T' + String(pnH).padStart(2, '0') + ':00');
+            polarNightRaw.hourly.temperature_2m.push(-8);
+            polarNightRaw.hourly.weather_code.push(3);
+            polarNightRaw.hourly.is_day.push(0); // Polar night: 12..17 all 0
+            polarNightRaw.hourly.visibility.push(9000);
+            polarNightRaw.hourly.precipitation_probability.push(10);
+            polarNightRaw.hourly.precipitation.push(0);
+            polarNightRaw.hourly.snowfall.push(0);
+            polarNightRaw.hourly.wind_speed_10m.push(4);
+            polarNightRaw.hourly.wind_gusts_10m.push(7);
+            polarNightRaw.hourly.surface_pressure.push(1010);
+          }
+          var polarParts = Core.normalizeOpenMeteo(polarNightRaw, { name: 'Мурманск', country: 'Россия', lat: 68.97, lon: 33.08 }).daily[0].parts;
+          var polarNoonPart = polarParts.filter(function (p) { return p.key === 'day'; })[0];
+          assert('AC-2 buildDayParts Polar Night noon (is_day=[0,0,0,0,0,0] for 12..17) sets isDay === false',
+            Boolean(polarNoonPart && polarNoonPart.isDay === false),
+            polarNoonPart ? String(polarNoonPart.isDay) : 'missing'
+          );
+
+          var summerEveRaw = JSON.parse(JSON.stringify(polarNightRaw));
+          for (var seH = 0; seH < 24; seH++) {
+            // 18:00 day [1], 19..23 night [0,0,0,0,0] -> 1/6 day => majority false
+            summerEveRaw.hourly.is_day[seH] = (seH >= 4 && seH <= 18) ? 1 : 0;
+          }
+          var summerParts = Core.normalizeOpenMeteo(summerEveRaw, { name: 'Москва', country: 'Россия', lat: 55.75, lon: 37.62 }).daily[0].parts;
+          var summerEvePart = summerParts.filter(function (p) { return p.key === 'evening'; })[0];
+          assert('AC-2 buildDayParts summer evening (18:00=1, 19..23=0) sets isDay === false',
+            Boolean(summerEvePart && summerEvePart.isDay === false),
+            summerEvePart ? String(summerEvePart.isDay) : 'missing'
+          );
+
+          // 11c. AC-2: normalizeAqi CO unit='мг/м³' and normMax===7 while raw ug/m3 assessment stays within norm
+          var aqiCoCheck = Core.normalizeAqi({ current: { european_aqi: 15, carbon_monoxide: 843 } });
+          var coComp = aqiCoCheck && aqiCoCheck.components ? aqiCoCheck.components.filter(function (c) { return c.key === 'co'; })[0] : null;
+          var coAssess = Core.getPollutantAssessment('co', 843);
+          assert('AC-2 normalizeAqi CO uses мг/м³ & normMax===7 while getPollutantAssessment(co, 843) is within norm',
+            Boolean(coComp && coComp.unit === 'мг/м³' && coComp.normMax === 7 && coComp.isWithinNorm === true && coAssess.isWithinNorm === true),
+            coComp ? (coComp.unit + '/' + coComp.normMax + '/' + coComp.value) : 'missing'
+          );
+
+          // 11d. AC-4: Storage.isValidCachedAqi & getCachedWeather AQI sanitization
+          assert('AC-4 Storage.isValidCachedAqi rejects missing components & untrusted badgeClass',
+            Storage.isValidCachedAqi({ europeanAqi: 10, label: 'Хорошо', badgeClass: 'badge-good' }) === false &&
+            Storage.isValidCachedAqi({ europeanAqi: 10, label: 'Хорошо', badgeClass: 'evil-class" onclick="alert(1)', components: [] }) === false &&
+            Storage.isValidCachedAqi({ europeanAqi: 10, label: 'Хорошо', badgeClass: 'badge-good', components: ['bad'] }) === false
+          );
+          var aqiSanitizeSnap = snapshotLocalStorage();
+          try {
+            localStorage.setItem(Storage.KEYS.CACHE, JSON.stringify({
+              entries: {
+                sanTest: {
+                  t: Date.now(),
+                  weather: norm,
+                  aqi: { europeanAqi: 10, label: 'Хорошо', badgeClass: 'untrusted-badge', components: [] }
+                }
+              },
+              lastKey: 'sanTest'
+            }));
+            var sanEntry = Storage.getCachedWeather('sanTest');
+            assert('AC-4 Storage.getCachedWeather sanitizes malformed aqi to null without dropping valid weather',
+              Boolean(sanEntry && sanEntry.weather && sanEntry.weather.city && sanEntry.weather.city.name === norm.city.name && sanEntry.aqi === null)
+            );
+          } finally {
+            restoreLocalStorage(aqiSanitizeSnap);
+          }
+
+          // 11e. AC-4: Storage.upgradeCoordinateFavorite upgrades "Moscow" -> "Москва" within 5.5 km
+          var moscowUpgradeSnap = snapshotLocalStorage();
+          try {
+            localStorage.setItem(Storage.KEYS.FAV, JSON.stringify([
+              { name: 'Moscow', country: 'Russia', lat: 55.7558, lon: 37.6173 },
+              { name: 'Moscow', country: 'Russia', lat: 56.10, lon: 37.6173 }
+            ]));
+            var upgradedMsk = Storage.upgradeCoordinateFavorite(55.75, 37.62, 'Москва', 'Россия');
+            assert('AC-4 Storage.upgradeCoordinateFavorite upgrades Moscow -> Москва within 5.5 km only',
+              upgradedMsk.length === 2 &&
+              upgradedMsk[0].name === 'Москва' &&
+              upgradedMsk[0].country === 'Россия' &&
+              upgradedMsk[1].name === 'Moscow',
+              JSON.stringify(upgradedMsk)
+            );
+          } finally {
+            restoreLocalStorage(moscowUpgradeSnap);
+          }
+
+          // 11f. AC-1 & AC-5: index.html v1.6.1 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
+          var headNodes = Array.prototype.slice.call(doc.head.querySelectorAll('script[src], link[rel="stylesheet"]'));
+          var themeInitIdx = -1;
+          var appCssIdx = -1;
+          headNodes.forEach(function (n, idx) {
+            var ref = n.getAttribute('src') || n.getAttribute('href') || '';
+            if (ref.indexOf('js/theme-init.js?v=1.6.1') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.6.1') !== -1) appCssIdx = idx;
+          });
+          var expectedScripts = ['js/core.js?v=1.6.1', 'js/icons.js?v=1.6.1', 'js/storage.js?v=1.6.1', 'js/api.js?v=1.6.1', 'js/chart.js?v=1.6.1', 'js/app.js?v=1.6.1'];
+          var allV161Scripts = expectedScripts.every(function (s) {
+            return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
+          });
+          assert('AC-1 index.html loads js/theme-init.js?v=1.6.1 before css/app.css?v=1.6.1 and all ?v=1.6.1 scripts',
+            themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV161Scripts,
+            themeInitIdx + '<' + appCssIdx + ' scripts=' + allV161Scripts
+          );
+
+          var appleTouch = doc.head.querySelector('link[rel="apple-touch-icon"][href="icons/apple-touch-icon.png"]');
+          assert('AC-1 index.html declares apple-touch-icon.png (180x180)',
+            Boolean(appleTouch && appleTouch.getAttribute('sizes') === '180x180')
+          );
+
+          var cityInput = doc.getElementById('city-input');
+          assert('AC-4 #city-input enforces maxlength="80"',
+            Boolean(cityInput && cityInput.getAttribute('maxlength') === '80')
+          );
+
+          var footerLinks = doc.querySelectorAll('.footer a');
+          var footerTapOk = footerLinks.length >= 2 && Array.prototype.every.call(footerLinks, function (a) {
+            return a.getBoundingClientRect().height >= 36;
+          });
+          assert('AC-5 .footer a computed height >= 36px for touch accessibility',
+            footerTapOk,
+            Array.prototype.map.call(footerLinks, function (a) { return Math.round(a.getBoundingClientRect().height); }).join(',')
+          );
+
+          var fc30 = doc.getElementById('forecast-tab-30d');
+          var fc6 = doc.getElementById('forecast-tab-6d');
+          var ch24 = doc.getElementById('chart-tab-24h');
+          var ch6 = doc.getElementById('chart-tab-6d');
+          var keep30dOk = false;
+          if (fc30 && fc6 && ch24 && ch6) {
+            fc30.click();
+            var is30ActiveBefore = fc30.classList.contains('is-active');
+            ch24.click();
+            var is24Active = ch24.classList.contains('is-active');
+            var is30StillActive = fc30.classList.contains('is-active');
+            keep30dOk = is30ActiveBefore && is24Active && is30StillActive;
+            fc6.click();
+            ch6.click();
+          }
+          assert('AC-3 clicking #chart-tab-24h preserves #forecast-tab-30d is-active state', keep30dOk);
+
+          // 11g. AC-4 & AC-5: Radar tile span math across zooms 5..8 + source inspection of js/radar.js
+          var zSpanOk = [5, 6, 7, 8].every(function (z) {
+            var c = Radar.latLonToTile(55.7558, 37.6173, z);
+            var nTiles = Math.pow(2, z);
+            return c.z === z && c.x > 0 && c.x < nTiles && c.y > 0 && c.y < nTiles;
+          });
+          assert('AC-5 Radar.latLonToTile valid across zoom 5..8', zSpanOk);
+
+          asyncTasks.push(
+            fetch('../js/radar.js')
+              .then(function (r) { return r.text(); })
+              .then(function (radarSrc) {
+                assert('AC-4 & AC-5 js/radar.js enforces host/path allowlists, split tile caches & dynamic minOx..maxOx bounds',
+                  radarSrc.indexOf('ALLOWED_RADAR_HOSTS') !== -1 &&
+                  radarSrc.indexOf('RADAR_PATH_RE') !== -1 &&
+                  radarSrc.indexOf('baseTileCache') !== -1 &&
+                  radarSrc.indexOf('radarTileCache') !== -1 &&
+                  radarSrc.indexOf('minOx') !== -1 &&
+                  radarSrc.indexOf('maxOx') !== -1 &&
+                  radarSrc.indexOf('minOy') !== -1 &&
+                  radarSrc.indexOf('maxOy') !== -1
+                );
+              })
+              .catch(function (e) { assert('js/radar.js fetchable for source contract check', false, e.message); })
+          );
+
+          asyncTasks.push(
+            fetch('../manifest.json')
+              .then(function (r) { return r.json(); })
+              .then(function (man) {
+                assert('manifest.json short_name <= 8', Boolean(man.short_name && man.short_name.length <= 8), man.short_name);
+                assert('manifest.json has id, scope & shortcuts', Boolean(man.id && man.scope && Array.isArray(man.shortcuts) && man.shortcuts.length >= 2));
+                assert('manifest.json declares >= 5 icons including maskable PNGs',
+                  Array.isArray(man.icons) &&
+                  man.icons.some(function (i) { return i.src === 'icons/icon-maskable-192.png' && i.purpose === 'maskable'; }) &&
+                  man.icons.some(function (i) { return i.src === 'icons/icon-maskable-512.png' && i.purpose === 'maskable'; })
+                );
+                assert('manifest.json separates any & maskable purposes', man.icons.every(function (i) { return i.purpose !== 'any maskable'; }));
+              })
+              .catch(function (e) { assert('manifest.json fetchable & valid JSON', false, e.message); })
+          );
+        } catch (err) {
+          assert('Iframe & v1.6.1 test block ran without uncaught exception', false, err && err.message);
+        }
+
+        Promise.all(asyncTasks).finally(function () {
+          try {
+            frame.src = 'about:blank';
+          } catch (e) {}
+          restoreLocalStorage(initialSnap);
+
+          var afterSnap = snapshotLocalStorage();
+          var initialKeys = Object.keys(initialSnap).sort();
+          var afterKeys = Object.keys(afterSnap).sort();
+          var lsIdentical = initialKeys.length === afterKeys.length && initialKeys.every(function (k, idx) {
+            return afterKeys[idx] === k && afterSnap[k] === initialSnap[k];
+          });
+          assert('AC-6 localStorage restored identically with zero test artifacts remaining',
+            lsIdentical,
+            'before=' + JSON.stringify(initialKeys) + ' after=' + JSON.stringify(afterKeys)
+          );
+
+          var pre = document.createElement('pre');
+          pre.id = 'result';
+          pre.textContent = 'TOTAL=' + (pass + fail) + ' PASS=' + pass + ' FAIL=' + fail + (lines.length ? '\n' + lines.join('\n') : '');
+          document.body.appendChild(pre);
+        });
+      }
+
+      function pollIframeReady() {
+        if (iframeTestsStarted) return;
+        var doc = null;
+        try {
+          doc = frame.contentDocument;
+        } catch (e) {
+          doc = null;
+        }
+        var verEl = doc && doc.getElementById('app-version');
+        var ready = Boolean(
+          doc &&
+          doc.readyState === 'complete' &&
+          verEl &&
+          verEl.textContent.indexOf(Core.APP_VERSION) !== -1
+        );
+        if (ready || Date.now() >= pollDeadline) {
+          runIframeSuite();
+          return;
+        }
+        setTimeout(pollIframeReady, 25);
+      }
+
+      if (frame.contentDocument && frame.contentDocument.readyState === 'complete') {
+        pollIframeReady();
+      } else {
+        frame.addEventListener('load', pollIframeReady, { once: true });
+        setTimeout(pollIframeReady, 2500);
+      }
     })();
   </script>
 </body>
