@@ -110,50 +110,55 @@
     }
 
     var defs = el('defs', null, svg);
-    var sunFill = addLinearGrad(defs, uid + 's', [['0%', '#fde68a'], ['100%', '#f59e0b']]);
-    var moonFill = addLinearGrad(defs, uid + 'm', [['0%', '#f1f5f9'], ['100%', '#94a3b8']]);
-    var cloudLight = addLinearGrad(defs, uid + 'cl', [['0%', '#e2e8f0'], ['100%', '#94a3b8']]);
-    var cloudMid = addLinearGrad(defs, uid + 'cm', [['0%', '#cbd5e1'], ['100%', '#64748b']]);
-    var cloudDark = addLinearGrad(defs, uid + 'cd', [['0%', '#94a3b8'], ['100%', '#475569']]);
+    var gradCache = {};
+    function getGrad(key) {
+      if (gradCache[key]) return gradCache[key];
+      if (key === 's') gradCache[key] = addLinearGrad(defs, uid + 's', [['0%', '#fde68a'], ['100%', '#f59e0b']]);
+      else if (key === 'm') gradCache[key] = addLinearGrad(defs, uid + 'm', [['0%', '#f1f5f9'], ['100%', '#94a3b8']]);
+      else if (key === 'cl') gradCache[key] = addLinearGrad(defs, uid + 'cl', [['0%', '#e2e8f0'], ['100%', '#94a3b8']]);
+      else if (key === 'cm') gradCache[key] = addLinearGrad(defs, uid + 'cm', [['0%', '#cbd5e1'], ['100%', '#64748b']]);
+      else if (key === 'cd') gradCache[key] = addLinearGrad(defs, uid + 'cd', [['0%', '#94a3b8'], ['100%', '#475569']]);
+      return gradCache[key];
+    }
 
     switch (iconName) {
       case 'clear-day':
-        addSun(svg, 32, 32, 13, sunFill);
+        addSun(svg, 32, 32, 13, getGrad('s'));
         break;
       case 'clear-night':
-        addMoon(svg, 31, 32, 1.05, moonFill);
+        addMoon(svg, 31, 32, 1.05, getGrad('m'));
         break;
       case 'partly-cloudy-day':
-        addSun(svg, 41, 22, 9.5, sunFill);
-        addCloud(svg, cloudLight, 2, 10, 0.92, 'icon-cloud-front');
+        addSun(svg, 41, 22, 9.5, getGrad('s'));
+        addCloud(svg, getGrad('cl'), 2, 10, 0.92, 'icon-cloud-front');
         break;
       case 'partly-cloudy-night':
-        addMoon(svg, 42, 21, 0.72, moonFill);
-        addCloud(svg, cloudMid, 2, 10, 0.92, 'icon-cloud-front');
+        addMoon(svg, 42, 21, 0.72, getGrad('m'));
+        addCloud(svg, getGrad('cm'), 2, 10, 0.92, 'icon-cloud-front');
         break;
       case 'fog':
-        addCloud(svg, cloudMid, 2, 0, 0.92, 'icon-cloud-back');
+        addCloud(svg, getGrad('cm'), 2, 0, 0.92, 'icon-cloud-back');
         el('line', { x1: 12, y1: 48, x2: 52, y2: 48, stroke: '#64748b', 'stroke-width': '3.5', 'stroke-linecap': 'round', class: 'icon-fog-1' }, svg);
         el('line', { x1: 18, y1: 55, x2: 46, y2: 55, stroke: '#94a3b8', 'stroke-width': '3.5', 'stroke-linecap': 'round', class: 'icon-fog-2' }, svg);
         break;
       case 'drizzle':
-        addCloud(svg, cloudMid, 2, -2, 0.95, 'icon-cloud-front');
+        addCloud(svg, getGrad('cm'), 2, -2, 0.95, 'icon-cloud-front');
         addDrops(svg, '#3b82f6', [[22, 46], [34, 49], [44, 45]], false);
         break;
       case 'rain':
-        addCloud(svg, cloudDark, 2, -3, 0.96, 'icon-cloud-front');
+        addCloud(svg, getGrad('cd'), 2, -3, 0.96, 'icon-cloud-front');
         addDrops(svg, '#0ea5e9', [[19, 44], [29, 48], [39, 44], [47, 48]], false);
         break;
       case 'freezing-rain':
-        addCloud(svg, cloudDark, 2, -3, 0.96, 'icon-cloud-front');
+        addCloud(svg, getGrad('cd'), 2, -3, 0.96, 'icon-cloud-front');
         addDrops(svg, '#0284c7', [[21, 44], [33, 46], [44, 44]], true);
         break;
       case 'snow':
-        addCloud(svg, cloudMid, 2, -3, 0.96, 'icon-cloud-front');
+        addCloud(svg, getGrad('cm'), 2, -3, 0.96, 'icon-cloud-front');
         addSnow(svg, [[20, 48], [31, 52], [42, 48], [26, 57], [37, 57]]);
         break;
       case 'thunderstorm':
-        addCloud(svg, cloudDark, 2, -4, 0.96, 'icon-cloud-front');
+        addCloud(svg, getGrad('cd'), 2, -4, 0.96, 'icon-cloud-front');
         el('polygon', {
           points: '34,37 25,51 32,51 28,61 42,46 34,46',
           fill: '#f59e0b',
@@ -163,8 +168,8 @@
         break;
       case 'cloudy':
       default:
-        addCloud(svg, cloudMid, 12, 2, 0.72, 'icon-cloud-back');
-        addCloud(svg, cloudLight, 0, 10, 0.92, 'icon-cloud-front');
+        addCloud(svg, getGrad('cm'), 12, 2, 0.72, 'icon-cloud-back');
+        addCloud(svg, getGrad('cl'), 0, 10, 0.92, 'icon-cloud-front');
         break;
     }
 
@@ -444,9 +449,19 @@
     if (polarState === 'normal' && Math.abs(cosH_hor) < 0.995) {
       var hHorDeg = (Math.acos(cosH_hor) * 180) / Math.PI;
       var sinH_hor = Math.sqrt(Math.max(0, 1 - cosH_hor * cosH_hor));
-      var trailD = isDaylight
-        ? buildEllipticTrailPath(cx, yc, rx, ry, -hHorDeg, haDeg)
-        : buildEllipticTrailPath(cx, yc, rx, ry, hHorDeg, haDeg);
+      var trailD = '';
+      if (isDaylight) {
+        var clampedDayHa = Math.max(-hHorDeg, Math.min(hHorDeg, haDeg));
+        if ((clampedDayHa - (-hHorDeg)) >= 0.5) {
+          trailD = buildEllipticTrailPath(cx, yc, rx, ry, -hHorDeg, clampedDayHa);
+        }
+      } else {
+        var nightDiff = ((haDeg - hHorDeg) % 360 + 360) % 360;
+        if (nightDiff > 345) nightDiff = 0;
+        if (nightDiff >= 0.5) {
+          trailD = buildEllipticTrailPath(cx, yc, rx, ry, hHorDeg, hHorDeg + nightDiff);
+        }
+      }
       if (trailD) {
         el('path', {
           d: trailD,
@@ -625,7 +640,6 @@
     createWeatherIcon: createWeatherIcon,
     createUiIcon: createUiIcon,
     createSolarArc: createSolarArc,
-    createSolarOrbit: createSolarArc,
     createMoonPhaseIcon: createMoonPhaseIcon
   };
 })(window);

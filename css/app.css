@@ -137,7 +137,7 @@ button {
 }
 
 @media (min-width: 640px) {
-  .container { padding: 0.85rem 1.4rem 1.5rem; }
+  .container { padding: max(0.85rem, env(safe-area-inset-top)) max(1.4rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1.4rem, env(safe-area-inset-left)); }
 }
 
 /* Glass surfaces (no GPU-flickering backdrop-filter on shifting containers) */
@@ -285,7 +285,8 @@ button {
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   z-index: 120;
-  max-height: 300px;
+  max-height: min(300px, 42dvh);
+  overscroll-behavior: contain;
   overflow-y: auto;
   box-shadow: 0 18px 36px rgba(0, 0, 0, 0.4);
 }
@@ -348,8 +349,6 @@ button {
   white-space: nowrap;
   text-align: center;
 }
-
-.seg-btn:hover { color: var(--text); }
 
 @media (max-width: 400px) {
   .btn-install {
@@ -578,6 +577,11 @@ button {
 }
 
 .favorite-remove:hover { color: #f87171; background: var(--surface-subtle); }
+
+.favorite-open:focus-visible,
+.favorite-remove:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent-secondary);
+}
 
 /* Layout Grid */
 .grid-main {
@@ -826,8 +830,11 @@ button {
 .city-meta:empty { display: none; }
 
 .refresh-inline-btn {
-  width: 28px;
-  height: 28px;
+  min-width: 40px;
+  min-height: 40px;
+  width: 40px;
+  height: 40px;
+  margin: -6px 0 -6px -4px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -1061,6 +1068,24 @@ button {
 
 .solar-live-meta:empty { display: none; }
 
+.solar-live-reset {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.4rem;
+  padding: 0.12rem 0.5rem;
+  min-height: 24px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--accent);
+  color: var(--accent-text);
+  vertical-align: middle;
+  transition: filter var(--transition), transform var(--transition);
+}
+
+.solar-live-reset:hover { filter: brightness(1.08); }
+.solar-live-reset:active { transform: scale(0.96); }
+
 .astro-meta {
   display: flex;
   flex-wrap: wrap;
@@ -1110,6 +1135,13 @@ button {
 }
 
 .briefing-chips:empty { display: none; margin-top: 0; }
+
+.briefing-outfit {
+  margin: 0.42rem 0 0;
+  font-size: 0.79rem;
+  line-height: 1.32;
+  color: var(--text-muted);
+}
 
 .briefing-chip {
   display: inline-flex;
@@ -1201,6 +1233,7 @@ button {
   .weather-briefing { margin-top: 0.55rem; padding: 0.5rem 0.7rem; }
   .briefing-summary { font-size: 0.82rem; line-height: 1.32; }
   .briefing-chips { margin-top: 0.35rem; gap: 0.35rem; }
+  .briefing-outfit { margin-top: 0.32rem; font-size: 0.75rem; line-height: 1.28; }
   .swipe-dots { margin-top: 0.5rem; }
 }
 
@@ -1336,6 +1369,10 @@ button {
   gap: 0.35rem;
   flex-wrap: nowrap;
   min-width: 0;
+}
+
+@media (max-width: 359px) {
+  .aqi-component-nums { flex-wrap: wrap; }
 }
 
 .aqi-component-value {
@@ -1560,10 +1597,27 @@ button {
 
 @media (max-width: 400px) {
   .seg-btn {
-    min-height: 34px;
+    min-height: 38px;
     padding: 0.22rem 0.56rem;
     font-size: 0.73rem;
   }
+}
+
+.radar-open-btn {
+  min-height: 38px;
+  border-radius: 999px;
+  padding: 0.28rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  gap: 0.35rem;
+  color: var(--text);
+  background: var(--surface-subtle);
+  border: 1px solid var(--glass-border);
+}
+
+.radar-open-btn:hover {
+  border-color: var(--accent-secondary);
+  color: var(--accent-secondary);
 }
 
 .seg-btn.is-active {
@@ -1891,7 +1945,7 @@ button {
 }
 .error-message { color: var(--text-muted); margin-bottom: 1.25rem; }
 
-/* Install Modal */
+/* Modals (Install & Radar) */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1899,7 +1953,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
   z-index: 200;
 }
 
@@ -1908,7 +1962,75 @@ button {
   max-width: 460px;
   padding: 1.5rem;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
+}
+
+.radar-modal-card {
+  max-width: 560px;
+  padding: 1.15rem;
+}
+
+.radar-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.radar-zoom-btn {
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0 0.65rem;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.radar-canvas-wrap {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  background: var(--bg);
+}
+
+.radar-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 512 / 360;
+}
+
+.radar-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.radar-slider {
+  flex: 1 1 120px;
+  min-width: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.radar-time-label {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 4.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.radar-status {
+  margin: 0.55rem 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  min-height: 1.1rem;
 }
 
 .modal-header {

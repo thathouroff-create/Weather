@@ -1,8 +1,9 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.5.3';
+  var APP_VERSION = '1.6.0';
   var FORECAST_DAYS = 6;
+  var FALLBACK_LOCATION_NAME = 'Моё местоположение';
 
   var WMO_MAP = {
     0: { desc: 'Ясно', iconDay: 'clear-day', iconNight: 'clear-night', effect: 'clear' },
@@ -327,6 +328,11 @@
       }
     }
 
+    var yesterdayTempDelta = null;
+    if (startIdx >= 24 && isFiniteNum(cur.temperature_2m) && isFiniteNum(hTemps[startIdx - 24])) {
+      yesterdayTempDelta = Math.round(cur.temperature_2m - hTemps[startIdx - 24]);
+    }
+
     var hourly24 = [];
     var endIdx24 = Math.min(hTimes.length, startIdx + 24);
     for (var j = startIdx; j < endIdx24; j++) {
@@ -370,9 +376,16 @@
     var dWindMax = Array.isArray(raw.daily.wind_speed_10m_max) ? raw.daily.wind_speed_10m_max : [];
     var dGustsMax = Array.isArray(raw.daily.wind_gusts_10m_max) ? raw.daily.wind_gusts_10m_max : [];
 
+    var dailyStartIdx = 0;
+    if (curTimeIso.length >= 10) {
+      var curDatePrefix = curTimeIso.slice(0, 10);
+      var foundDailyIdx = dTimes.indexOf(curDatePrefix);
+      if (foundDailyIdx >= 0) dailyStartIdx = foundDailyIdx;
+    }
+
     var daily = [];
-    var dayCount = Math.min(FORECAST_DAYS, dTimes.length);
-    for (var k = 0; k < dayCount; k++) {
+    var dayCount = Math.min(FORECAST_DAYS, Math.max(0, dTimes.length - dailyStartIdx));
+    for (var k = dailyStartIdx; k < dailyStartIdx + dayCount; k++) {
       var tMax = isFiniteNum(dMax[k]) ? dMax[k] : null;
       var tMin = isFiniteNum(dMin[k]) ? dMin[k] : null;
       var tempAvg = (tMax !== null && tMin !== null)
@@ -427,7 +440,7 @@
     var lat = isFiniteNum(safeMeta.lat) ? safeMeta.lat : (isFiniteNum(raw.latitude) ? raw.latitude : 0);
     var lon = isFiniteNum(safeMeta.lon) ? safeMeta.lon : (isFiniteNum(raw.longitude) ? raw.longitude : 0);
     var rawName = typeof safeMeta.name === 'string' ? safeMeta.name.trim() : '';
-    var name = (rawName && !isCoordinateName(rawName)) ? rawName : 'Моё местоположение';
+    var name = (rawName && !isCoordinateName(rawName)) ? rawName : FALLBACK_LOCATION_NAME;
 
     return {
       city: {
@@ -440,6 +453,7 @@
       },
       current: {
         temp: isFiniteNum(cur.temperature_2m) ? cur.temperature_2m : null,
+        yesterdayTempDelta: yesterdayTempDelta,
         feelsLike: isFiniteNum(cur.apparent_temperature) ? cur.apparent_temperature : (isFiniteNum(cur.temperature_2m) ? cur.temperature_2m : null),
         humidity: isFiniteNum(cur.relative_humidity_2m) ? Math.round(cur.relative_humidity_2m) : null,
         dewPoint: isFiniteNum(cur.dew_point_2m) ? cur.dew_point_2m : null,
@@ -1183,7 +1197,8 @@
     }
 
     // 2. Black ice / freezing rain risk
-    var crossesZero = minH <= 0.5 && maxH >= -2.5 && minH < 0.5 && (hasPrecipAny || (isFiniteNum(cur.precipProb) && cur.precipProb >= 35));
+    var hasWet = hasPrecipAny || (isFiniteNum(cur.precipProb) && cur.precipProb >= 35);
+    var crossesZero = ((minH <= 0.5 && maxH >= -1.0 && minH < maxH) && hasWet) || (minH <= 0 && maxH >= 0.5);
     if (hasFreezing || crossesZero) {
       chips.push({ text: 'Возможна гололедица', tone: 'warn' });
       if (!summaryParts.length) {
@@ -1213,18 +1228,27 @@
       }
     }
 
-    // 5. Rapid pressure shift
+    // 5. Yesterday temperature comparison
+    if (isFiniteNum(cur.yesterdayTempDelta) && Math.abs(cur.yesterdayTempDelta) >= 3) {
+      var yText = 'На ' + Math.abs(cur.yesterdayTempDelta) + '° ' + (cur.yesterdayTempDelta > 0 ? 'теплее' : 'холоднее') + ', чем вчера';
+      chips.push({ text: yText, tone: 'info' });
+      if (!summaryParts.length) {
+        summaryParts.push('Сегодня ' + yText.charAt(0).toLowerCase() + yText.slice(1) + '.');
+      }
+    }
+
+    // 6. Rapid pressure shift
     if (isFiniteNum(cur.pressureDeltaHpa) && Math.abs(cur.pressureDeltaHpa) >= 2.5) {
       chips.push({ text: cur.pressureDeltaHpa < 0 ? 'Давление падает' : 'Давление растёт', tone: 'info' });
     }
 
-    // 6. High UV
+    // 7. High UV
     var peakUv = Math.max(isFiniteNum(cur.uvIndex) ? cur.uvIndex : 0, (daily[0] && isFiniteNum(daily[0].uvMax)) ? daily[0].uvMax : 0);
     if (peakUv >= 6) {
       chips.push({ text: 'Высокий УФ · SPF', tone: 'warn' });
     }
 
-    // 7. Poor AQI
+    // 8. Poor AQI
     if (aqi && isFiniteNum(aqi.level) && aqi.level >= 4) {
       chips.push({ text: 'Плохой воздух', tone: 'danger' });
       if (summaryParts.length < 2) {
@@ -1246,6 +1270,62 @@
       summary: summaryParts[0],
       chips: chips.slice(0, 3)
     };
+  }
+
+  function buildOutfitAdvice(weather, aqi) {
+    if (!weather || !weather.current) return '';
+    var cur = weather.current;
+    var hourly = Array.isArray(weather.hourly) ? weather.hourly : [];
+    var daily = Array.isArray(weather.daily) ? weather.daily : [];
+    var feels = isFiniteNum(cur.feelsLike) ? cur.feelsLike : (isFiniteNum(cur.temp) ? cur.temp : null);
+
+    var base = 'Одевайтесь по сезону';
+    if (feels !== null) {
+      if (feels <= -15) base = 'Тёплый пуховик, шапка, шарф и варежки';
+      else if (feels <= -5) base = 'Зимняя куртка, шапка и тёплая обувь';
+      else if (feels <= 3) base = 'Тёплая куртка или пальто и шапка';
+      else if (feels <= 10) base = 'Демисезонная куртка или утеплённый плащ';
+      else if (feels <= 17) base = 'Лёгкая куртка, ветровка или плотный свитер';
+      else if (feels <= 23) base = 'Футболка с лёгкой кофтой или рубашкой';
+      else if (feels <= 28) base = 'Лёгкая дышащая одежда';
+      else base = 'Лёгкая светлая одежда и головной убор';
+    }
+
+    var next6 = hourly.slice(0, 6);
+    var hasRain6 = false;
+    var hasSnow6 = false;
+    var maxGust6 = isFiniteNum(cur.windGustsMs) ? cur.windGustsMs : 0;
+
+    if (Core_isSnowCode(cur.weatherCode)) hasSnow6 = true;
+    else if (Core_isLiquidPrecipCode(cur.weatherCode)) hasRain6 = true;
+
+    for (var i = 0; i < next6.length; i++) {
+      var h = next6[i];
+      if (!h) continue;
+      if (isFiniteNum(h.windGustsMs) && h.windGustsMs > maxGust6) maxGust6 = h.windGustsMs;
+      var wet = (isFiniteNum(h.precipProb) && h.precipProb >= 45) || (isFiniteNum(h.precipMm) && h.precipMm >= 0.3);
+      if (wet) {
+        if (Core_isSnowCode(h.weatherCode) || (!Core_isLiquidPrecipCode(h.weatherCode) && isFiniteNum(h.temp) && h.temp <= 0.5)) {
+          hasSnow6 = true;
+        } else {
+          hasRain6 = true;
+        }
+      }
+    }
+
+    var extras = [];
+    if (hasRain6) extras.push('возьмите зонт');
+    else if (hasSnow6) extras.push('нескользкая обувь');
+
+    if (maxGust6 >= 12) extras.push('защита от ветра');
+
+    var peakUv = Math.max(isFiniteNum(cur.uvIndex) ? cur.uvIndex : 0, (daily[0] && isFiniteNum(daily[0].uvMax)) ? daily[0].uvMax : 0);
+    if (peakUv >= 6) extras.push('очки и SPF');
+
+    if (aqi && isFiniteNum(aqi.level) && aqi.level >= 4) extras.push('меньше времени у дорог');
+
+    if (!extras.length) return 'Совет: ' + base + '.';
+    return 'Совет: ' + base + ' · ' + extras.slice(0, 2).join(', ') + '.';
   }
 
   function medianNum(arr) {
@@ -1410,7 +1490,7 @@
   function isPlaceholderLocationName(name) {
     if (typeof name !== 'string') return true;
     var t = name.trim();
-    return !t || isCoordinateName(t) || t === 'Моё местоположение';
+    return !t || isCoordinateName(t) || t === FALLBACK_LOCATION_NAME;
   }
 
   function distanceKm(lat1, lon1, lat2, lon2) {
@@ -1442,6 +1522,7 @@
   root.SkyCast.Core = {
     APP_VERSION: APP_VERSION,
     FORECAST_DAYS: FORECAST_DAYS,
+    FALLBACK_LOCATION_NAME: FALLBACK_LOCATION_NAME,
     WMO_MAP: WMO_MAP,
     AQI_LEVELS: AQI_LEVELS,
     POLLUTANT_META: POLLUTANT_META,
@@ -1463,6 +1544,7 @@
     getSunProgress: getSunProgress,
     getMoonPhase: getMoonPhase,
     buildWeatherBriefing: buildWeatherBriefing,
+    buildOutfitAdvice: buildOutfitAdvice,
     normalizeExtendedForecast: normalizeExtendedForecast,
     coordKey: coordKey,
     isCoordinateName: isCoordinateName,

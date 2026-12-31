@@ -19,3 +19,10 @@ temp_*.js
 .env.*
 .agents/
 node_modules/
+
+# IDE & logs
+.vscode/
+.idea/
+*.swp
+*.log
+coverage/

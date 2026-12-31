@@ -1,0 +1,437 @@
+(function (root) {
+  'use strict';
+
+  var MIN_ZOOM = 5;
+  var MAX_ZOOM = 8;
+  var TILE_SIZE = 256;
+  var MAX_TILE_CACHE = 120;
+
+  var state = {
+    city: null,
+    isDark: true,
+    zoom: 6,
+    frames: [],
+    pastCount: 0,
+    host: 'https://tilecache.rainviewer.com',
+    frameIdx: 0,
+    playing: false,
+    playTimer: 0,
+    fetchAbort: null,
+    isOpen: false,
+    bound: false,
+    rafId: 0
+  };
+
+  var tileCache = new Map();
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function latLonToTile(lat, lon, zoom) {
+    var z = Math.max(0, Math.min(18, Math.round(Number(zoom) || 6)));
+    var n = Math.pow(2, z);
+    var safeLat = Math.max(-85.0511, Math.min(85.0511, Number(lat) || 0));
+    var safeLon = Number(lon) || 0;
+    var latRad = (safeLat * Math.PI) / 180;
+    var x = ((safeLon + 180) / 360) * n;
+    var y = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+    return { x: x, y: y, z: z };
+  }
+
+  function formatFrameTime(unixSec, utcOffsetSec, isForecast) {
+    if (typeof unixSec !== 'number' || !Number.isFinite(unixSec)) return '—';
+    var offset = (typeof utcOffsetSec === 'number' && Number.isFinite(utcOffsetSec))
+      ? utcOffsetSec * 1000
+      : (-new Date().getTimezoneOffset() * 60000);
+    var d = new Date(unixSec * 1000 + offset);
+    var hh = String(d.getUTCHours()).padStart(2, '0');
+    var mm = String(d.getUTCMinutes()).padStart(2, '0');
+    return hh + ':' + mm + (isForecast ? ' (прогноз)' : '');
+  }
+
+  function setStatus(text) {
+    var el = $('radar-status');
+    if (el) el.textContent = text || '';
+  }
+
+  function syncControls() {
+    var zoomIn = $('radar-zoom-in');
+    var zoomOut = $('radar-zoom-out');
+    var playBtn = $('radar-play-btn');
+    var slider = $('radar-slider');
+    var timeLbl = $('radar-time-label');
+
+    if (zoomIn) zoomIn.disabled = state.zoom >= MAX_ZOOM;
+    if (zoomOut) zoomOut.disabled = state.zoom <= MIN_ZOOM;
+
+    var hasFrames = state.frames.length > 0;
+    if (playBtn) {
+      playBtn.disabled = !hasFrames;
+      playBtn.textContent = state.playing ? 'Пауза' : 'Старт';
+    }
+    if (slider) {
+      slider.disabled = !hasFrames;
+      slider.min = '0';
+      slider.max = String(Math.max(0, state.frames.length - 1));
+      slider.value = String(Math.max(0, Math.min(Math.max(0, state.frames.length - 1), state.frameIdx)));
+    }
+    if (timeLbl) {
+      if (!hasFrames) {
+        timeLbl.textContent = '—';
+      } else {
+        var f = state.frames[state.frameIdx];
+        var isFcst = state.frameIdx >= state.pastCount;
+        var offset = state.city && typeof state.city.utcOffsetSec === 'number' ? state.city.utcOffsetSec : null;
+        timeLbl.textContent = f ? formatFrameTime(f.time, offset, isFcst) : '—';
+      }
+    }
+  }
+
+  function loadTile(url) {
+    var existing = tileCache.get(url);
+    if (existing) return existing;
+
+    if (tileCache.size >= MAX_TILE_CACHE) {
+      var oldestKey = tileCache.keys().next().value;
+      if (oldestKey !== undefined) tileCache.delete(oldestKey);
+    }
+
+    var img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    var entry = { img: img, loaded: false, error: false };
+    img.addEventListener('load', function () {
+      entry.loaded = true;
+      scheduleDraw();
+    });
+    img.addEventListener('error', function () {
+      entry.error = true;
+    });
+    img.src = url;
+    tileCache.set(url, entry);
+    return entry;
+  }
+
+  function draw() {
+    state.rafId = 0;
+    if (!state.isOpen || !state.city) return;
+    var canvas = $('radar-canvas');
+    if (!canvas) return;
+    var rect = canvas.getBoundingClientRect();
+    var w = Math.floor(rect.width) || 512;
+    var h = Math.floor(rect.height) || 360;
+    if (w < 40 || h < 40) return;
+
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Base surface
+    ctx.fillStyle = state.isDark ? '#0f172a' : '#e2e8f0';
+    ctx.fillRect(0, 0, w, h);
+
+    var tileCoord = latLonToTile(state.city.lat, state.city.lon, state.zoom);
+    var centerX = Math.floor(tileCoord.x);
+    var centerY = Math.floor(tileCoord.y);
+    var offsetX = (tileCoord.x - centerX) * TILE_SIZE;
+    var offsetY = (tileCoord.y - centerY) * TILE_SIZE;
+    var maxTiles = Math.pow(2, state.zoom);
+
+    // Subtle grid fallback in case base tiles are still loading or offline
+    ctx.strokeStyle = state.isDark ? 'rgba(148, 163, 184, 0.10)' : 'rgba(15, 23, 42, 0.08)';
+    ctx.lineWidth = 1;
+    for (var gx = -1; gx <= 1; gx++) {
+      var lx = Math.round(w / 2 - offsetX + gx * TILE_SIZE);
+      ctx.beginPath();
+      ctx.moveTo(lx, 0);
+      ctx.lineTo(lx, h);
+      ctx.stroke();
+    }
+    for (var gy = -1; gy <= 1; gy++) {
+      var ly = Math.round(h / 2 - offsetY + gy * TILE_SIZE);
+      ctx.beginPath();
+      ctx.moveTo(0, ly);
+      ctx.lineTo(w, ly);
+      ctx.stroke();
+    }
+
+    // 3x3 OSM base map tiles
+    var drawnTileRects = [];
+    for (var ox = -1; ox <= 1; ox++) {
+      for (var oy = -1; oy <= 1; oy++) {
+        var ty = centerY + oy;
+        if (ty < 0 || ty >= maxTiles) continue;
+        var tx = ((centerX + ox) % maxTiles + maxTiles) % maxTiles;
+        var px = Math.round(w / 2 - offsetX + ox * TILE_SIZE);
+        var py = Math.round(h / 2 - offsetY + oy * TILE_SIZE);
+        if (px + TILE_SIZE < 0 || py + TILE_SIZE < 0 || px > w || py > h) continue;
+
+        var osmUrl = 'https://tile.openstreetmap.org/' + state.zoom + '/' + tx + '/' + ty + '.png';
+        var osmEntry = loadTile(osmUrl);
+        if (osmEntry.loaded && !osmEntry.error) {
+          ctx.drawImage(osmEntry.img, px, py, TILE_SIZE, TILE_SIZE);
+        }
+        drawnTileRects.push({ tx: tx, ty: ty, px: px, py: py });
+      }
+    }
+
+    if (state.isDark) {
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.42)';
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // RainViewer radar layer
+    var frame = state.frames[state.frameIdx];
+    if (frame && frame.path) {
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      for (var i = 0; i < drawnTileRects.length; i++) {
+        var tr = drawnTileRects[i];
+        var rvUrl = state.host + frame.path + '/' + TILE_SIZE + '/' + state.zoom + '/' + tr.tx + '/' + tr.ty + '/2/1_1.png';
+        var rvEntry = loadTile(rvUrl);
+        if (rvEntry.loaded && !rvEntry.error) {
+          ctx.drawImage(rvEntry.img, tr.px, tr.py, TILE_SIZE, TILE_SIZE);
+        }
+      }
+      ctx.restore();
+    }
+
+    // Center city pin
+    var cx = w / 2;
+    var cy = h / 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#0ea5e9';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    // City label pill
+    var label = state.city.name || 'Выбранная точка';
+    ctx.font = '700 11.5px system-ui, -apple-system, sans-serif';
+    var tw = Math.min(w - 32, ctx.measureText(label).width);
+    var pw = tw + 14;
+    var ph = 20;
+    var lxPill = Math.max(8, Math.min(w - pw - 8, cx - pw / 2));
+    var lyPill = Math.max(8, cy - 34);
+    ctx.fillStyle = state.isDark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(lxPill, lyPill, pw, ph, 999);
+    } else {
+      ctx.rect(lxPill, lyPill, pw, ph);
+    }
+    ctx.fill();
+    ctx.strokeStyle = state.isDark ? 'rgba(56, 189, 248, 0.45)' : 'rgba(2, 132, 199, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = state.isDark ? '#f1f5f9' : '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, lxPill + pw / 2, lyPill + ph / 2, pw - 10);
+
+    // Attribution badge inside canvas
+    var attr = '© OpenStreetMap · RainViewer (z' + state.zoom + ')';
+    ctx.font = '600 10px system-ui, -apple-system, sans-serif';
+    var aw = ctx.measureText(attr).width + 10;
+    ctx.fillStyle = state.isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(255, 255, 255, 0.78)';
+    ctx.fillRect(w - aw - 6, h - 20, aw, 15);
+    ctx.fillStyle = state.isDark ? '#cbd5e1' : '#334155';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(attr, w - 11, h - 12);
+  }
+
+  function scheduleDraw() {
+    if (!state.isOpen) return;
+    if (state.rafId) return;
+    state.rafId = requestAnimationFrame(draw);
+  }
+
+  function stopPlayback() {
+    if (state.playTimer) {
+      clearInterval(state.playTimer);
+      state.playTimer = 0;
+    }
+    state.playing = false;
+  }
+
+  function startPlayback() {
+    stopPlayback();
+    if (!state.frames.length || !state.isOpen) {
+      syncControls();
+      return;
+    }
+    state.playing = true;
+    syncControls();
+    state.playTimer = setInterval(function () {
+      if (!state.isOpen || !state.frames.length) {
+        stopPlayback();
+        return;
+      }
+      state.frameIdx = (state.frameIdx + 1) % state.frames.length;
+      syncControls();
+      scheduleDraw();
+    }, 650);
+  }
+
+  function bindControls() {
+    if (state.bound) return;
+    state.bound = true;
+
+    var zoomIn = $('radar-zoom-in');
+    var zoomOut = $('radar-zoom-out');
+    var playBtn = $('radar-play-btn');
+    var slider = $('radar-slider');
+
+    if (zoomIn) {
+      zoomIn.addEventListener('click', function () {
+        if (state.zoom < MAX_ZOOM) {
+          state.zoom++;
+          syncControls();
+          scheduleDraw();
+        }
+      });
+    }
+    if (zoomOut) {
+      zoomOut.addEventListener('click', function () {
+        if (state.zoom > MIN_ZOOM) {
+          state.zoom--;
+          syncControls();
+          scheduleDraw();
+        }
+      });
+    }
+    if (playBtn) {
+      playBtn.addEventListener('click', function () {
+        if (!state.frames.length) return;
+        if (state.playing) {
+          stopPlayback();
+          syncControls();
+        } else {
+          startPlayback();
+        }
+      });
+    }
+    if (slider) {
+      slider.addEventListener('input', function () {
+        stopPlayback();
+        state.frameIdx = Math.max(0, Math.min(Math.max(0, state.frames.length - 1), Number(slider.value) || 0));
+        syncControls();
+        scheduleDraw();
+      });
+    }
+  }
+
+  async function fetchRadarFrames() {
+    if (state.fetchAbort) state.fetchAbort.abort();
+    var controller = new AbortController();
+    state.fetchAbort = controller;
+    var timer = setTimeout(function () {
+      controller.abort();
+    }, 8000);
+
+    setStatus('Загружаем кадры осадков RainViewer…');
+
+    try {
+      var res = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
+        signal: controller.signal,
+        credentials: 'omit'
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var data = await res.json();
+      if (!state.isOpen) return;
+
+      var past = (data && data.radar && Array.isArray(data.radar.past)) ? data.radar.past : [];
+      var nowcast = (data && data.radar && Array.isArray(data.radar.nowcast)) ? data.radar.nowcast : [];
+      var allFrames = past.concat(nowcast).filter(function (f) {
+        return f && typeof f.path === 'string' && typeof f.time === 'number';
+      });
+
+      state.host = (data && typeof data.host === 'string' && data.host.indexOf('https://') === 0)
+        ? data.host.replace(/\/+$/, '')
+        : 'https://tilecache.rainviewer.com';
+      state.pastCount = past.length;
+      state.frames = allFrames;
+      state.frameIdx = past.length > 0 ? (past.length - 1) : 0;
+
+      if (!allFrames.length) {
+        setStatus('Нет активных кадров осадков. Показана базовая карта.');
+        stopPlayback();
+        syncControls();
+        scheduleDraw();
+        return;
+      }
+
+      setStatus('Радар осадков RainViewer · ' + allFrames.length + ' кадров');
+      startPlayback();
+      scheduleDraw();
+    } catch (err) {
+      if (err && err.name === 'AbortError' && !state.isOpen) return;
+      state.frames = [];
+      state.pastCount = 0;
+      state.frameIdx = 0;
+      stopPlayback();
+      syncControls();
+      setStatus('Радар осадков недоступен (офлайн или ошибка сети). Показана базовая карта.');
+      scheduleDraw();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function open(city, isDark) {
+    if (!city || typeof city.lat !== 'number' || typeof city.lon !== 'number') return;
+    bindControls();
+    state.city = city;
+    state.isDark = Boolean(isDark);
+    state.zoom = 6;
+    state.frames = [];
+    state.pastCount = 0;
+    state.frameIdx = 0;
+    state.isOpen = true;
+    stopPlayback();
+    syncControls();
+    scheduleDraw();
+    fetchRadarFrames();
+  }
+
+  function close() {
+    state.isOpen = false;
+    stopPlayback();
+    if (state.fetchAbort) {
+      state.fetchAbort.abort();
+      state.fetchAbort = null;
+    }
+    if (state.rafId) {
+      cancelAnimationFrame(state.rafId);
+      state.rafId = 0;
+    }
+  }
+
+  function setTheme(isDark) {
+    state.isDark = Boolean(isDark);
+    if (state.isOpen) scheduleDraw();
+  }
+
+  root.SkyCast = root.SkyCast || {};
+  root.SkyCast.Radar = {
+    open: open,
+    close: close,
+    setTheme: setTheme,
+    latLonToTile: latLonToTile
+  };
+})(window);

@@ -900,6 +900,7 @@
       });
       resizeObserver.observe(canvas);
     } else {
+      window.removeEventListener('resize', scheduleDraw);
       window.addEventListener('resize', scheduleDraw);
     }
   }

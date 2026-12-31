@@ -5,6 +5,7 @@
     FAV: 'skycast_v2_fav',
     SET: 'skycast_v2_set',
     CACHE: 'skycast_v2_cache',
+    MONTHLY: 'skycast_v2_monthly',
     META: 'skycast_v2_meta'
   };
 
@@ -15,7 +16,9 @@
 
   var MAX_FAVORITES = 10;
   var MAX_CACHE_CITIES = 5;
+  var MAX_MONTHLY_CITIES = 3;
   var CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  var MONTHLY_TTL_MS = 12 * 60 * 60 * 1000;
 
   var DEFAULT_SETTINGS = {
     theme: 'dark',
@@ -62,9 +65,12 @@
       localStorage.setItem(key, payload);
       return true;
     } catch (e) {
-      // Evict legacy & weather cache on QuotaExceededError, then retry once
+      // Evict legacy & weather/monthly cache on QuotaExceededError, then retry once
       safeRemove(LEGACY_KEYS.FAV);
       safeRemove(LEGACY_KEYS.SET);
+      if (key !== KEYS.MONTHLY) {
+        safeRemove(KEYS.MONTHLY);
+      }
       if (key !== KEYS.CACHE) {
         safeRemove(KEYS.CACHE);
       }
@@ -93,25 +99,40 @@
     };
   }
 
+  function isPlainObj(x) {
+    return Boolean(x && typeof x === 'object' && !Array.isArray(x));
+  }
+
+  function haversineKm(lat1, lon1, lat2, lon2) {
+    if (root.SkyCast && root.SkyCast.Core && typeof root.SkyCast.Core.distanceKm === 'function') {
+      return root.SkyCast.Core.distanceKm(lat1, lon1, lat2, lon2);
+    }
+    var toRad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * toRad;
+    var dLon = (lon2 - lon1) * toRad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
   function citiesMatch(a, b) {
     if (!a || !b) return false;
-    return Math.abs(a.lat - b.lat) < 0.05 && Math.abs(a.lon - b.lon) < 0.05;
+    if (!isFiniteNum(a.lat) || !isFiniteNum(a.lon) || !isFiniteNum(b.lat) || !isFiniteNum(b.lon)) return false;
+    return haversineKm(a.lat, a.lon, b.lat, b.lon) <= 5.5;
   }
 
   function isValidCachedWeather(w) {
     return Boolean(
-      w &&
-      typeof w === 'object' &&
-      w.city &&
+      isPlainObj(w) &&
+      isPlainObj(w.city) &&
       typeof w.city.name === 'string' &&
-      isFiniteNum(w.city.lat) &&
-      isFiniteNum(w.city.lon) &&
-      w.current &&
-      typeof w.current === 'object' &&
+      isFiniteNum(w.city.lat) && Math.abs(w.city.lat) <= 90 &&
+      isFiniteNum(w.city.lon) && Math.abs(w.city.lon) <= 180 &&
+      isPlainObj(w.current) &&
       isFiniteNum(w.current.weatherCode) &&
-      Array.isArray(w.hourly) &&
-      Array.isArray(w.daily) &&
-      w.daily.length > 0
+      Array.isArray(w.hourly) && w.hourly.every(isPlainObj) &&
+      Array.isArray(w.daily) && w.daily.length > 0 && w.daily.every(isPlainObj)
     );
   }
 
@@ -306,7 +327,66 @@
     return next;
   }
 
+  function isValidMonthlyData(d) {
+    return Boolean(
+      isPlainObj(d) &&
+      Array.isArray(d.days) &&
+      d.days.length > 0 &&
+      d.days.every(isPlainObj)
+    );
+  }
+
+  function readMonthlyMap() {
+    var raw = safeReadJson(KEYS.MONTHLY, null);
+    if (!isPlainObj(raw)) return { entries: {} };
+    return { entries: isPlainObj(raw.entries) ? raw.entries : {} };
+  }
+
+  function pruneMonthly(map, nowMs) {
+    var dirty = false;
+    Object.keys(map.entries).forEach(function (k) {
+      var item = map.entries[k];
+      if (!isPlainObj(item) || !isFiniteNum(item.t) || nowMs - item.t > MONTHLY_TTL_MS || !isValidMonthlyData(item.data)) {
+        delete map.entries[k];
+        dirty = true;
+      }
+    });
+    var remaining = Object.keys(map.entries);
+    if (remaining.length > MAX_MONTHLY_CITIES) {
+      remaining.sort(function (a, b) { return map.entries[a].t - map.entries[b].t; });
+      while (remaining.length > MAX_MONTHLY_CITIES) {
+        delete map.entries[remaining.shift()];
+        dirty = true;
+      }
+    }
+    map._dirty = dirty;
+    return map;
+  }
+
+  function cacheMonthly(key, data) {
+    if (!key || !isValidMonthlyData(data)) return;
+    var nowMs = Date.now();
+    var map = readMonthlyMap();
+    map.entries[key] = { data: data, t: nowMs };
+    pruneMonthly(map, nowMs);
+    delete map._dirty;
+    safeWriteJson(KEYS.MONTHLY, map);
+  }
+
+  function getCachedMonthly(key) {
+    var map = pruneMonthly(readMonthlyMap(), Date.now());
+    if (map._dirty) {
+      delete map._dirty;
+      safeWriteJson(KEYS.MONTHLY, map);
+    }
+    if (key && map.entries[key]) return map.entries[key].data;
+    return null;
+  }
+
   function isCoordString(str) {
+    if (root.SkyCast && root.SkyCast.Core && typeof root.SkyCast.Core.isCoordinateName === 'function') {
+      return root.SkyCast.Core.isCoordinateName(str);
+    }
     return /^\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*$/.test(String(str || ''));
   }
 
@@ -379,6 +459,8 @@
     cacheWeather: cacheWeather,
     getCachedWeather: getCachedWeather,
     getLastCached: getLastCached,
+    cacheMonthly: cacheMonthly,
+    getCachedMonthly: getCachedMonthly,
     getAllCachedCities: getAllCachedCities,
     upgradeCoordinateFavorite: upgradeCoordinateFavorite,
     getMeta: getMeta,

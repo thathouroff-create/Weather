@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: sync-icons
@@ -19,12 +19,14 @@ concurrency:
 jobs:
   render-icons:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Install rsvg-convert
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends librsvg2-bin
+      - name: Install rsvg-convert and optipng
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends librsvg2-bin optipng
 
       - name: Render 192x192 and 512x512 PNG icons from SVG
         run: |
@@ -32,6 +34,7 @@ jobs:
           rsvg-convert -w 512 -h 512 icons/icon.svg -o icons/icon-512.png
           rsvg-convert -w 192 -h 192 icons/icon-maskable.svg -o icons/icon-maskable-192.png
           rsvg-convert -w 512 -h 512 icons/icon-maskable.svg -o icons/icon-maskable-512.png
+          optipng -o2 -quiet icons/icon-*.png
           ls -lh icons/icon-192.png icons/icon-512.png icons/icon-maskable-192.png icons/icon-maskable-512.png
 
       - name: Commit updated PNG icons if changed

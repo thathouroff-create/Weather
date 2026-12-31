@@ -69,7 +69,7 @@
     }
 
     try {
-      var fetchOpts = { signal: controller.signal };
+      var fetchOpts = { signal: controller.signal, credentials: 'omit' };
       if (force) fetchOpts.cache = 'no-cache';
       var res = await fetch(url, fetchOpts);
       if (!res.ok) {
@@ -116,6 +116,7 @@
       'daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max',
       'wind_speed_unit=ms',
       'timezone=auto',
+      'past_days=1',
       'forecast_days=6'
     ].join('&');
     var url = 'https://api.open-meteo.com/v1/forecast?' + params;
@@ -165,6 +166,9 @@
   }
 
   function isCoordString(s) {
+    if (root.SkyCast && root.SkyCast.Core && typeof root.SkyCast.Core.isCoordinateName === 'function') {
+      return root.SkyCast.Core.isCoordinateName(s);
+    }
     return /^\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*$/.test(String(s || ''));
   }
 

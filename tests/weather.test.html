@@ -8,6 +8,7 @@
   <script src="../js/storage.js"></script>
   <script src="../js/api.js"></script>
   <script src="../js/chart.js"></script>
+  <script src="../js/radar.js"></script>
 </head>
 <body>
   <canvas id="testCanvas" width="480" height="240" style="width:480px;height:240px;"></canvas>
@@ -725,6 +726,413 @@
           assert('Solar live meta displays explicit Местное local time label',
             !solarMetaText || solarMetaText.indexOf('Местное ') !== -1,
             solarMetaText
+          );
+
+          // ---- 10. v1.6.0 Unit & Black-Box Adversarial Tests ----
+
+          // 10a. Icons.createSolarArc twilight boundary (no ~359° wraparound trail)
+          var twilightSunriseSun = Core.getSunProgress('2026-12-27T09:00', '2026-12-27T08:58', '2026-12-27T16:01', 25380, 1, {
+            lat: 55.756, lon: 37.617, utcOffsetSec: 10800
+          });
+          var twilightSunriseSvg = Icons.createSolarArc(twilightSunriseSun);
+          var sunrisePaths = twilightSunriseSvg ? twilightSunriseSvg.querySelectorAll('path') : [];
+          var sunriseWraparound = Array.prototype.some.call(sunrisePaths, function (p) {
+            return ((p.getAttribute('d') || '').match(/\bL\b/g) || []).length > 15;
+          });
+          assert('Icons.createSolarArc right after sunrise has no 359° wraparound trail', !sunriseWraparound, 'paths=' + sunrisePaths.length);
+
+          var twilightRiseBoundarySvg = Icons.createSolarArc({
+            isDaylight: true,
+            polarState: 'normal',
+            orbitCenterY: 0.4,
+            orbitRx: 0.9,
+            orbitRy: 0.5,
+            hourAngleDeg: -37.2,
+            sunX: 0.9 * Math.sin(-37.2 * Math.PI / 180),
+            sunY: 0.4 - 0.5 * Math.cos(-37.2 * Math.PI / 180)
+          });
+          assert('Icons.createSolarArc daylight geomAlt ≈ -0.5° emits 0 trail paths',
+            twilightRiseBoundarySvg && twilightRiseBoundarySvg.querySelectorAll('path').length === 0,
+            'paths=' + (twilightRiseBoundarySvg ? twilightRiseBoundarySvg.querySelectorAll('path').length : -1)
+          );
+
+          var twilightSetBoundarySvg = Icons.createSolarArc({
+            isDaylight: false,
+            polarState: 'normal',
+            orbitCenterY: 0.4,
+            orbitRx: 0.9,
+            orbitRy: 0.5,
+            hourAngleDeg: 36.5,
+            sunX: 0.9 * Math.sin(36.5 * Math.PI / 180),
+            sunY: 0.4 - 0.5 * Math.cos(36.5 * Math.PI / 180)
+          });
+          assert('Icons.createSolarArc night right after sunset (geomAlt ≈ -0.2°) emits 0 wraparound trail paths',
+            twilightSetBoundarySvg && twilightSetBoundarySvg.querySelectorAll('path').length === 0,
+            'paths=' + (twilightSetBoundarySvg ? twilightSetBoundarySvg.querySelectorAll('path').length : -1)
+          );
+
+          var normalDayArc = Icons.createSolarArc({
+            isDaylight: true,
+            polarState: 'normal',
+            orbitCenterY: 0.4,
+            orbitRx: 0.9,
+            orbitRy: 0.5,
+            hourAngleDeg: 10,
+            sunX: 0.9 * Math.sin(10 * Math.PI / 180),
+            sunY: 0.4 - 0.5 * Math.cos(10 * Math.PI / 180)
+          });
+          assert('Icons.createSolarArc afternoon renders normal progress trail path',
+            normalDayArc && normalDayArc.querySelectorAll('path').length === 1
+          );
+
+          // 10b. Core.normalizeOpenMeteo with past_days=1 payload (yesterday + 6 future days)
+          var pastTimes = [];
+          var pastTemps = [];
+          var pastCodes = [];
+          var pastDay = [];
+          var pastVis = [];
+          var pastPop = [];
+          var pastMm = [];
+          var pastSnow = [];
+          var pastWind = [];
+          var pastGust = [];
+          var pastPress = [];
+          var pastDates = ['2026-12-25', '2026-12-26', '2026-12-27'];
+          for (var pd = 0; pd < 72; pd++) {
+            var pDate = pastDates[Math.floor(pd / 24)];
+            var pHh = String(pd % 24).padStart(2, '0');
+            pastTimes.push(pDate + 'T' + pHh + ':00');
+            pastTemps.push(pd === 1 ? -1.0 : (pd === 14 ? -3.0 : (pd < 24 ? -2.0 : 1.0)));
+            pastCodes.push(3);
+            pastDay.push((pd % 24 >= 9 && pd % 24 <= 16) ? 1 : 0);
+            pastVis.push(9000);
+            pastPop.push(10);
+            pastMm.push(0);
+            pastSnow.push(0);
+            pastWind.push(3.5);
+            pastGust.push(7.0);
+            pastPress.push(pd === 22 ? 998 : (pd === 28 ? 990 : 1002));
+          }
+          var pastDailyDates = ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'];
+          var pastRawBase = {
+            latitude: 55.75,
+            longitude: 37.62,
+            timezone: 'Europe/Moscow',
+            utc_offset_seconds: 10800,
+            current: {
+              time: '2026-12-26T14:15',
+              temperature_2m: 2.0,
+              relative_humidity_2m: 80,
+              dew_point_2m: -1.0,
+              apparent_temperature: -1.0,
+              is_day: 1,
+              weather_code: 3,
+              cloud_cover: 85,
+              surface_pressure: 1002,
+              wind_speed_10m: 3.5,
+              wind_gusts_10m: 7.0,
+              wind_direction_10m: 180,
+              uv_index: 1.0
+            },
+            hourly: {
+              time: pastTimes,
+              temperature_2m: pastTemps,
+              weather_code: pastCodes,
+              is_day: pastDay,
+              visibility: pastVis,
+              precipitation_probability: pastPop,
+              precipitation: pastMm,
+              snowfall: pastSnow,
+              wind_speed_10m: pastWind,
+              wind_gusts_10m: pastGust,
+              surface_pressure: pastPress
+            },
+            daily: {
+              time: pastDailyDates,
+              temperature_2m_max: [-2, 3, 2, 1, 0, -1, -2],
+              temperature_2m_min: [-6, -1, -2, -3, -4, -5, -6],
+              weather_code: [71, 3, 2, 1, 3, 71, 3],
+              sunrise: pastDailyDates.map(function (d) { return d + 'T08:58'; }),
+              sunset: pastDailyDates.map(function (d) { return d + 'T16:01'; }),
+              daylight_duration: [25300, 25380, 25440, 25500, 25560, 25620, 25680],
+              uv_index_max: [1, 1.2, 1.3, 1.4, 1.2, 1, 1],
+              precipitation_probability_max: [20, 10, 15, 20, 30, 40, 25],
+              precipitation_sum: [0.5, 0, 0, 0.2, 0.4, 1.0, 0.3],
+              wind_speed_10m_max: [4, 4, 5, 4, 3, 4, 5],
+              wind_gusts_10m_max: [8, 8, 9, 8, 7, 9, 10]
+            }
+          };
+
+          var normPastDay = Core.normalizeOpenMeteo(pastRawBase, { name: 'Москва', country: 'Россия', lat: 55.7558, lon: 37.6173 });
+          assert('past_days=1 daily starts at Today with 6 entries',
+            normPastDay.daily.length === 6 && normPastDay.daily[0].date === '2026-12-26' && normPastDay.daily[5].date === '2026-12-31',
+            normPastDay.daily.length + ':' + (normPastDay.daily[0] && normPastDay.daily[0].date)
+          );
+          assert('past_days=1 computes yesterdayTempDelta at 14:15 (+5°C)',
+            normPastDay.current.yesterdayTempDelta === 5,
+            String(normPastDay.current.yesterdayTempDelta)
+          );
+
+          var pastRaw01 = JSON.parse(JSON.stringify(pastRawBase));
+          pastRaw01.current.time = '2026-12-26T01:00';
+          pastRaw01.current.temperature_2m = -6.0;
+          pastRaw01.current.surface_pressure = 1002;
+          var normPast01 = Core.normalizeOpenMeteo(pastRaw01, { name: 'Москва', country: 'Россия', lat: 55.7558, lon: 37.6173 });
+          assert('past_days=1 at 01:00 computes yesterdayTempDelta (-5°C) and pressureTrend from startIdx-3 (up)',
+            normPast01.current.yesterdayTempDelta === -5 &&
+            normPast01.current.pressureTrend === 'up' &&
+            normPast01.current.pressureDeltaHpa === 4,
+            normPast01.current.yesterdayTempDelta + '/' + normPast01.current.pressureTrend + '/' + normPast01.current.pressureDeltaHpa
+          );
+
+          var pastRawNullYest = JSON.parse(JSON.stringify(pastRawBase));
+          pastRawNullYest.hourly.temperature_2m[38] = -2;
+          pastRawNullYest.hourly.temperature_2m[14] = null;
+          var normPastNullYest = Core.normalizeOpenMeteo(pastRawNullYest, { name: 'Москва', country: 'Россия', lat: 55.7558, lon: 37.6173 });
+          assert('past_days=1 keeps yesterdayTempDelta null when yesterday same-hour temp is null',
+            normPastNullYest.current.yesterdayTempDelta === null
+          );
+
+          // 10c. Core.buildWeatherBriefing ice/snow/yesterday delta rules
+          var steadySnowWeather = {
+            current: {
+              temp: -2,
+              weatherCode: 73,
+              precipProb: 75,
+              windGustsMs: 7,
+              uvIndex: 1,
+              yesterdayTempDelta: null,
+              pressureDeltaHpa: 0
+            },
+            hourly: [0, 1, 2, 3, 4, 5].map(function (idx) {
+              return { label: idx === 0 ? 'Сейчас' : (10 + idx) + ':00', temp: -2, weatherCode: 73, precipProb: 75, precipMm: 0.6, windGustsMs: 7 };
+            }),
+            daily: [{ tempMin: -4, tempMax: -2, uvMax: 1 }, { tempMin: -4, tempMax: -2, uvMax: 1 }]
+          };
+          var steadySnowBrief = Core.buildWeatherBriefing(steadySnowWeather, null);
+          assert('buildWeatherBriefing steady -2°C dry snow (WMO 73) does NOT emit Возможна гололедица',
+            !steadySnowBrief.chips.some(function (c) { return /гололед/i.test(c.text); }) &&
+            !/гололед/i.test(steadySnowBrief.summary),
+            steadySnowBrief.chips.map(function (c) { return c.text; }).join(', ')
+          );
+
+          var wetZeroDrizzleWeather = {
+            current: {
+              temp: 0,
+              weatherCode: 51,
+              precipProb: 70,
+              windGustsMs: 6,
+              uvIndex: 1,
+              yesterdayTempDelta: null,
+              pressureDeltaHpa: 0
+            },
+            hourly: [
+              { label: 'Сейчас', temp: 0, weatherCode: 51, precipProb: 70, precipMm: 0.4, windGustsMs: 6 },
+              { label: '16:00', temp: 0.5, weatherCode: 51, precipProb: 60, precipMm: 0.3, windGustsMs: 6 }
+            ],
+            daily: [{ tempMin: -1, tempMax: 1, uvMax: 1 }]
+          };
+          var wetZeroBrief = Core.buildWeatherBriefing(wetZeroDrizzleWeather, null);
+          assert('buildWeatherBriefing 0°C wet drizzle (WMO 51) DOES emit Возможна гололедица',
+            wetZeroBrief.chips.some(function (c) { return c.text === 'Возможна гололедица'; }),
+            wetZeroBrief.chips.map(function (c) { return c.text; }).join(', ')
+          );
+
+          var yestWarmBrief = Core.buildWeatherBriefing({
+            current: { temp: 10, weatherCode: 2, precipProb: 0, windGustsMs: 4, uvIndex: 2, yesterdayTempDelta: 4, pressureDeltaHpa: 0 },
+            hourly: [{ label: 'Сейчас', temp: 10, weatherCode: 2, precipProb: 0, precipMm: 0, windGustsMs: 4 }],
+            daily: [{ tempMin: 5, tempMax: 11, uvMax: 2 }]
+          }, null);
+          var yestSmallBrief = Core.buildWeatherBriefing({
+            current: { temp: 10, weatherCode: 2, precipProb: 0, windGustsMs: 4, uvIndex: 2, yesterdayTempDelta: 2, pressureDeltaHpa: 0 },
+            hourly: [{ label: 'Сейчас', temp: 10, weatherCode: 2, precipProb: 0, precipMm: 0, windGustsMs: 4 }],
+            daily: [{ tempMin: 5, tempMax: 11, uvMax: 2 }]
+          }, null);
+          assert('buildWeatherBriefing emits yesterday delta chip iff |yesterdayTempDelta| >= 3',
+            yestWarmBrief.chips.some(function (c) { return c.text === 'На 4° теплее, чем вчера'; }) &&
+            !yestSmallBrief.chips.some(function (c) { return /вчера/i.test(c.text); }),
+            yestWarmBrief.chips.map(function (c) { return c.text; }).join(', ')
+          );
+
+          // 10d. Core.buildOutfitAdvice across cold, rainy, hot/UV, poor AQI & empty
+          var outfitCold = Core.buildOutfitAdvice({
+            current: { temp: -12, feelsLike: -18, weatherCode: 73, windGustsMs: 6, uvIndex: 1 },
+            hourly: [{ temp: -12, weatherCode: 73, precipProb: 60, precipMm: 0.5, windGustsMs: 6 }],
+            daily: [{ uvMax: 1 }]
+          }, { level: 1 });
+          var outfitRain = Core.buildOutfitAdvice({
+            current: { temp: 13, feelsLike: 12, weatherCode: 61, windGustsMs: 14, uvIndex: 2 },
+            hourly: [{ temp: 13, weatherCode: 61, precipProb: 80, precipMm: 1.5, windGustsMs: 14 }],
+            daily: [{ uvMax: 2 }]
+          }, { level: 2 });
+          var outfitHotUv = Core.buildOutfitAdvice({
+            current: { temp: 31, feelsLike: 30, weatherCode: 0, windGustsMs: 3, uvIndex: 8 },
+            hourly: [{ temp: 31, weatherCode: 0, precipProb: 0, precipMm: 0, windGustsMs: 3 }],
+            daily: [{ uvMax: 8 }]
+          }, { level: 1 });
+          var outfitBadAqi = Core.buildOutfitAdvice({
+            current: { temp: 19, feelsLike: 19, weatherCode: 2, windGustsMs: 3, uvIndex: 3 },
+            hourly: [{ temp: 19, weatherCode: 2, precipProb: 0, precipMm: 0, windGustsMs: 3 }],
+            daily: [{ uvMax: 3 }]
+          }, { level: 4 });
+          assert('buildOutfitAdvice handles cold, rainy+windy, hot+UV, poor AQI & null safely',
+            /пуховик/i.test(outfitCold) && /нескользкая обувь/i.test(outfitCold) &&
+            /зонт/i.test(outfitRain) && /ветра/i.test(outfitRain) &&
+            /головной убор/i.test(outfitHotUv) && /SPF/i.test(outfitHotUv) &&
+            /меньше времени у дорог/i.test(outfitBadAqi) &&
+            Core.buildOutfitAdvice(null, null) === '' &&
+            Core.buildOutfitAdvice({}, null) === '',
+            [outfitCold, outfitRain, outfitHotUv, outfitBadAqi].join(' | ')
+          );
+
+          // 10e. Storage.isValidCachedWeather element & lat/lon bounds
+          var badHourlyNull = JSON.parse(JSON.stringify(norm));
+          badHourlyNull.hourly = [null];
+          var badDailyNull = JSON.parse(JSON.stringify(norm));
+          badDailyNull.daily = [null];
+          var badLat95 = JSON.parse(JSON.stringify(norm));
+          badLat95.city.lat = 95;
+          var badLon200 = JSON.parse(JSON.stringify(norm));
+          badLon200.city.lon = 200;
+          assert('Storage.isValidCachedWeather rejects hourly:[null], daily:[null], lat:95, lon:200',
+            Storage.isValidCachedWeather(badHourlyNull) === false &&
+            Storage.isValidCachedWeather(badDailyNull) === false &&
+            Storage.isValidCachedWeather(badLat95) === false &&
+            Storage.isValidCachedWeather(badLon200) === false
+          );
+
+          // 10f. Storage.citiesMatch Haversine (~4 km matches, ~12 km does not)
+          var cMskCenter = { lat: 55.7558, lon: 37.6173 };
+          var cNear4km = { lat: 55.79, lon: 37.62 };
+          var cFar12km = { lat: 55.86, lon: 37.62 };
+          assert('Storage.citiesMatch Haversine matches ~4 km and rejects ~12 km',
+            Storage.citiesMatch(cMskCenter, cNear4km) === true &&
+            Storage.citiesMatch(cMskCenter, cFar12km) === false &&
+            Storage.citiesMatch(cMskCenter, { lat: NaN, lon: 37.62 }) === false
+          );
+
+          // 10g. Storage.cacheMonthly / getCachedMonthly: round-trip, 12h TTL, max 3 eviction, corrupted JSON
+          var savedMonthlySnap = localStorage.getItem(Storage.KEYS.MONTHLY);
+          try {
+            localStorage.removeItem(Storage.KEYS.MONTHLY);
+            var sampleMonthly = { days: [{ date: '2026-12-26', tempMax: 1, tempMin: -3 }], totalDays: 1, detDaysCount: 1, hasEnsemble: false };
+            Storage.cacheMonthly('55.76,37.62', sampleMonthly);
+            var roundTripM = Storage.getCachedMonthly('55.76,37.62');
+            assert('Storage.cacheMonthly / getCachedMonthly round-trip works',
+              Boolean(roundTripM && Array.isArray(roundTripM.days) && roundTripM.days[0].date === '2026-12-26')
+            );
+
+            // 12h TTL expiry check
+            var expiredStore = {
+              entries: {
+                staleKey: { t: Date.now() - (12 * 60 * 60 * 1000 + 60000), data: sampleMonthly }
+              }
+            };
+            localStorage.setItem(Storage.KEYS.MONTHLY, JSON.stringify(expiredStore));
+            assert('Storage.getCachedMonthly expires entries older than 12h TTL',
+              Storage.getCachedMonthly('staleKey') === null
+            );
+
+            // Max 3 cities eviction
+            localStorage.removeItem(Storage.KEYS.MONTHLY);
+            for (var mi = 0; mi < 4; mi++) {
+              Storage.cacheMonthly('m' + mi, sampleMonthly);
+            }
+            var mRawAfter = JSON.parse(localStorage.getItem(Storage.KEYS.MONTHLY));
+            assert('Storage.cacheMonthly enforces max 3 cities eviction',
+              Boolean(mRawAfter && mRawAfter.entries && Object.keys(mRawAfter.entries).length <= 3),
+              mRawAfter && mRawAfter.entries ? String(Object.keys(mRawAfter.entries).length) : 'null'
+            );
+
+            // Corrupted JSON recovery
+            localStorage.setItem(Storage.KEYS.MONTHLY, '{corrupted_monthly');
+            assert('Storage.getCachedMonthly recovers gracefully from corrupted JSON',
+              Storage.getCachedMonthly('any') === null
+            );
+          } finally {
+            if (savedMonthlySnap === null) localStorage.removeItem(Storage.KEYS.MONTHLY);
+            else localStorage.setItem(Storage.KEYS.MONTHLY, savedMonthlySnap);
+          }
+
+          // 10h. SkyCast.Radar.latLonToTile + lazy loading verification
+          var Radar = window.SkyCast && window.SkyCast.Radar;
+          var tNull = Radar ? Radar.latLonToTile(0, 0, 6) : null;
+          var tMsk = Radar ? Radar.latLonToTile(55.7558, 37.6173, 6) : null;
+          var tPole = Radar ? Radar.latLonToTile(90, 180, 6) : null;
+          assert('SkyCast.Radar.latLonToTile computes Web Mercator tile coordinates & clamps poles',
+            Boolean(Radar && typeof Radar.latLonToTile === 'function' &&
+              tNull.z === 6 && tNull.x === 32 && tNull.y === 32 &&
+              tMsk.z === 6 && tMsk.x > 38 && tMsk.x < 39 && tMsk.y > 20 && tMsk.y < 21 &&
+              Number.isFinite(tPole.x) && Number.isFinite(tPole.y))
+          );
+          assert('index.html loads radar.js lazily (no static <script src="js/radar.js">)',
+            !doc.querySelector('script[src*="radar.js"]')
+          );
+
+          // 10i. Security, Unicode & v1.6.0 Iframe DOM Contract
+          var xssPayload = '"><img src=x onerror=alert(1)>';
+          var escXss = Core.esc(xssPayload);
+          var unicodeCity = 'Йошкар-Ола · ☀️';
+          assert('Core.esc neutralizes XSS payload and preserves Unicode',
+            escXss.indexOf('<img') === -1 && escXss.indexOf('>') === -1 && escXss.indexOf('"') === -1 &&
+            Core.esc(unicodeCity) === unicodeCity &&
+            Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
+          );
+
+          assert('Core.APP_VERSION === 1.6.0 and footer displays v1.6.0',
+            Core.APP_VERSION === '1.6.0' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.6.0') !== -1)
+          );
+
+          assert('CSP allows RainViewer & OSM tile/API hosts',
+            cspContent.indexOf('https://tilecache.rainviewer.com') !== -1 &&
+            cspContent.indexOf('https://tile.openstreetmap.org') !== -1 &&
+            cspContent.indexOf('https://api.rainviewer.com') !== -1
+          );
+
+          var refMeta = doc.querySelector('meta[name="referrer"]');
+          var preconnectApi = doc.querySelector('link[rel="preconnect"][href="https://api.open-meteo.com"]');
+          var mobileCapable = doc.querySelector('meta[name="mobile-web-app-capable"][content="yes"]');
+          var appleCapable = doc.querySelector('meta[name="apple-mobile-web-app-capable"][content="yes"]');
+          var appleStatus = doc.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+          var appleTitle = doc.querySelector('meta[name="apple-mobile-web-app-title"]');
+          assert('Privacy referrer, Open-Meteo preconnect & Apple/mobile PWA meta tags present',
+            Boolean(refMeta && refMeta.getAttribute('content') === 'no-referrer' &&
+              preconnectApi && mobileCapable && appleCapable && appleStatus && appleTitle)
+          );
+
+          var v16Ids = [
+            'briefing-outfit', 'radar-open-btn', 'radar-modal', 'radar-modal-close',
+            'radar-modal-ok', 'radar-canvas', 'radar-play-btn', 'radar-slider',
+            'radar-time-label', 'radar-zoom-in', 'radar-zoom-out', 'radar-status'
+          ];
+          assert('All v1.6.0 briefing-outfit and radar-modal DOM controls present',
+            v16Ids.every(function (id) { return Boolean(doc.getElementById(id)); })
+          );
+
+          // Theme toggle must NOT destroy/replace #hourly-grid child nodes
+          var hourlyGrid = doc.getElementById('hourly-grid');
+          var sentinelAdded = false;
+          var hourlyNodeBefore = hourlyGrid ? hourlyGrid.firstChild : null;
+          if (hourlyGrid && !hourlyNodeBefore) {
+            hourlyNodeBefore = doc.createElement('div');
+            hourlyNodeBefore.setAttribute('data-test-sentinel', '1');
+            hourlyGrid.appendChild(hourlyNodeBefore);
+            sentinelAdded = true;
+          }
+          var themeBefore = doc.documentElement.getAttribute('data-theme');
+          themeToggle.click();
+          var themeMid = doc.documentElement.getAttribute('data-theme');
+          var preservedAfterFirstToggle = Boolean(hourlyGrid && hourlyNodeBefore && hourlyGrid.contains(hourlyNodeBefore) && hourlyGrid.firstChild === hourlyNodeBefore);
+          themeToggle.click();
+          var themeAfter = doc.documentElement.getAttribute('data-theme');
+          var preservedAfterRestore = Boolean(hourlyGrid && hourlyNodeBefore && hourlyGrid.contains(hourlyNodeBefore));
+          if (sentinelAdded && hourlyGrid && hourlyNodeBefore.parentNode === hourlyGrid) {
+            hourlyGrid.removeChild(hourlyNodeBefore);
+          }
+          assert('Theme toggle switches theme without replacing #hourly-grid child nodes',
+            themeBefore !== themeMid && themeAfter === themeBefore && preservedAfterFirstToggle && preservedAfterRestore,
+            themeBefore + '->' + themeMid + '->' + themeAfter
           );
 
           fetch('../manifest.json')

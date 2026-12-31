@@ -1,9 +1,9 @@
 'use strict';
 
-const APP_VERSION = '1.5.3';
+const APP_VERSION = '1.6.0';
 const CACHE_NAME = 'skycast-static-' + APP_VERSION;
 const API_CACHE_NAME = 'skycast-api-' + APP_VERSION;
-const MAX_API_ENTRIES = 20;
+const MAX_API_ENTRIES = 40;
 
 const STATIC_ASSETS = [
   './index.html',
@@ -14,6 +14,7 @@ const STATIC_ASSETS = [
   './js/storage.js',
   './js/api.js',
   './js/chart.js',
+  './js/radar.js',
   './js/app.js',
   './icons/icon.svg',
   './icons/icon-maskable.svg',
