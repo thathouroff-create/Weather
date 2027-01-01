@@ -1838,7 +1838,7 @@ button {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem 0.9rem;
+  gap: 0.55rem 0.65rem;
 }
 
 .chart-head .section-title { margin: 0; }
@@ -1851,6 +1851,7 @@ button {
   background: var(--surface-subtle);
   border: 1px solid var(--glass-border);
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .seg-btn {
@@ -1860,18 +1861,11 @@ button {
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--text-muted);
+  white-space: nowrap;
   transition: background var(--transition), color var(--transition);
 }
 
 .seg-btn:hover { color: var(--text); }
-
-@media (max-width: 400px) {
-  .seg-btn {
-    min-height: 38px;
-    padding: 0.22rem 0.56rem;
-    font-size: 0.73rem;
-  }
-}
 
 .models-toggle-btn {
   min-height: 38px;
@@ -1883,6 +1877,36 @@ button {
   color: var(--text);
   background: var(--surface-subtle);
   border: 1px solid var(--glass-border);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 440px) {
+  .chart-section {
+    padding-left: 0.8rem;
+    padding-right: 0.8rem;
+  }
+  .chart-title-row {
+    gap: 0.45rem 0.45rem;
+  }
+  .chart-title-row .section-title {
+    flex: 1 1 100%;
+  }
+  .segmented-control {
+    padding: 2px;
+    gap: 1px;
+  }
+  .seg-btn {
+    min-height: 36px;
+    padding: 0.22rem 0.48rem;
+    font-size: 0.72rem;
+  }
+  .models-toggle-btn {
+    min-height: 36px;
+    padding: 0.22rem 0.56rem;
+    font-size: 0.72rem;
+    gap: 0.28rem;
+  }
 }
 
 .models-toggle-btn:hover {
