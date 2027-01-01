@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.7.1';
+  var APP_VERSION = '1.7.2';
   var FORECAST_DAYS = 6;
   var FALLBACK_LOCATION_NAME = 'Моё местоположение';
 
@@ -1424,6 +1424,7 @@
         if (typeof dt !== 'string' || !dt || (anchorDate && dt < anchorDate)) continue;
         var tMax = isFiniteNum(dMax[i]) ? dMax[i] : null;
         var tMin = isFiniteNum(dMin[i]) ? dMin[i] : null;
+        if (tMax === null && tMin === null) continue;
         var tempAvg = (tMax !== null && tMin !== null) ? (tMin + tMax) / 2 : (tMax !== null ? tMax : tMin);
         byDate[dt] = {
           date: dt,
@@ -1465,7 +1466,9 @@
 
       for (var ei = 0; ei < eTimes.length; ei++) {
         var eDate = eTimes[ei];
-        if (typeof eDate !== 'string' || !eDate || (anchorDate && eDate < anchorDate) || byDate[eDate]) continue;
+        if (typeof eDate !== 'string' || !eDate || (anchorDate && eDate < anchorDate)) continue;
+        var existingDay = byDate[eDate];
+        if (existingDay && existingDay.tempMax !== null && existingDay.tempMin !== null) continue;
 
         var eMaxVals = [];
         maxKeys.forEach(function (k) { if (Array.isArray(ed[k]) && isFiniteNum(ed[k][ei])) eMaxVals.push(ed[k][ei]); });
@@ -1493,23 +1496,36 @@
         var mProb = ePrecipVals.length ? Math.round((wetMembers / ePrecipVals.length) * 100) : null;
         var mWind = medianNum(eWindVals);
 
-        byDate[eDate] = {
-          date: eDate,
-          tempMin: mMin,
-          tempMax: mMax,
-          tempAvg: mAvg,
-          weatherCode: eCodeVals.length ? modeWmo(eCodeVals, mProb) : 3,
-          sunrise: '',
-          sunset: '',
-          daylightSec: null,
-          uvMax: null,
-          precipProb: mProb,
-          precipSum: mPrecip !== null ? Math.round(mPrecip * 10) / 10 : null,
-          windMax: mWind !== null ? Math.round(mWind * 10) / 10 : null,
-          gustsMax: null,
-          source: 'ensemble'
-        };
-        hasEnsemble = true;
+        if (!existingDay) {
+          byDate[eDate] = {
+            date: eDate,
+            tempMin: mMin,
+            tempMax: mMax,
+            tempAvg: mAvg,
+            weatherCode: eCodeVals.length ? modeWmo(eCodeVals, mProb) : 3,
+            sunrise: '',
+            sunset: '',
+            daylightSec: null,
+            uvMax: null,
+            precipProb: mProb,
+            precipSum: mPrecip !== null ? Math.round(mPrecip * 10) / 10 : null,
+            windMax: mWind !== null ? Math.round(mWind * 10) / 10 : null,
+            gustsMax: null,
+            source: 'ensemble'
+          };
+          hasEnsemble = true;
+        } else {
+          if (existingDay.tempMax === null && mMax !== null) existingDay.tempMax = mMax;
+          if (existingDay.tempMin === null && mMin !== null) existingDay.tempMin = mMin;
+          existingDay.tempAvg = (existingDay.tempMax !== null && existingDay.tempMin !== null)
+            ? (existingDay.tempMin + existingDay.tempMax) / 2
+            : (existingDay.tempMax !== null ? existingDay.tempMax : existingDay.tempMin);
+          if (!isFiniteNum(existingDay.weatherCode) && eCodeVals.length) existingDay.weatherCode = modeWmo(eCodeVals, mProb);
+          if (existingDay.precipProb === null && mProb !== null) existingDay.precipProb = mProb;
+          if (existingDay.precipSum === null && mPrecip !== null) existingDay.precipSum = Math.round(mPrecip * 10) / 10;
+          if (existingDay.windMax === null && mWind !== null) existingDay.windMax = Math.round(mWind * 10) / 10;
+          hasEnsemble = true;
+        }
       }
     }
 

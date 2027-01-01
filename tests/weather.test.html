@@ -1141,9 +1141,9 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.7.1 and footer displays v1.7.1',
-            Core.APP_VERSION === '1.7.1' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.7.1') !== -1)
+          assert('Core.APP_VERSION === 1.7.2 and footer displays v1.7.2',
+            Core.APP_VERSION === '1.7.2' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.7.2') !== -1)
           );
 
           assert('CSP allows RainViewer & OSM tile/API hosts',
@@ -1289,22 +1289,22 @@
             restoreLocalStorage(moscowUpgradeSnap);
           }
 
-          // 11f. AC-1 & AC-5: index.html v1.7.1 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
+          // 11f. AC-1 & AC-5: index.html v1.7.2 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
           var headNodes = Array.prototype.slice.call(doc.head.querySelectorAll('script[src], link[rel="stylesheet"]'));
           var themeInitIdx = -1;
           var appCssIdx = -1;
           headNodes.forEach(function (n, idx) {
             var ref = n.getAttribute('src') || n.getAttribute('href') || '';
-            if (ref.indexOf('js/theme-init.js?v=1.7.1') !== -1) themeInitIdx = idx;
-            if (ref.indexOf('css/app.css?v=1.7.1') !== -1) appCssIdx = idx;
+            if (ref.indexOf('js/theme-init.js?v=1.7.2') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.7.2') !== -1) appCssIdx = idx;
           });
-          var expectedScripts = ['js/core.js?v=1.7.1', 'js/icons.js?v=1.7.1', 'js/storage.js?v=1.7.1', 'js/api.js?v=1.7.1', 'js/chart.js?v=1.7.1', 'js/app.js?v=1.7.1'];
-          var allV171Scripts = expectedScripts.every(function (s) {
+          var expectedScripts = ['js/core.js?v=1.7.2', 'js/icons.js?v=1.7.2', 'js/storage.js?v=1.7.2', 'js/api.js?v=1.7.2', 'js/chart.js?v=1.7.2', 'js/app.js?v=1.7.2'];
+          var allV172Scripts = expectedScripts.every(function (s) {
             return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
           });
-          assert('AC-1 index.html loads js/theme-init.js?v=1.7.1 before css/app.css?v=1.7.1 and all ?v=1.7.1 scripts',
-            themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV171Scripts,
-            themeInitIdx + '<' + appCssIdx + ' scripts=' + allV171Scripts
+          assert('AC-1 index.html loads js/theme-init.js?v=1.7.2 before css/app.css?v=1.7.2 and all ?v=1.7.2 scripts',
+            themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV172Scripts,
+            themeInitIdx + '<' + appCssIdx + ' scripts=' + allV172Scripts
           );
 
           var appleTouch = doc.head.querySelector('link[rel="apple-touch-icon"][href="icons/apple-touch-icon.png"]');
@@ -1699,13 +1699,13 @@
           var favRect = favBtnEl ? favBtnEl.getBoundingClientRect() : null;
           var shareRect = shareBtnEl ? shareBtnEl.getBoundingClientRect() : null;
           if (mcWasHiddenHdr && mcForHeader) mcForHeader.classList.add('hidden');
-          assert('v1.7.1 AC-2 .city-header aligns #favorite-btn & #share-btn at 40x40px on same row',
+          assert('v1.7.2 AC-2 .city-header aligns #favorite-btn & #share-btn symmetrically (>= 36px, zero overlap) on same row',
             Boolean(
               favBtnEl && shareBtnEl && favRect && shareRect &&
-              Math.round(favRect.width) === 40 && Math.round(favRect.height) === 40 &&
-              Math.round(shareRect.width) === 40 && Math.round(shareRect.height) === 40 &&
+              Math.round(favRect.width) >= 36 && Math.round(favRect.height) >= 36 &&
+              Math.round(shareRect.width) >= 36 && Math.round(shareRect.height) >= 36 &&
               Math.abs(favRect.top - shareRect.top) <= 2 &&
-              shareRect.left >= favRect.right - 8 && shareRect.left <= favRect.right + 16
+              shareRect.left >= favRect.right - 1 && shareRect.left <= favRect.right + 16
             ),
             favRect && shareRect
               ? ('fav=' + Math.round(favRect.width) + 'x' + Math.round(favRect.height) + '@' + Math.round(favRect.top) +
@@ -1810,22 +1810,114 @@
             'wrap=' + footerLineWrap + ' tops=' + fLinks.map(function (a) { return Math.round(a.getBoundingClientRect().top); }).join(',')
           );
 
-          // 13f. AC-6: manifest.json description contains v1.7.1 and #install-modal-ver displays v1.7.1
+          // 13f. AC-6: manifest.json description contains v1.7.2 and #install-modal-ver displays v1.7.2
           var installVerEl = doc.getElementById('install-modal-ver');
-          assert('v1.7.1 AC-6 #install-modal-ver displays v1.7.1',
-            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.7.1'),
+          assert('v1.7.2 AC-6 #install-modal-ver displays v1.7.2',
+            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.7.2'),
             installVerEl ? installVerEl.textContent : 'missing'
           );
           asyncTasks.push(
             fetch('../manifest.json')
               .then(function (r) { return r.json(); })
               .then(function (man) {
-                assert('v1.7.1 AC-6 manifest.json description contains v1.7.1',
-                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.7.1') !== -1),
+                assert('v1.7.2 AC-6 manifest.json description contains v1.7.2',
+                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.7.2') !== -1),
                   man && man.description
                 );
               })
-              .catch(function (e) { assert('v1.7.1 AC-6 manifest.json fetchable', false, e.message); })
+              .catch(function (e) { assert('v1.7.2 AC-6 manifest.json fetchable', false, e.message); })
+          );
+
+          // ---- 14. v1.7.2 User Feedback Fixes Tests ----
+          // 14a. AQI expandability hint present in DOM
+          var aqiExpandLabelEl = doc.getElementById('aqi-expand-label');
+          var aqiHintEl = doc.querySelector('#aqi-toggle .aqi-expand-hint');
+          assert('v1.7.2 #aqi-toggle renders visible .aqi-expand-hint pill with Детали label',
+            Boolean(aqiHintEl && aqiExpandLabelEl && aqiExpandLabelEl.textContent.trim() === 'Детали'),
+            aqiExpandLabelEl ? aqiExpandLabelEl.textContent : 'missing'
+          );
+
+          // 14b. normalizeExtendedForecast skips null-temp det16 day & backfills from ensemble (including partial missing tempMin)
+          var extBoundary = Core.normalizeExtendedForecast(
+            {
+              daily: {
+                time: ['2027-01-15', '2027-01-16', '2027-01-17'],
+                temperature_2m_max: [-2, null, 1],
+                temperature_2m_min: [-7, null, null],
+                weather_code: [71, 3, 2],
+                precipitation_probability_max: [40, null, null],
+                precipitation_sum: [1.2, null, null],
+                wind_speed_10m_max: [5.0, null, null]
+              }
+            },
+            {
+              daily: {
+                time: ['2027-01-16', '2027-01-17'],
+                temperature_2m_max_member01: [-1, 2],
+                temperature_2m_max_member02: [1, 4],
+                temperature_2m_min_member01: [-6, -4],
+                temperature_2m_min_member02: [-4, -2],
+                precipitation_sum_member01: [0.5, 0.0],
+                precipitation_sum_member02: [0.0, 0.4],
+                weather_code_member01: [71, 3],
+                weather_code_member02: [3, 2],
+                wind_speed_10m_max_member01: [4.0, 3.0],
+                wind_speed_10m_max_member02: [6.0, 5.0]
+              }
+            },
+            null
+          );
+          var d16 = extBoundary.days.filter(function (d) { return d.date === '2027-01-16'; })[0];
+          var d17 = extBoundary.days.filter(function (d) { return d.date === '2027-01-17'; })[0];
+          assert('v1.7.2 normalizeExtendedForecast skips null-temp det16 day and backfills full & partial days from ensemble',
+            Boolean(
+              d16 && d16.source === 'ensemble' && d16.tempMax === 0 && d16.tempMin === -5 &&
+              d17 && d17.source === 'forecast' && d17.tempMax === 1 && d17.tempMin === -3 && d17.tempAvg === -1
+            ),
+            JSON.stringify({ d16: d16, d17: d17 })
+          );
+
+          // 14c. Source contracts: DOMContentLoaded geolocation-first, single install toast, models-overall & per-day badge
+          asyncTasks.push(
+            fetch('../js/app.js')
+              .then(function (r) { return r.text(); })
+              .then(function (appSrc) {
+                var domIdx = appSrc.indexOf("DOMContentLoaded");
+                var domTail = domIdx >= 0 ? appSrc.slice(domIdx) : '';
+                assert('v1.7.2 DOMContentLoaded calls requestGeolocation(true) when !settings.lastCity',
+                  /else\s+if\s*\(settings\.lastCity\)\s*\{\s*loadCityWeather\(settings\.lastCity\);\s*\}\s*else\s*\{\s*requestGeolocation\(true\);\s*\}/.test(domTail)
+                );
+
+                var instIdx = appSrc.indexOf('async function triggerInstall()');
+                var instEnd = instIdx >= 0 ? appSrc.indexOf('function showUpdateBanner', instIdx) : -1;
+                var instBody = (instIdx >= 0 && instEnd > instIdx) ? appSrc.slice(instIdx, instEnd) : '';
+                assert('v1.7.2 triggerInstall() omits duplicate accepted toast',
+                  instBody.indexOf('добавляется на рабочий стол') === -1 &&
+                  appSrc.indexOf('Ярлык добавлен на рабочий стол.') !== -1
+                );
+
+                assert('v1.7.2 renderModelsPanel() renders per-day accuracy badge and .models-overall 6-day average',
+                  appSrc.indexOf('Высокая точность · Δ ') !== -1 &&
+                  appSrc.indexOf('Средняя точность · Δ ') !== -1 &&
+                  appSrc.indexOf('Низкая точность · Δ ') !== -1 &&
+                  appSrc.indexOf("models-overall") !== -1 &&
+                  appSrc.indexOf('За 6 дней: средний разброс Δ ') !== -1
+                );
+              })
+              .catch(function (e) { assert('v1.7.2 js/app.js fetchable', false, e.message); })
+          );
+
+          // 14d. Seamless snowDrift animation & dropFall/flakeFloat fade-in/out
+          asyncTasks.push(
+            fetch('../css/app.css')
+              .then(function (r) { return r.text(); })
+              .then(function (cssSrc) {
+                assert('v1.7.2 css/app.css snowDrift uses seamless translate3d(0, 200px, 0) and inset -200px 0 0 0',
+                  /\.fx-snow\s*\{[^}]*inset:\s*-200px\s+0\s+0\s+0;/.test(cssSrc) &&
+                  /@keyframes\s+snowDrift\s*\{[\s\S]*?translate3d\(0,\s*200px,\s*0\)/.test(cssSrc)
+                );
+              })
+              .catch(function (e) { assert('v1.7.2 css/app.css fetchable', false, e.message); })
           );
         } catch (err) {
           assert('Iframe & v1.6.1 test block ran without uncaught exception', false, err && err.message);

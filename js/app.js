@@ -999,21 +999,39 @@
 
     var dayMeta = document.createElement('span');
     dayMeta.className = 'models-day-meta';
-    var spreadTxt = day.spreadMaxC !== null ? (' · разброс Δ ' + day.spreadMaxC + '°') : '';
-    dayMeta.textContent = Core.formatDailyCardTitle(day.date, dayIdx) + spreadTxt;
+    dayMeta.textContent = Core.formatDailyCardTitle(day.date, dayIdx);
 
     var badge = document.createElement('span');
-    var conf = (cons.overall && cons.overall.confidence) || day.confidence || 'medium';
-    badge.className = 'models-conf-badge conf-' + conf;
-    badge.textContent = (cons.overall && cons.overall.badgeText) || 'Консенсус моделей';
+    var dayConf = day.confidence || (cons.overall && cons.overall.confidence) || 'medium';
+    badge.className = 'models-conf-badge conf-' + dayConf;
+    var badgeLabel;
+    if (day.spreadMaxC === null || !day.models.length) {
+      badgeLabel = 'Нет данных моделей';
+    } else if (day.spreadMaxC === 0 && day.models.length === 1) {
+      badgeLabel = '1 модель';
+    } else if (dayConf === 'high') {
+      badgeLabel = 'Высокая точность · Δ ' + day.spreadMaxC + '°';
+    } else if (dayConf === 'medium') {
+      badgeLabel = 'Средняя точность · Δ ' + day.spreadMaxC + '°';
+    } else {
+      badgeLabel = 'Низкая точность · Δ ' + day.spreadMaxC + '°';
+    }
+    badge.textContent = badgeLabel;
 
     head.appendChild(dayMeta);
     head.appendChild(badge);
     panel.appendChild(head);
 
+    if (cons.overall && cons.overall.avgSpreadC !== null) {
+      var overallP = document.createElement('p');
+      overallP.className = 'models-overall';
+      overallP.textContent = 'За 6 дней: средний разброс Δ ' + cons.overall.avgSpreadC + '° (разница макс. температур между ECMWF, ICON и GFS).';
+      panel.appendChild(overallP);
+    }
+
     var intro = document.createElement('p');
     intro.className = 'models-intro';
-    intro.textContent = 'Сравнение 3 метеомоделей: чем меньше разброс, тем выше точность прогноза.';
+    intro.textContent = 'Метеомодели — независимые расчёты погоды разных стран. Нажимайте на даты выше, чтобы проверить, насколько они согласны между собой.';
     panel.appendChild(intro);
 
     var grid = document.createElement('div');
@@ -2080,10 +2098,7 @@
       state.deferredInstallPrompt = null;
       try {
         promptEvent.prompt();
-        var choice = await promptEvent.userChoice;
-        if (choice && choice.outcome === 'accepted') {
-          showToast('Ярлык SkyCast добавляется на рабочий стол.');
-        }
+        await promptEvent.userChoice;
       } catch (e) {
         openInstallModal();
       }
@@ -2499,6 +2514,8 @@
       state.aqiOpen = !state.aqiOpen;
       var isOpen = state.aqiOpen;
       $('aqi-toggle').setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      var expandLbl = $('aqi-expand-label');
+      if (expandLbl) expandLbl.textContent = isOpen ? 'Скрыть' : 'Детали';
       details.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
 
       var canAnimate = !prefersReducedMotion() && typeof details.animate === 'function';
@@ -2824,7 +2841,7 @@
     } else if (settings.lastCity) {
       loadCityWeather(settings.lastCity);
     } else {
-      loadCityWeather(DEFAULT_CITY);
+      requestGeolocation(true);
     }
 
     if (hash === '#search') {

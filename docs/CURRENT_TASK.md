@@ -1,33 +1,34 @@
-# 📋 Контракт текущей задачи (`CURRENT_TASK.md`): SkyCast (`v1.7.1`)
+# CURRENT_TASK — SkyCast v1.7.2 (User Feedback Fixes)
 
-- **Каталог**: `D:\Antigravity\git\Weather`
-- **Репозиторий / Ветка**: `thathouroff-create/Weather` @ `main`
-- **Live URL**: `https://thathouroff-create.github.io/Weather/`
-- **Уровень (`Tier`)**: `Tier M (Feature/Bugfix)` | **Профиль**: `PWA`
-- **Попытка (`Attempt`)**: `2 / 2`
+- **Tier**: `M` (Multi-file UI/UX, logic, CSS animation, forecast edge-case, docs)
+- **Attempt**: `1 / 2`
+- **Release**: `1.7.1` -> `1.7.2` (bump `VERSION`, `sw.js`, `index.html`, `js/core.js`, `manifest.json`, `README.md`, `CHANGELOG.md`, `ROADMAP.md`, `docs/SPEC.md`)
+- **Constraints**: Strict CSP (`style-src 'self'`), 0 inline `style=`, 0 JS `.style.*`, 0 `innerHTML`, 0 external runtime CDNs, preserve `--surface-card-main` (`560px`) and alpha `mask-image` on `.weather-bg`.
 
-## 1. Дословная цель пользователя
-> "Радар без осадков, подвинуть Поделиться к Избранному, порог гололедицы при +1, описание моделей, убрать прогноз по времени суток, компактный футер в 1 строку, версия в ярлыке"
+## 8 User Feedback Items & Exact Contract
 
-## 2. Затрагиваемые файлы и Контракт API/DOM
-- **Файлы**: `VERSION`, `sw.js`, `manifest.json`, `index.html`, `css/app.css`, `js/core.js`, `js/radar.js`, `js/app.js`, `CHANGELOG.md`, `ROADMAP.md`, `README.md`, `docs/SPEC.md`, `tests/weather.test.html`.
-- **Новые/изменённые `#id` и API**: `#install-modal-ver`, `.radar-legend`, `.models-intro`, `.model-desc`, `.footer-line`; `SkyCast.Core`: `APP_VERSION = '1.7.1'`, удалён `buildDayParts` и `daily[].parts`, уточнён порог гололедицы `minH <= 0`, `normalizeModelConsensus` с `desc`; `SkyCast.Radar`: `MAX_RADAR_ZOOM = 7`, `needsDraw`, удаление битых тайлов из кэша.
+1. **AQI button expandability (`#aqi-toggle`, `#aqi-chevron`)**:
+   - Make `.mini-card-btn` unmistakably expandable: place a visible pill/hint (`Детали` / `Скрыть` via `.aqi-expand-hint` or CSS `::after` + slightly bolder chevron in flex `space-between` label row) so users immediately see it opens details. Keep clean at `320px @ 135%`.
+2. **Compact first card above the fold (`.main-card`, `@media (max-width: 639px)`)**:
+   - Tighten mobile vertical spacing in `.container`, `.header`, `.main-card`, `.city-name`, `.weather-desc`, `.hero-temp-row`, `.solar-arc-slot` (`136x86px` on mobile), `.astro-meta`, and `.weather-briefing` so the full hero card including `#weather-briefing` recommendations fits comfortably on a single phone screen without cropping. Keep all touch targets `>= 36px` (`40px` for icon buttons).
+3. **Symmetric icon spacing in `.city-header` (`#city-name`, `#favorite-btn`, `#share-btn`)**:
+   - Fix visual glyph gap imbalance: `.favorite-btn` (`40x40`, 20px star -> 10px pad) and `.share-btn` (`40x40`, 18px share -> 11px pad). Adjust margins (e.g. `.favorite-btn { margin-left: -2px; }` and `.share-btn { margin-left: -13px; }`) so `city -> star` visual gap equals `star -> share` visual gap while keeping clickable areas intact.
+4. **First-launch geolocation (`js/app.js` `DOMContentLoaded`)**:
+   - When there is no `#geo`, no `#city=...` deep-link, and no `settings.lastCity`, call `requestGeolocation(true)` instead of `loadCityWeather(DEFAULT_CITY)` (falls back to Moscow if denied/unavailable/timeout).
+5. **Eliminate double install toast (`js/app.js` `triggerInstall` & `appinstalled`)**:
+   - Remove the duplicate `showToast('Ярлык SkyCast добавляется на рабочий стол.')` in `triggerInstall()` when `choice.outcome === 'accepted'` so only the single `appinstalled` toast fires (`SkyCast установлен! Ярлык добавлен на рабочий стол.`).
+6. **Seamless weather animations (`css/app.css`)**:
+   - Fix `snowDrift` horizontal snap: `.fx-snow` has `background-size: 200px 200px`, so remove mismatched `40px` X jump — use `translate3d(0, 200px, 0)` (with `inset: -200px 0 0 0`).
+   - Smooth `dropFall` and `flakeFloat` keyframes with opacity fade-in (`0% { opacity: 0 }`, `20% { opacity: 0.95 }`, `80% { opacity: 0.85 }`, `100% { opacity: 0 }`) so hero icon drops/flakes never visibly pop on cycle reset.
+7. **Missing forecast dates in 30-day view (`js/core.js` `normalizeExtendedForecast`)**:
+   - Fix `СБ, 16 ЯНВ` showing `—° / —°` at the 16-day deterministic -> 30-day ensemble boundary: in `detRaw` loop, skip creating an empty day when BOTH `tMax === null && tMin === null`; in `ensRaw` loop, backfill missing `tempMax`/`tempMin`/`tempAvg`/`weatherCode`/`precipProb`/`precipSum`/`windMax` for any date where `byDate[eDate]` is missing OR has null temps.
+8. **Clear model consensus copy & calculation (`js/core.js` `normalizeModelConsensus`, `js/app.js` `renderModelsPanel`, `css/app.css`)**:
+   - Badge shows **selected day's** confidence & spread (`Высокая точность · Δ 0.7°` / `Средняя точность · Δ ...` / `Низкая точность · Δ ...`).
+   - Add a clear secondary line (`.models-overall`) explaining the 6-day average: `За 6 дней: средний разброс Δ 2.1° (разница макс. температур между ECMWF, ICON и GFS).`
+   - Improve `.models-intro` to explain what weather models are and why to tap dates above to compare accuracy.
 
-## 3. Критерии приёмки (`Delta-AC`) и Non-Goals
-| ID | Сценарий | Проверка |
-| :--- | :--- | :--- |
-| **AC-1** | Радар рисует осадки (фикс `preloadOnly`/`needsDraw`, удаление ошибок, `MAX_RADAR_ZOOM = 7` кроп на `z8..10`, `.radar-legend`) | `tests/*.test.html` + `js/radar.js` |
-| **AC-2** | Равные отступы `Город ↔ ☆ ↔ Поделиться` в `.city-header` | `css/app.css` + PNG |
-| **AC-3** | Гололедица (`buildWeatherBriefing`, `buildActivityInsights`) только при `minH <= 0` (не при `+0.5..+1°C`) | `tests/*.test.html` |
-| **AC-4** | Русские описания `ECMWF / ICON / GFS` в `#models-panel` (`.models-intro`, `.model-desc`) | `tests/*.test.html` |
-| **AC-5** | Убрана разбивка Ночь/Утро/День/Вечер; минималистичный `#day-breakdown` + `#export-ics-btn`; компактный 1-строчный футер `.footer-line` | `tests/*.test.html` + PNG |
-| **AC-6** | Версия `1.7.1` в `manifest.json` (`description`) и `#install-modal-ver`; `verify_web.ps1 -Mode Full` -> `PASSED` (0 blockers/warnings) | `verify_web.ps1 -Mode Full` |
-- **Non-Goals**: 0 CDN, 0 inline `style=` / `.style.*` / `innerHTML`, 0 сдвига оттенка `.main-card`.
-
-## 4. Статусы шлюзов
-| Шлюз | Вердикт | Заметки / Блокеры |
-| :--- | :--- | :--- |
-| `verify_web.ps1` (`.qa_artifacts/verify_report.json`) | `PASSED` | `VERIFY_WEB: PASSED` (0 blockers, 0 warnings, 202/202 tests, 135% zoom) |
-| `web_sdet_breaker` (`tests/` + PNG осмотр) | `PASSED` | `SDET_GATE: PASSED` (202/202, 6 PNG проверены) |
-| `web_auditor` (Read-Only Код + AppSec + UX) | `LGTM` | `AUDIT: LGTM` (AC-1..AC-6, AppSec, CSP, radar cooldown, math) |
-| `deploy_github_tree.ps1` (Live SHA-256) | `PENDING` | — |
+## Verification & Readme
+- Add unit tests in `tests/weather.test.html` covering: (a) `normalizeExtendedForecast` backfilling null det16 day from ensemble, (b) `triggerInstall` single-toast behavior (source/contract assertion), (c) `DOMContentLoaded` geolocation-first contract, (d) `models-overall` & per-day consensus badge wording, (e) `snowDrift` seamless tile period (`translate3d(0, 200px, 0)`).
+- Update `README.md` (badges `v1.7.2`, test count, feature notes) plus `CHANGELOG.md`, `ROADMAP.md`, `docs/SPEC.md`.
+- Run `verify_web.ps1 -ProjectDir "D:\Antigravity\git\Weather" -Mode Full`.
+- Deploy via `deploy_github_tree.ps1 -LiveUrl "https://thathouroff-create.github.io/Weather/"`.
