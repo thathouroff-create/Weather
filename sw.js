@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = '1.8.2';
+const APP_VERSION = '1.8.3';
 const CACHE_NAME = 'skycast-static-' + APP_VERSION;
 const API_CACHE_NAME = 'skycast-api-v1';
 const MAX_API_ENTRIES = 40;
@@ -9,14 +9,14 @@ let isTrimmingApi = false;
 const STATIC_ASSETS = [
   './index.html',
   './manifest.json',
-  './css/app.css?v=1.8.2',
-  './js/theme-init.js?v=1.8.2',
-  './js/core.js?v=1.8.2',
-  './js/icons.js?v=1.8.2',
-  './js/storage.js?v=1.8.2',
-  './js/api.js?v=1.8.2',
-  './js/chart.js?v=1.8.2',
-  './js/app.js?v=1.8.2',
+  './css/app.css?v=1.8.3',
+  './js/theme-init.js?v=1.8.3',
+  './js/core.js?v=1.8.3',
+  './js/icons.js?v=1.8.3',
+  './js/storage.js?v=1.8.3',
+  './js/api.js?v=1.8.3',
+  './js/chart.js?v=1.8.3',
+  './js/app.js?v=1.8.3',
   './icons/icon.svg',
   './icons/icon-maskable.svg',
   './icons/apple-touch-icon.png',

@@ -2211,7 +2211,12 @@ button {
 .forecast-source-note {
   margin: 0.55rem 0 0;
   font-size: 0.75rem;
+  line-height: 1.4;
   color: var(--text-subtle);
+}
+
+.forecast-source-line {
+  display: block;
 }
 .daily-grid {
   display: grid;

@@ -1315,17 +1315,24 @@
 
     var noteEl = $('forecast-source-note');
     if (noteEl) {
+      noteEl.replaceChildren();
       if (isMonthly && state.monthlyLoading) {
         noteEl.textContent = 'Загружаем долгосрочный прогноз на 30 дней…';
         noteEl.classList.remove('hidden');
       } else if (isMonthly && ext && ext.totalDays > 16) {
-        noteEl.textContent = 'Дни 1–' + ext.detDaysCount + ': точный прогноз Open-Meteo · Дни ' + (ext.detDaysCount + 1) + '–' + ext.totalDays + ': долгосрочный ансамбль GFS (пунктирная рамка).';
+        var line1 = document.createElement('span');
+        line1.className = 'forecast-source-line';
+        line1.textContent = 'Дни 1–' + ext.detDaysCount + ': точный прогноз Open-Meteo';
+        var line2 = document.createElement('span');
+        line2.className = 'forecast-source-line';
+        line2.textContent = 'Дни ' + (ext.detDaysCount + 1) + '–' + ext.totalDays + ': долгосрочный ансамбль GFS (пунктирная рамка).';
+        noteEl.appendChild(line1);
+        noteEl.appendChild(line2);
         noteEl.classList.remove('hidden');
       } else if (isMonthly && ext && ext.totalDays > 6) {
         noteEl.textContent = 'Доступно ' + ext.totalDays + ' дней точного прогноза Open-Meteo.';
         noteEl.classList.remove('hidden');
       } else {
-        noteEl.textContent = '';
         noteEl.classList.add('hidden');
       }
     }
