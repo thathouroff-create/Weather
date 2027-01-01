@@ -1,8 +1,11 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.8.0`
+- **Актуальная версия**: `v1.8.1`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
+
+## ✅ Milestone 4.8.1 — `v1.8.1` (Одна строка для вкладок графика и «Модели» на мобильных)
+- [x] Компактный ряд `.chart-title-row` на `@media (max-width: 440px)` и бамп `sw.js` до `v1.8.1` для мгновенного сброса кэша CSS.
 
 ## ✅ Milestone 4.8 — `v1.8.0` (Очистка, удаление радара и `.ics`, строгий Dark Default, 3-кол. модели)
 - [x] Инвалидация кэшированных дней с `tempMax === null && tempMin === null` в `Storage.getCachedMonthly()` и очистка `skycast_v2_monthly` при обновлении (`Storage.clearMonthlyCache()`).
