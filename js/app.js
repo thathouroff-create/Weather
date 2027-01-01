@@ -1334,7 +1334,16 @@
     dailyGrid.replaceChildren();
     if (state.selectedDayIndex >= list.length) state.selectedDayIndex = 0;
 
+    var ensembleDividerAdded = false;
     list.forEach(function (d, idx) {
+      if (isMonthly && list.length > 6 && !ensembleDividerAdded && d.source === 'ensemble') {
+        ensembleDividerAdded = true;
+        var divider = document.createElement('div');
+        divider.className = 'daily-section-divider';
+        divider.setAttribute('role', 'presentation');
+        divider.textContent = 'Дни ' + (idx + 1) + '–' + list.length + ' · ансамбль GFS (ориентир)';
+        dailyGrid.appendChild(divider);
+      }
       var dMeta = Core.getWmoMeta(d.weatherCode, true);
       var card = document.createElement('button');
       card.type = 'button';

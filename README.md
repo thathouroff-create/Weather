@@ -10,7 +10,7 @@
       <img src="https://github.com/thathouroff-create/Weather/actions/workflows/ci.yml/badge.svg" alt="CI Integrity &amp; Parity Gate">
     </a>
     <a href="VERSION">
-      <img src="https://img.shields.io/badge/version-v1.8.1-0284c7" alt="Version v1.8.1">
+      <img src="https://img.shields.io/badge/version-v1.8.2-0284c7" alt="Version v1.8.2">
     </a>
     <a href="tests/weather.test.html">
       <img src="https://img.shields.io/badge/tests-208%2F208-15803d" alt="Tests 208/208">
@@ -23,7 +23,7 @@
   <p>
     <a href="https://thathouroff-create.github.io/Weather/"><strong>Открыть SkyCast онлайн</strong></a>
     ·
-    <a href="CHANGELOG.md">История изменений (v1.8.1)</a>
+    <a href="CHANGELOG.md">История изменений (v1.8.2)</a>
     ·
     <a href="ROADMAP.md">Дорожная карта</a>
     ·
@@ -39,7 +39,7 @@
 
 | Параметр | Значение |
 | :--- | :--- |
-| **Версия** | `v1.8.1` ([`VERSION`](VERSION)) |
+| **Версия** | `v1.8.2` ([`VERSION`](VERSION)) |
 | **Стек** | Vanilla HTML5, CSS3, ES6+ (классические IIFE-модули `window.SkyCast.*`) |
 | **Внешние зависимости / CDN** | **0** — системные шрифты, локальные SVG и собственный `<canvas>` |
 | **API-ключи** | **Не требуются** (Open-Meteo, BigDataCloud, Photon, OpenStreetMap Nominatim) |
@@ -86,7 +86,7 @@
 ### 🎨 Темы, атмосфера и автономность
 - **Тёмная и светлая темы** — тёмная тема включена по умолчанию при первом запуске, сохранённый выбор пользователя сохраняется в `skycast_v2_set` и синхронизируется с `<meta name="theme-color">`.
 - **Атмосферные эффекты**: температурная цветовая аура (`data-temp-band`), бесшовные слои дождя, снега, облаков, тумана, грозы и локальные анимированные SVG-иконки.
-- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.8.1`) кэширует всю статику и до 40 ответов погодных API в `skycast-api-v1` (без двойной перезагрузки при первом визите, с проверкой версии HTML при записи кэша и тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч, с автоматической инвалидацией неполных кэшированных дней).
+- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.8.2`) кэширует всю статику и до 40 ответов погодных API в `skycast-api-v1` (без двойной перезагрузки при первом визите, с проверкой версии HTML при записи кэша и тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч, с автоматической инвалидацией неполных кэшированных дней).
 
 ---
 
@@ -107,8 +107,8 @@
 Weather/
 ├── index.html                  # Семантическая разметка, строгий CSP и PWA-метатеги
 ├── manifest.json               # Web App Manifest, maskable-иконки и shortcuts (#geo, #search)
-├── sw.js                       # Service Worker (APP_VERSION 1.8.1, skycast-api-v1, HTML guard)
-├── VERSION                     # Единый источник SemVer (1.8.1)
+├── sw.js                       # Service Worker (APP_VERSION 1.8.2, skycast-api-v1, HTML guard)
+├── VERSION                     # Единый источник SemVer (1.8.2)
 ├── CHANGELOG.md                # Подробная история релизов
 ├── ROADMAP.md                  # Дорожная карта проекта
 ├── css/

@@ -1,8 +1,12 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.8.1`
+- **Актуальная версия**: `v1.8.2`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
+
+## ✅ Milestone 4.8.2 — `v1.8.2` (Разделитель дней 16–30 и единая рамка «Модели»)
+- [x] Добавлен полноширинный `.daily-section-divider`, начинающий дни 16–30 с новой строки на всех экранах.
+- [x] Выровнены рамка, высота и отступы `#chart-mode-tabs` и `#models-toggle-btn`.
 
 ## ✅ Milestone 4.8.1 — `v1.8.1` (Одна строка для вкладок графика и «Модели» на мобильных)
 - [x] Компактный ряд `.chart-title-row` на `@media (max-width: 440px)` и бамп `sw.js` до `v1.8.1` для мгновенного сброса кэша CSS.
