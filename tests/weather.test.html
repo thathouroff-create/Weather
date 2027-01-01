@@ -38,7 +38,6 @@
   <script src="../js/storage.js"></script>
   <script src="../js/api.js"></script>
   <script src="../js/chart.js"></script>
-  <script src="../js/radar.js"></script>
 </head>
 <body>
   <canvas id="testCanvas" width="480" height="240" style="width:480px;height:240px;"></canvas>
@@ -598,7 +597,6 @@
               doc.getElementById('moon-badge') &&
               doc.getElementById('chart-tab-24h') &&
               doc.getElementById('chart-tab-6d') &&
-              doc.getElementById('day-breakdown') &&
               doc.getElementById('wind-gusts') &&
               doc.getElementById('pressure-trend') &&
               doc.getElementById('dew-point') &&
@@ -1116,22 +1114,7 @@
             restoreLocalStorage(savedMonthlySnap);
           }
 
-          // 10h. SkyCast.Radar.latLonToTile + lazy loading verification
-          var Radar = window.SkyCast && window.SkyCast.Radar;
-          var tNull = Radar ? Radar.latLonToTile(0, 0, 6) : null;
-          var tMsk = Radar ? Radar.latLonToTile(55.7558, 37.6173, 6) : null;
-          var tPole = Radar ? Radar.latLonToTile(90, 180, 6) : null;
-          assert('SkyCast.Radar.latLonToTile computes Web Mercator tile coordinates & clamps poles',
-            Boolean(Radar && typeof Radar.latLonToTile === 'function' &&
-              tNull.z === 6 && tNull.x === 32 && tNull.y === 32 &&
-              tMsk.z === 6 && tMsk.x > 38 && tMsk.x < 39 && tMsk.y > 20 && tMsk.y < 21 &&
-              Number.isFinite(tPole.x) && Number.isFinite(tPole.y))
-          );
-          assert('index.html loads radar.js lazily (no static <script src="js/radar.js">)',
-            !doc.querySelector('script[src*="radar.js"]')
-          );
-
-          // 10i. Security, Unicode & v1.6.3 Iframe DOM Contract
+          // 10h. Security, Unicode & v1.8.0 Iframe DOM Contract
           var xssPayload = '"><img src=x onerror=alert(1)>';
           var escXss = Core.esc(xssPayload);
           var unicodeCity = 'Йошкар-Ола · ☀️';
@@ -1141,15 +1124,15 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.7.3 and footer displays v1.7.3',
-            Core.APP_VERSION === '1.7.3' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.7.3') !== -1)
+          assert('Core.APP_VERSION === 1.8.0 and footer displays v1.8.0',
+            Core.APP_VERSION === '1.8.0' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.8.0') !== -1)
           );
 
-          assert('CSP allows RainViewer & OSM tile/API hosts',
-            cspContent.indexOf('https://tilecache.rainviewer.com') !== -1 &&
-            cspContent.indexOf('https://tile.openstreetmap.org') !== -1 &&
-            cspContent.indexOf('https://api.rainviewer.com') !== -1
+          assert('CSP excludes RainViewer & OSM tile hosts (img-src self data:)',
+            cspContent.indexOf('rainviewer') === -1 &&
+            cspContent.indexOf('tile.openstreetmap.org') === -1 &&
+            cspContent.indexOf("img-src 'self' data:;") !== -1
           );
 
           var refMeta = doc.querySelector('meta[name="referrer"]');
@@ -1163,13 +1146,11 @@
               preconnectApi && mobileCapable && appleCapable && appleStatus && appleTitle)
           );
 
-          var v16Ids = [
-            'briefing-outfit', 'radar-open-btn', 'radar-modal', 'radar-modal-close',
-            'radar-modal-ok', 'radar-canvas', 'radar-play-btn', 'radar-slider',
-            'radar-time-label', 'radar-zoom-in', 'radar-zoom-out', 'radar-status'
-          ];
-          assert('All v1.6.0 briefing-outfit and radar-modal DOM controls present',
-            v16Ids.every(function (id) { return Boolean(doc.getElementById(id)); })
+          assert('v1.8.0 briefing-outfit present and radar/day-breakdown removed',
+            Boolean(doc.getElementById('briefing-outfit')) &&
+            !doc.getElementById('radar-open-btn') &&
+            !doc.getElementById('radar-modal') &&
+            !doc.getElementById('day-breakdown')
           );
 
           // Theme toggle must NOT destroy/replace #hourly-grid child nodes
@@ -1289,22 +1270,22 @@
             restoreLocalStorage(moscowUpgradeSnap);
           }
 
-          // 11f. AC-1 & AC-5: index.html v1.7.3 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
+          // 11f. AC-1 & AC-5: index.html v1.8.0 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
           var headNodes = Array.prototype.slice.call(doc.head.querySelectorAll('script[src], link[rel="stylesheet"]'));
           var themeInitIdx = -1;
           var appCssIdx = -1;
           headNodes.forEach(function (n, idx) {
             var ref = n.getAttribute('src') || n.getAttribute('href') || '';
-            if (ref.indexOf('js/theme-init.js?v=1.7.3') !== -1) themeInitIdx = idx;
-            if (ref.indexOf('css/app.css?v=1.7.3') !== -1) appCssIdx = idx;
+            if (ref.indexOf('js/theme-init.js?v=1.8.0') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.8.0') !== -1) appCssIdx = idx;
           });
-          var expectedScripts = ['js/core.js?v=1.7.3', 'js/icons.js?v=1.7.3', 'js/storage.js?v=1.7.3', 'js/api.js?v=1.7.3', 'js/chart.js?v=1.7.3', 'js/app.js?v=1.7.3'];
-          var allV173Scripts = expectedScripts.every(function (s) {
+          var expectedScripts = ['js/core.js?v=1.8.0', 'js/icons.js?v=1.8.0', 'js/storage.js?v=1.8.0', 'js/api.js?v=1.8.0', 'js/chart.js?v=1.8.0', 'js/app.js?v=1.8.0'];
+          var allV180Scripts = expectedScripts.every(function (s) {
             return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
           });
-          assert('AC-1 index.html loads js/theme-init.js?v=1.7.3 before css/app.css?v=1.7.3 and all ?v=1.7.3 scripts',
-            themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV173Scripts,
-            themeInitIdx + '<' + appCssIdx + ' scripts=' + allV173Scripts
+          assert('AC-1 index.html loads js/theme-init.js?v=1.8.0 before css/app.css?v=1.8.0 and all ?v=1.8.0 scripts',
+            themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV180Scripts,
+            themeInitIdx + '<' + appCssIdx + ' scripts=' + allV180Scripts
           );
 
           var appleTouch = doc.head.querySelector('link[rel="apple-touch-icon"][href="icons/apple-touch-icon.png"]');
@@ -1342,32 +1323,6 @@
             ch6.click();
           }
           assert('AC-3 clicking #chart-tab-24h preserves #forecast-tab-30d is-active state', keep30dOk);
-
-          // 11g. AC-4 & AC-5: Radar tile span math across zooms 5..8 + source inspection of js/radar.js
-          var zSpanOk = [5, 6, 7, 8].every(function (z) {
-            var c = Radar.latLonToTile(55.7558, 37.6173, z);
-            var nTiles = Math.pow(2, z);
-            return c.z === z && c.x > 0 && c.x < nTiles && c.y > 0 && c.y < nTiles;
-          });
-          assert('AC-5 Radar.latLonToTile valid across zoom 5..8', zSpanOk);
-
-          asyncTasks.push(
-            fetch('../js/radar.js')
-              .then(function (r) { return r.text(); })
-              .then(function (radarSrc) {
-                assert('AC-4 & AC-5 js/radar.js enforces host/path allowlists, split tile caches & dynamic minOx..maxOx bounds',
-                  radarSrc.indexOf('ALLOWED_RADAR_HOSTS') !== -1 &&
-                  radarSrc.indexOf('RADAR_PATH_RE') !== -1 &&
-                  radarSrc.indexOf('baseTileCache') !== -1 &&
-                  radarSrc.indexOf('radarTileCache') !== -1 &&
-                  radarSrc.indexOf('minOx') !== -1 &&
-                  radarSrc.indexOf('maxOx') !== -1 &&
-                  radarSrc.indexOf('minOy') !== -1 &&
-                  radarSrc.indexOf('maxOy') !== -1
-                );
-              })
-              .catch(function (e) { assert('js/radar.js fetchable for source contract check', false, e.message); })
-          );
 
           asyncTasks.push(
             fetch('../manifest.json')
@@ -1410,38 +1365,18 @@
           if (!aqiDetailsWasOpen && aqiDetailsEl) aqiDetailsEl.classList.remove('open');
           if (mainWasHidden && mainContentEl) mainContentEl.classList.add('hidden');
 
-          // 12b. AC-2: Radar.tileToLatLon round-trip across zooms 4..10 + sw.js tile cache contract
-          var tileRoundTripOk = Boolean(Radar && typeof Radar.tileToLatLon === 'function');
-          if (tileRoundTripOk) {
-            var testPoints = [
-              { lat: 55.7558, lon: 37.6173 },
-              { lat: 0, lon: 0 },
-              { lat: -33.8688, lon: 151.2093 }
-            ];
-            for (var rz = 4; rz <= 10; rz++) {
-              testPoints.forEach(function (pt) {
-                var tile = Radar.latLonToTile(pt.lat, pt.lon, rz);
-                var back = Radar.tileToLatLon(tile.x, tile.y, rz);
-                if (Math.abs(back.lat - pt.lat) >= 0.01 || Math.abs(back.lon - pt.lon) >= 0.01) {
-                  tileRoundTripOk = false;
-                }
-              });
-            }
-          }
-          assert('AC-2 Radar.tileToLatLon round-trips with latLonToTile within 0.01 deg across zooms 4..10', tileRoundTripOk);
-
+          // 12b. AC-2: sw.js removes tile cache & keeps API_CACHE_NAME
           asyncTasks.push(
             fetch('../sw.js')
               .then(function (r) { return r.text(); })
               .then(function (swSrc) {
-                assert('AC-2 sw.js defines TILE_CACHE_NAME=skycast-tiles-v1, MAX_TILE_ENTRIES and caches tile.openstreetmap.org',
-                  swSrc.indexOf('TILE_CACHE_NAME') !== -1 &&
-                  swSrc.indexOf("'skycast-tiles-v1'") !== -1 &&
-                  swSrc.indexOf('MAX_TILE_ENTRIES') !== -1 &&
-                  swSrc.indexOf('tile.openstreetmap.org') !== -1
+                assert('v1.8.0 sw.js omits TILE_CACHE_NAME & tile.openstreetmap.org and retains API_CACHE_NAME',
+                  swSrc.indexOf('TILE_CACHE_NAME') === -1 &&
+                  swSrc.indexOf('tile.openstreetmap.org') === -1 &&
+                  swSrc.indexOf('API_CACHE_NAME') !== -1
                 );
               })
-              .catch(function (e) { assert('sw.js fetchable for tile cache contract check', false, e.message); })
+              .catch(function (e) { assert('sw.js fetchable for cache contract check', false, e.message); })
           );
 
           // 12c. AC-3: Core.normalizeModelConsensus (high/medium/low, partial 2-model, 1-model, null/invalid)
@@ -1603,7 +1538,7 @@
             Boolean(dlXss && dlXss.name.indexOf('\u0000') === -1 && Core.esc(dlXss.name).indexOf('<img') === -1)
           );
 
-          // 12g. AC-7: detectCriticalAlerts, buildDayIcs & v1.7.0 UI DOM/header single-row contract
+          // 12g. AC-7: detectCriticalAlerts & v1.7.0+ UI DOM/header single-row contract
           var alertsIce = Core.detectCriticalAlerts({ current: { weatherCode: 66, temp: -1, windGustsMs: 5 } }, null);
           var alertsWind = Core.detectCriticalAlerts({ current: { weatherCode: 3, temp: 10, windGustsMs: 16.4 } }, null);
           var alertsFrost = Core.detectCriticalAlerts({ current: { weatherCode: 0, temp: -22, windGustsMs: 3 } }, null);
@@ -1620,26 +1555,12 @@
             Core.detectCriticalAlerts(null, null).length === 0
           );
 
-          var icsStr = Core.buildDayIcs(
-            { name: 'Москва; Тест, 1', lat: 55.75, lon: 37.62 },
-            { date: '2026-12-27', weatherCode: 0, tempMax: 2.4, tempMin: -3.1, precipProb: 10, windMax: 4.6 },
-            'Тёплая куртка\nШарф'
-          );
-          assert('AC-7 Core.buildDayIcs outputs valid RFC5545 CRLF VCALENDAR/VEVENT with escaped text',
-            icsStr.indexOf('BEGIN:VCALENDAR\r\n') === 0 &&
-            icsStr.indexOf('DTSTART;VALUE=DATE:20261227\r\n') !== -1 &&
-            icsStr.indexOf('DTEND;VALUE=DATE:20261228\r\n') !== -1 &&
-            icsStr.indexOf('END:VCALENDAR\r\n') !== -1 &&
-            icsStr.indexOf('Москва\\; Тест\\, 1') !== -1 &&
-            icsStr.indexOf('\\n') !== -1
-          );
-
           var v17Ids = [
             'alerts-btn', 'share-btn', 'activity-strip', 'aqi-trend-wrap',
             'aqi-trend-canvas', 'pollen-section', 'models-toggle-btn',
-            'models-panel', 'radar-center-btn'
+            'models-panel'
           ];
-          assert('AC-7 All v1.7.0 DOM elements present in index.html',
+          assert('AC-7 All v1.7.0+ retained DOM elements present in index.html',
             v17Ids.every(function (id) { return Boolean(doc.getElementById(id)); })
           );
 
@@ -1660,34 +1581,7 @@
             logoRect ? ('logoTop=' + Math.round(logoRect.top) + ' btns=' + headerBtns.map(function (b) { return Math.round(b.getBoundingClientRect().top); }).join(',')) : 'missing'
           );
 
-          // ---- 13. v1.7.1 Adversarial Unit & Black-Box Tests (AC-1..AC-6) ----
-
-          // 13a. AC-1: Radar source checks (MAX_RADAR_ZOOM = 7, needsDraw, 30s errorAt cooldown + cache.delete(url), parent-tile crop ptx/pty for z > 7) + .radar-legend
-          asyncTasks.push(
-            fetch('../js/radar.js')
-              .then(function (r) { return r.text(); })
-              .then(function (radarSrc) {
-                assert('v1.7.1 AC-1 js/radar.js caps MAX_RADAR_ZOOM = 7, sets needsDraw, applies 30s errorAt cooldown & crops ptx/pty for z > 7',
-                  /var\s+MAX_RADAR_ZOOM\s*=\s*7\s*;/.test(radarSrc) &&
-                  radarSrc.indexOf('needsDraw') !== -1 &&
-                  radarSrc.indexOf('errorAt') !== -1 &&
-                  radarSrc.indexOf('30000') !== -1 &&
-                  radarSrc.indexOf('cache.delete(url)') !== -1 &&
-                  radarSrc.indexOf('ptx') !== -1 &&
-                  radarSrc.indexOf('pty') !== -1 &&
-                  radarSrc.indexOf('state.zoom <= MAX_RADAR_ZOOM') !== -1
-                );
-              })
-              .catch(function (e) { assert('v1.7.1 AC-1 js/radar.js source fetchable', false, e.message); })
-          );
-
-          var radarModalEl = doc.getElementById('radar-modal');
-          var radarLegendEl = radarModalEl ? radarModalEl.querySelector('.radar-legend') : null;
-          var radarLegendItems = radarLegendEl ? radarLegendEl.querySelectorAll('.radar-legend-item') : [];
-          assert('v1.7.1 AC-1 .radar-legend with 4 intensity items is present inside #radar-modal',
-            Boolean(radarLegendEl && radarLegendItems.length === 4),
-            'items=' + radarLegendItems.length
-          );
+          // ---- 13. v1.8.0 Adversarial Unit & Black-Box Tests ----
 
           // 13b. AC-2: .city-header has #favorite-btn & #share-btn neatly aligned with 40x40px bounds
           var cityHeaderEl = doc.querySelector('.city-header');
@@ -1777,19 +1671,26 @@
             JSON.stringify(consModelsDay0.map(function (m) { return m.label + ':' + m.desc; }))
           );
 
-          // 13e. AC-5: Minimalist #day-breakdown (no .day-parts-grid in CSS/DOM) & single-row .footer-line
-          assert('v1.7.1 AC-5 DOM omits .day-parts-grid and keeps minimalist #day-breakdown',
-            Boolean(doc.getElementById('day-breakdown')) && doc.querySelector('.day-parts-grid') === null
+          // 13e. AC-5: No obsolete .day-parts-grid / .day-breakdown / .radar-modal-card & single-row .footer-line
+          assert('v1.8.0 DOM omits .day-parts-grid, #day-breakdown and #radar-modal',
+            doc.getElementById('day-breakdown') === null &&
+            doc.getElementById('radar-modal') === null &&
+            doc.querySelector('.day-parts-grid') === null
           );
           asyncTasks.push(
             fetch('../css/app.css')
               .then(function (r) { return r.text(); })
               .then(function (cssSrc) {
-                assert('v1.7.1 AC-5 css/app.css removes obsolete .day-parts-grid rules',
-                  cssSrc.indexOf('.day-parts-grid') === -1
+                assert('v1.8.0 css/app.css removes obsolete .day-parts-grid, .day-breakdown and .radar-modal-card rules',
+                  cssSrc.indexOf('.day-parts-grid') === -1 &&
+                  cssSrc.indexOf('.day-breakdown') === -1 &&
+                  cssSrc.indexOf('.radar-modal-card') === -1
+                );
+                assert('v1.8.0 .models-grid uses compact 3-column layout on mobile',
+                  cssSrc.indexOf('grid-template-columns: repeat(3, minmax(0, 1fr));') !== -1
                 );
               })
-              .catch(function (e) { assert('v1.7.1 AC-5 css/app.css fetchable', false, e.message); })
+              .catch(function (e) { assert('v1.8.0 css/app.css fetchable', false, e.message); })
           );
 
           var footerLineEl = doc.querySelector('.footer-line');
@@ -1810,22 +1711,22 @@
             'wrap=' + footerLineWrap + ' tops=' + fLinks.map(function (a) { return Math.round(a.getBoundingClientRect().top); }).join(',')
           );
 
-          // 13f. AC-6: manifest.json description contains v1.7.3 and #install-modal-ver displays v1.7.3
+          // 13f. AC-6: manifest.json description contains v1.8.0 and #install-modal-ver displays v1.8.0
           var installVerEl = doc.getElementById('install-modal-ver');
-          assert('v1.7.3 AC-6 #install-modal-ver displays v1.7.3',
-            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.7.3'),
+          assert('v1.8.0 AC-6 #install-modal-ver displays v1.8.0',
+            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.8.0'),
             installVerEl ? installVerEl.textContent : 'missing'
           );
           asyncTasks.push(
             fetch('../manifest.json')
               .then(function (r) { return r.json(); })
               .then(function (man) {
-                assert('v1.7.3 AC-6 manifest.json description contains v1.7.3',
-                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.7.3') !== -1),
+                assert('v1.8.0 AC-6 manifest.json description contains v1.8.0',
+                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.8.0') !== -1),
                   man && man.description
                 );
               })
-              .catch(function (e) { assert('v1.7.3 AC-6 manifest.json fetchable', false, e.message); })
+              .catch(function (e) { assert('v1.8.0 AC-6 manifest.json fetchable', false, e.message); })
           );
 
           // ---- 14. v1.7.2 User Feedback Fixes Tests ----
@@ -1936,6 +1837,67 @@
               heroVisualRow.querySelector('.hero-temp-row') &&
               heroVisualRow.querySelector('#solar-arc-slot')
             )
+          );
+
+          // ---- 16. v1.8.0 Cache Invalidation & Dark Default Tests ----
+          var savedV18Snap = snapshotLocalStorage();
+          try {
+            Storage.cacheMonthly('nullTest', {
+              days: [{ date: '2026-01-16', tempMax: null, tempMin: null, weatherCode: 3 }]
+            });
+            assert('v1.8.0 Storage.getCachedMonthly() rejects entries with tempMax===null && tempMin===null',
+              Storage.getCachedMonthly('nullTest') === null
+            );
+
+            localStorage.setItem(Storage.KEYS.MONTHLY, JSON.stringify({
+              entries: {
+                staleNull: {
+                  t: Date.now(),
+                  data: { days: [{ date: '2026-01-16', tempMax: null, tempMin: null, weatherCode: 3 }] }
+                }
+              }
+            }));
+            assert('v1.8.0 Storage.getCachedMonthly() invalidates pre-existing cached null-temp day',
+              Storage.getCachedMonthly('staleNull') === null
+            );
+
+            Storage.cacheMonthly('clearTest', {
+              days: [{ date: '2026-01-17', tempMax: 1, tempMin: -2, weatherCode: 0 }]
+            });
+            var hadBeforeClear = Storage.getCachedMonthly('clearTest') !== null;
+            if (typeof Storage.clearMonthlyCache === 'function') {
+              Storage.clearMonthlyCache();
+            }
+            assert('v1.8.0 Storage.clearMonthlyCache() exists and clears KEYS.MONTHLY',
+              typeof Storage.clearMonthlyCache === 'function' &&
+              hadBeforeClear &&
+              Storage.getCachedMonthly('clearTest') === null
+            );
+          } finally {
+            restoreLocalStorage(savedV18Snap);
+          }
+
+          asyncTasks.push(
+            fetch('../js/app.js')
+              .then(function (r) { return r.text(); })
+              .then(function (appSrc) {
+                assert('v1.8.0 checkPostUpdateNotice() calls Storage.clearMonthlyCache()',
+                  appSrc.indexOf('Storage.clearMonthlyCache()') !== -1
+                );
+              })
+              .catch(function (e) { assert('v1.8.0 js/app.js fetchable', false, e.message); })
+          );
+
+          asyncTasks.push(
+            fetch('../js/theme-init.js')
+              .then(function (r) { return r.text(); })
+              .then(function (tiSrc) {
+                assert('v1.8.0 js/theme-init.js defaults strictly to dark (no prefers-color-scheme: light)',
+                  tiSrc.indexOf("var theme = 'dark'") !== -1 &&
+                  tiSrc.indexOf('prefers-color-scheme: light') === -1
+                );
+              })
+              .catch(function (e) { assert('v1.8.0 js/theme-init.js fetchable', false, e.message); })
           );
         } catch (err) {
           assert('Iframe & v1.6.1 test block ran without uncaught exception', false, err && err.message);

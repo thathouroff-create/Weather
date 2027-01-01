@@ -49,7 +49,6 @@
     favAbort: null,
     swReg: null,
     lastSwCheckAt: 0,
-    radarLoadPromise: null,
     deferredInstallPrompt: null,
     waitingWorker: null,
     reloadingForSw: false,
@@ -864,96 +863,6 @@
     readout.textContent = parts.join('  ·  ');
   }
 
-  function renderDayBreakdown(idx) {
-    var box = $('day-breakdown');
-    if (!box) return;
-    var list = getActiveDailyList();
-    if (!list || !list.length) {
-      box.classList.add('hidden');
-      box.replaceChildren();
-      return;
-    }
-    var safeIdx = Math.max(0, Math.min(list.length - 1, idx));
-    var d = list[safeIdx];
-    var dMeta = Core.getWmoMeta(d.weatherCode, true);
-    var tMax = Core.convertTemp(d.tempMax);
-    var tMin = Core.convertTemp(d.tempMin);
-    box.replaceChildren();
-
-    var head = document.createElement('div');
-    head.className = 'day-breakdown-head';
-
-    var mainWrap = document.createElement('div');
-    mainWrap.className = 'day-breakdown-main';
-
-    var title = document.createElement('h3');
-    title.className = 'day-breakdown-title';
-    title.textContent = Core.formatDailyCardTitle(d.date, safeIdx);
-    mainWrap.appendChild(title);
-
-    var summary = document.createElement('p');
-    summary.className = 'day-breakdown-summary';
-    summary.textContent = dMeta.desc + ' · днём ' + (tMax === null ? '—°' : tMax + '°') + ', ночью ' + (tMin === null ? '—°' : tMin + '°');
-    mainWrap.appendChild(summary);
-
-    var meta = document.createElement('span');
-    meta.className = 'day-breakdown-meta';
-    var metaItems = [];
-    if (d.precipSum !== null && d.precipSum > 0) metaItems.push('осадки ' + d.precipSum + ' мм');
-    else if (d.precipProb !== null) metaItems.push(d.precipProb >= 10 ? 'вероятность ' + d.precipProb + '%' : 'без осадков');
-    if (d.gustsMax !== null) metaItems.push('порывы до ' + Core.convertWind(d.gustsMax) + ' м/с');
-    else if (d.windMax !== null) metaItems.push('ветер до ' + Core.convertWind(d.windMax) + ' м/с');
-    meta.textContent = metaItems.join(' · ');
-
-    var rightWrap = document.createElement('div');
-    rightWrap.className = 'day-breakdown-right';
-    rightWrap.appendChild(meta);
-
-    var icsBtn = document.createElement('button');
-    icsBtn.id = 'export-ics-btn';
-    icsBtn.type = 'button';
-    icsBtn.className = 'btn btn-sm day-ics-btn';
-    icsBtn.setAttribute('aria-label', 'Добавить прогноз на этот день в календарь (.ics)');
-    icsBtn.appendChild(Icons.createUiIcon('calendar', 14));
-    icsBtn.appendChild(document.createTextNode('В календарь'));
-    icsBtn.addEventListener('click', function () {
-      exportDayCalendar(d);
-    });
-    rightWrap.appendChild(icsBtn);
-
-    head.appendChild(mainWrap);
-    head.appendChild(rightWrap);
-    box.appendChild(head);
-
-    if (d.source === 'ensemble') {
-      var srcEl = document.createElement('p');
-      srcEl.className = 'day-breakdown-source';
-      srcEl.textContent = 'Долгосрочный ориентир: ансамбль GFS (медиана по 31 сценарию)';
-      box.appendChild(srcEl);
-    }
-
-    box.classList.remove('hidden');
-  }
-
-  function exportDayCalendar(day) {
-    if (!day || typeof Core.buildDayIcs !== 'function') return;
-    var city = state.city || (state.weather && state.weather.city) || DEFAULT_CITY;
-    var outfit = (state.weather && Core.buildOutfitAdvice) ? Core.buildOutfitAdvice(state.weather, state.aqi) : '';
-    var ics = Core.buildDayIcs(city, day, outfit);
-    var blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = 'skycast-' + (day.date || 'forecast') + '.ics';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () {
-      URL.revokeObjectURL(url);
-    }, 1000);
-    showToast('Событие календаря (.ics) сохранено.');
-  }
-
   function renderModelsPanel() {
     var btn = $('models-toggle-btn');
     var panel = $('models-panel');
@@ -1197,7 +1106,6 @@
       card.classList.toggle('is-selected', active);
       card.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
-    renderDayBreakdown(clamped);
     if (state.modelsOpen) renderModelsPanel();
     if (state.chartMode === 'daily' || state.chartMode === 'monthly') {
       updateChartReadout(clamped);
@@ -1373,7 +1281,6 @@
     // 6-day interactive cards synced with chart
     renderDailyGrid();
     hideLoader();
-    renderDayBreakdown(state.selectedDayIndex);
     renderChart();
     renderFavorites();
     maybeNotifyCriticalAlerts(weather, aqi);
@@ -1487,7 +1394,6 @@
     var key = Core.coordKey(state.city.lat, state.city.lon);
     if (!force && state.monthlyForecast && state.monthlyForecast.key === key) {
       renderDailyGrid();
-      renderDayBreakdown(state.selectedDayIndex);
       renderChart();
       return;
     }
@@ -1497,7 +1403,6 @@
       state.monthlyForecast = cachedMonthly;
       state.monthlyLoading = false;
       renderDailyGrid();
-      renderDayBreakdown(state.selectedDayIndex);
       renderChart();
       return;
     }
@@ -1521,7 +1426,6 @@
       state.monthlyLoading = false;
       if (Storage.cacheMonthly) Storage.cacheMonthly(key, norm);
       renderDailyGrid();
-      renderDayBreakdown(state.selectedDayIndex);
       renderChart();
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -1530,7 +1434,6 @@
       if (cachedMonthly) {
         state.monthlyForecast = cachedMonthly;
         renderDailyGrid();
-        renderDayBreakdown(state.selectedDayIndex);
         renderChart();
         showToast('Нет сети — показан сохранённый прогноз на 30 дней.');
         return;
@@ -1557,7 +1460,6 @@
       state.chartMode = nextRange === '30d' ? 'monthly' : 'daily';
     }
     renderDailyGrid();
-    renderDayBreakdown(state.selectedDayIndex);
     renderChart();
     updateSolarLive();
     if (nextRange === '30d') {
@@ -1959,11 +1861,7 @@
   /* ============ PWA INSTALL & UPDATE LIFECYCLE ============ */
   function syncBodyModalLock() {
     var installEl = $('install-modal');
-    var radarEl = $('radar-modal');
-    var anyModalOpen = Boolean(
-      (installEl && !installEl.classList.contains('hidden')) ||
-      (radarEl && !radarEl.classList.contains('hidden'))
-    );
+    var anyModalOpen = Boolean(installEl && !installEl.classList.contains('hidden'));
     document.body.classList.toggle('modal-open', anyModalOpen);
   }
 
@@ -1989,77 +1887,6 @@
   function closeInstallModal() {
     var modal = $('install-modal');
     if (modal.classList.contains('hidden')) return;
-    modal.classList.add('hidden');
-    syncBodyModalLock();
-    var trigger = state.lastModalTrigger;
-    state.lastModalTrigger = null;
-    if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
-      trigger.focus();
-    }
-  }
-
-  function loadRadarScript() {
-    if (window.SkyCast && window.SkyCast.Radar) {
-      return Promise.resolve(window.SkyCast.Radar);
-    }
-    if (state.radarLoadPromise) return state.radarLoadPromise;
-    state.radarLoadPromise = new Promise(function (resolve, reject) {
-      var script = document.createElement('script');
-      script.src = './js/radar.js?v=' + encodeURIComponent(Core.APP_VERSION);
-      script.async = true;
-      script.onload = function () {
-        if (window.SkyCast && window.SkyCast.Radar) {
-          resolve(window.SkyCast.Radar);
-        } else {
-          state.radarLoadPromise = null;
-          reject(new Error('Модуль радара не инициализирован'));
-        }
-      };
-      script.onerror = function () {
-        state.radarLoadPromise = null;
-        reject(new Error('Не удалось загрузить модуль радара'));
-      };
-      document.head.appendChild(script);
-    });
-    return state.radarLoadPromise;
-  }
-
-  function openRadarModal() {
-    var modal = $('radar-modal');
-    if (!modal) return;
-    state.lastModalTrigger = document.activeElement;
-    modal.classList.remove('hidden');
-    syncBodyModalLock();
-    $('radar-modal-close').focus();
-    var statusEl = $('radar-status');
-    if (statusEl) statusEl.textContent = 'Загружаем модуль радара…';
-
-    var targetCity = state.city || Storage.getSettings().lastCity || DEFAULT_CITY;
-    var cityWithOffset = {
-      name: targetCity.name,
-      lat: targetCity.lat,
-      lon: targetCity.lon,
-      utcOffsetSec: (state.weather && state.weather.city && typeof state.weather.city.utcOffsetSec === 'number')
-        ? state.weather.city.utcOffsetSec
-        : null
-    };
-    var isDark = Storage.getSettings().theme !== 'light';
-
-    loadRadarScript().then(function (Radar) {
-      if (!modal.classList.contains('hidden')) {
-        Radar.open(cityWithOffset, isDark);
-      }
-    }).catch(function () {
-      if (statusEl) statusEl.textContent = 'Радар недоступен в офлайн-режиме до первой загрузки.';
-    });
-  }
-
-  function closeRadarModal() {
-    var modal = $('radar-modal');
-    if (!modal || modal.classList.contains('hidden')) return;
-    if (window.SkyCast && window.SkyCast.Radar && typeof window.SkyCast.Radar.close === 'function') {
-      window.SkyCast.Radar.close();
-    }
     modal.classList.add('hidden');
     syncBodyModalLock();
     var trigger = state.lastModalTrigger;
@@ -2153,6 +1980,9 @@
   function checkPostUpdateNotice() {
     var meta = Storage.getMeta();
     if (meta.seenVersion && meta.seenVersion !== Core.APP_VERSION) {
+      if (typeof Storage.clearMonthlyCache === 'function') {
+        Storage.clearMonthlyCache();
+      }
       if (!isStandaloneMode()) {
         showToast('SkyCast обновлён до v' + Core.APP_VERSION + '!', 'Установить ярлык', triggerInstall);
       } else {
@@ -2561,9 +2391,6 @@
       applyTheme(nextTheme);
       if (state.weather) renderChart();
       if (state.aqiOpen) renderAqiTrend(state.aqi);
-      if (window.SkyCast && window.SkyCast.Radar && typeof window.SkyCast.Radar.setTheme === 'function') {
-        window.SkyCast.Radar.setTheme(nextTheme !== 'light');
-      }
     });
 
     var shareBtn = $('share-btn');
@@ -2648,19 +2475,6 @@
       });
     }
 
-    var radarOpenBtn = $('radar-open-btn');
-    if (radarOpenBtn) {
-      radarOpenBtn.addEventListener('click', openRadarModal);
-    }
-    var radarModal = $('radar-modal');
-    if (radarModal) {
-      $('radar-modal-close').addEventListener('click', closeRadarModal);
-      $('radar-modal-ok').addEventListener('click', closeRadarModal);
-      radarModal.addEventListener('click', function (e) {
-        if (e.target === radarModal) closeRadarModal();
-      });
-    }
-
     window.addEventListener('online', function () {
       if (state.isOfflineData || !$('error-container').classList.contains('hidden')) {
         retryCurrent();
@@ -2690,16 +2504,12 @@
     });
 
     document.addEventListener('keydown', function (e) {
-      var installOpen = !$('install-modal').classList.contains('hidden');
-      var radarEl = $('radar-modal');
-      var radarOpen = Boolean(radarEl && !radarEl.classList.contains('hidden'));
-      if (!installOpen && !radarOpen) return;
-      var activeModal = radarOpen ? radarEl : $('install-modal');
+      var installModal = $('install-modal');
+      if (!installModal || installModal.classList.contains('hidden')) return;
       if (e.key === 'Escape') {
-        if (radarOpen) closeRadarModal();
-        else closeInstallModal();
+        closeInstallModal();
       } else if (e.key === 'Tab') {
-        trapModalTab(e, activeModal);
+        trapModalTab(e, installModal);
       }
     });
 
@@ -2727,7 +2537,7 @@
 
     document.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1 || window.scrollY > 2) return;
-      if (e.target.closest('.hourly-scroll, .favorites-bar, #install-modal, #radar-modal, .autocomplete-dropdown, .chart-wrapper')) return;
+      if (e.target.closest('.hourly-scroll, .favorites-bar, #install-modal, .autocomplete-dropdown, .chart-wrapper')) return;
       ptrStartY = e.touches[0].clientY;
       ptrActive = true;
       ptrReady = false;
@@ -2790,9 +2600,7 @@
 
       mainCard.addEventListener('touchend', function (e) {
         if (!e.changedTouches || !e.changedTouches.length) return;
-        var radarEl = $('radar-modal');
         if (!$('install-modal').classList.contains('hidden') ||
-            (radarEl && !radarEl.classList.contains('hidden')) ||
             !$('autocomplete-dropdown').classList.contains('hidden')) {
           return;
         }

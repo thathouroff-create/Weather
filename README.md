@@ -10,10 +10,10 @@
       <img src="https://github.com/thathouroff-create/Weather/actions/workflows/ci.yml/badge.svg" alt="CI Integrity &amp; Parity Gate">
     </a>
     <a href="VERSION">
-      <img src="https://img.shields.io/badge/version-v1.7.3-0284c7" alt="Version v1.7.3">
+      <img src="https://img.shields.io/badge/version-v1.8.0-0284c7" alt="Version v1.8.0">
     </a>
     <a href="tests/weather.test.html">
-      <img src="https://img.shields.io/badge/tests-210%2F210-15803d" alt="Tests 210/210">
+      <img src="https://img.shields.io/badge/tests-208%2F208-15803d" alt="Tests 208/208">
     </a>
     <img src="https://img.shields.io/badge/CDN-0%20dependencies-334155" alt="Zero CDN">
     <img src="https://img.shields.io/badge/CSP-strict-1d4ed8" alt="Strict CSP">
@@ -23,7 +23,7 @@
   <p>
     <a href="https://thathouroff-create.github.io/Weather/"><strong>Открыть SkyCast онлайн</strong></a>
     ·
-    <a href="CHANGELOG.md">История изменений (v1.7.3)</a>
+    <a href="CHANGELOG.md">История изменений (v1.8.0)</a>
     ·
     <a href="ROADMAP.md">Дорожная карта</a>
     ·
@@ -39,14 +39,14 @@
 
 | Параметр | Значение |
 | :--- | :--- |
-| **Версия** | `v1.7.3` ([`VERSION`](VERSION)) |
+| **Версия** | `v1.8.0` ([`VERSION`](VERSION)) |
 | **Стек** | Vanilla HTML5, CSS3, ES6+ (классические IIFE-модули `window.SkyCast.*`) |
 | **Внешние зависимости / CDN** | **0** — системные шрифты, локальные SVG и собственный `<canvas>` |
-| **API-ключи** | **Не требуются** (Open-Meteo, RainViewer, BigDataCloud, Photon, OpenStreetMap) |
+| **API-ключи** | **Не требуются** (Open-Meteo, BigDataCloud, Photon, OpenStreetMap Nominatim) |
 | **Единицы измерения** | Метрическая система (`°C`, `м/с`, `мм рт.ст.`, `км`) |
 | **Безопасность** | Strict CSP без `'unsafe-inline'`, 0 динамического `innerHTML`, 0 `style=` |
 | **Доступность и адаптив** | WCAG 2.1 AA (`>= 4.5:1`), `320px–1440px` @ `135%`, разрешённый зум, `safe-area-inset-*` |
-| **Автотесты** | **210** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
+| **Автотесты** | **208** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
 
 ---
 
@@ -57,8 +57,8 @@
 - **Умный брифинг дня, активности и совет по одежде**: автоматический анализ ближайших 12 часов, вчерашних суток (`past_days=1`) и прогноза на завтра с резюме, 1-строчным практическим советом (`#briefing-outfit`), 3 карточками активностей (`#activity-strip`: Прогулка / Дорога / Метео) и до 3 приоритетных сигналов (*дождь / морось / снег с точного часа*, *возможная гололедица*, *сравнение со вчерашним днём*, *резкое похолодание или потепление*, *сильные порывы ветра*, *скачок давления*, *высокий УФ*, *плохой воздух*).
 - **Мультимодельный консенсус (ECMWF / ICON / GFS)**: лениво загружаемая панель (`#models-toggle-btn` → `#models-panel`) сравнивает прогнозы трёх ведущих метеомоделей на выбранный день и рассчитывает индекс согласованности.
 - **Почасовой прогноз**: 12 ближайших часов, начиная строго с текущего часа выбранного города, с дневными и ночными иконками.
-- **Прогноз на 6 и 30 дней и экспорт в календарь**:
-  - **6 дней**: симметричная адаптивная сетка (2×3 / 3×2 / 6×1) с компактным резюме выбранного дня (`#day-breakdown`) и экспортом в `.ics` (`#export-ics-btn`);
+- **Прогноз на 6 и 30 дней**:
+  - **6 дней**: симметричная адаптивная сетка (2×3 / 3×2 / 6×1), синхронизированная с графиком и панелью моделей;
   - **30 дней**: лениво подгружаемый долгосрочный режим (1–16 дней детализированного прогноза Open-Meteo + 17–30 дней ансамбля GFS по 31 сценарию).
 
 ### 📈 Интерактивный HiDPI-график ([`js/chart.js`](js/chart.js))
@@ -70,9 +70,6 @@
 - **24-часовой скраббер Солнца**: при выборе любого часа на 24ч графике сфера пересчитывается на выбранное время (`Прогноз HH:MM`) с кнопкой быстрого сброса **`Сейчас`**.
 - **Явные подписи времени**: строка **`Местное HH:MM · Солнце …`** и отдельные подписи **`Восход`** / **`Закат`**, длина светового дня с дельтой к завтрашнему дню и текущая фаза Луны.
 - **Полярная ночь и полярный день**: корректное скрытие фиктивных `00:00 | 00:00` и автоматический астрономический расчёт даты первого восхода или первого заката (например, *«Полярная ночь · первый восход 11 янв (через 15 дней)»*).
-
-### 🌧 Интерактивный радар осадков ([`js/radar.js`](js/radar.js))
-- Кнопка **«Радар»** рядом с вкладками графика лениво подгружает модуль `js/radar.js` и открывает модальное окно с картой OpenStreetMap (динамическая сетка тайлов Web Mercator + офлайн LRU-кэш `skycast-tiles-v1` до 48 тайлов) и анимированными кадрами осадков **RainViewer** (`Play/Pause`, слайдер времени, панорамирование drag/pan, pinch/wheel-зум `4–10`, кнопка возврата `#radar-center-btn`, Dark/Light темы и честный офлайн-статус).
 
 ### 🌬 Качество воздуха (AQI) и пыльца
 - Европейский индекс качества воздуха (включая корректную обработку `0`) с рекомендацией по прогулкам и непереносимой однострочной шкалой легенды (`Хорошо`..`Опасно`).
@@ -87,9 +84,9 @@
 - **Живое избранное и сравнение**: чипы избранных городов с пакетным обновлением температуры и иконок (`fetchCurrentBatch`), компактный экран **«Сравнить»**, горизонтальный свайп по главной карточке между избранными городами и **pull-to-refresh**.
 
 ### 🎨 Темы, атмосфера и автономность
-- **Тёмная и светлая темы** с автоопределением системной темы (`prefers-color-scheme`) и синхронизацией `<meta name="theme-color">`.
+- **Тёмная и светлая темы** — тёмная тема включена по умолчанию при первом запуске, сохранённый выбор пользователя сохраняется в `skycast_v2_set` и синхронизируется с `<meta name="theme-color">`.
 - **Атмосферные эффекты**: температурная цветовая аура (`data-temp-band`), бесшовные слои дождя, снега, облаков, тумана, грозы и локальные анимированные SVG-иконки.
-- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.7.3`) кэширует всю статику, до 40 ответов погодных API в `skycast-api-v1` и до 48 базовых тайлов OSM в `skycast-tiles-v1` (без двойной перезагрузки при первом визите, с проверкой версии HTML при записи кэша и тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч).
+- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.8.0`) кэширует всю статику и до 40 ответов погодных API в `skycast-api-v1` (без двойной перезагрузки при первом визите, с проверкой версии HTML при записи кэша и тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч, с автоматической инвалидацией неполных кэшированных дней).
 
 ---
 
@@ -110,8 +107,8 @@
 Weather/
 ├── index.html                  # Семантическая разметка, строгий CSP и PWA-метатеги
 ├── manifest.json               # Web App Manifest, maskable-иконки и shortcuts (#geo, #search)
-├── sw.js                       # Service Worker (APP_VERSION 1.7.3, skycast-api-v1, skycast-tiles-v1, HTML guard)
-├── VERSION                     # Единый источник SemVer (1.7.3)
+├── sw.js                       # Service Worker (APP_VERSION 1.8.0, skycast-api-v1, HTML guard)
+├── VERSION                     # Единый источник SemVer (1.8.0)
 ├── CHANGELOG.md                # Подробная история релизов
 ├── ROADMAP.md                  # Дорожная карта проекта
 ├── css/
@@ -123,7 +120,6 @@ Weather/
 │   ├── storage.js              # Валидируемый localStorage с миграцией, TTL/LRU и авто-лечением имён
 │   ├── api.js                  # Open-Meteo и каскад обратного геокодинга с AbortController
 │   ├── chart.js                # HiDPI <canvas> график (24ч / 6д / 30д) с drag-scrubbing
-│   ├── radar.js                # Ленивый радар осадков (OSM Web Mercator + RainViewer, split LRU)
 │   └── app.js                  # UI-контроллер, event delegation, жесты и жизненный цикл PWA
 ├── icons/
 │   ├── icon.svg                # Эталонная векторная иконка
@@ -134,7 +130,7 @@ Weather/
 │   ├── icon-maskable-192.png   # Maskable PNG 192×192 (для WebAPK)
 │   └── icon-maskable-512.png   # Maskable PNG 512×512 (для WebAPK)
 ├── tests/
-│   └── weather.test.html       # 210 unit- и black-box теста в браузере
+│   └── weather.test.html       # 208 unit- и black-box теста в браузере
 ├── docs/
 │   ├── CURRENT_TASK.md         # Контракт текущей задачи и критерии приёмки
 │   ├── SPEC.md                 # Спецификация и критерии приёмки AC-1..AC-13
@@ -148,7 +144,7 @@ Weather/
 
 ## 🛡 Безопасность, приватность и доступность
 
-- **Strict CSP**: запрещены `'unsafe-inline'`, `eval`, `object-src`, `base-uri` и `form-action`; разрешены только проверенные домены Open-Meteo, RainViewer, BigDataCloud, Photon и OpenStreetMap в `connect-src` / `img-src`.
+- **Strict CSP**: запрещены `'unsafe-inline'`, `eval`, `object-src`, `base-uri` и `form-action`; `img-src` ограничен `'self' data:`, а в `connect-src` разрешены только проверенные домены Open-Meteo, BigDataCloud, Photon и OpenStreetMap Nominatim.
 - **Чистый DOM**: 0 динамических вставок через `innerHTML` и 0 inline-атрибутов `style=`.
 - **Приватность геолокации**: перед обращением к внешнему обратному геокодеру выполняется локальная проверка ближайших сохранённых городов (`<= 4 км`), а координаты всех внешних запросов округляются до 3 знаков после запятой (`~110 м`), никаких трекеров и телеметрии нет.
 - **WCAG 2.1 AA**: контраст текста и бейджей AQI `>= 4.5:1`, полноценная клавиатурная навигация (`ARIA 1.2 Combobox`, `Focus Trap` и возврат фокуса в модальном окне), поддержка `prefers-reduced-motion` и масштабирования экрана.
@@ -173,5 +169,4 @@ python -m http.server 8080
 ## 📄 Источники данных
 
 - **Погода, 16-дневный и 30-дневный ансамбль, геокодинг и качество воздуха (AQI)**: [Open-Meteo](https://open-meteo.com/)
-- **Радар осадков и базовая карта**: [RainViewer](https://www.rainviewer.com/api.html) и [OpenStreetMap](https://www.openstreetmap.org/copyright)
 - **Обратный геокодинг по координатам**: [BigDataCloud](https://www.bigdatacloud.com/), [Photon (Komoot)](https://photon.komoot.io/) и [OpenStreetMap / Nominatim](https://www.openstreetmap.org/copyright)

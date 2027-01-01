@@ -1,5 +1,14 @@
 # 📜 История изменений (CHANGELOG): SkyCast Weather PWA
 
+## [1.8.0] — 2027-01-01
+### 🧹 Очистка, упрощение и полировка UI (Changed & Removed)
+- **Инвалидация неполного кэша 30-дневного прогноза** (`js/storage.js`, `js/app.js`): `Storage.getCachedMonthly()` теперь отклоняет записи, где есть день с `tempMax === null && tempMin === null` (принудительный свежий запрос и бэкфилл из ансамбля). Добавлен `Storage.clearMonthlyCache()`, который автоматически вызывается в `checkPostUpdateNotice()` при обновлении версии.
+- **Удалён блок `#day-breakdown` и экспорт `.ics`** (`index.html`, `js/app.js`, `js/core.js`, `js/icons.js`, `css/app.css`): убраны `renderDayBreakdown()`, `exportDayCalendar()`, `buildDayIcs()`, `escapeIcsText()`, `formatIcsDateCompact()`, неиспользуемая иконка `'calendar'` и CSS `.day-breakdown*` / `.day-ics-btn`.
+- **Удалён радар осадков и сужен CSP** (`js/radar.js` удалён, `index.html`, `js/app.js`, `css/app.css`, `sw.js`): убраны `#radar-open-btn`, `#radar-modal`, ленивая загрузка `radar.js`, `TILE_CACHE_NAME` / `trimTileCache` в `sw.js` и все правила `.radar-*`. CSP сужен до `img-src 'self' data:` и очищен от `rainviewer` / `tile.openstreetmap.org`. Кнопка `#models-toggle-btn` получила самостоятельные pill-стили рядом с вкладками графика.
+- **Компактная 3-колоночная сетка моделей на мобильных** (`css/app.css`): `.models-grid` переведён на `repeat(3, minmax(0, 1fr))` с `gap: 0.35rem` от `320px+` (и `gap: 0.5rem` от `520px+`), а карточки `.model-card` уплотнены для отображения `ECMWF`, `ICON` и `GFS` рядом без прокрутки.
+- **Тёмная тема строго по умолчанию** (`js/theme-init.js`, `js/storage.js`): убрано переопределение `prefers-color-scheme: light` — первый запуск всегда открывается в тёмной теме, при этом сохранённый выбор пользователя в `skycast_v2_set` продолжает учитываться.
+- **Равный визуальный интервал для `#refresh-btn`** (`css/app.css`): скорректирован отступ `.refresh-inline-btn` (`margin: -6px 0 -6px -13px;`) с сохранением области нажатия `40×40px`. Удалён неиспользуемый блок `@media (max-width: 350px)`.
+
 ## [1.7.3] — 2027-01-01
 ### ✨ Улучшения мобильного первого экрана и AQI (Improved)
 - **Раскрытие AQI сразу в поле зрения** (`index.html`): блок `#aqi-details` перенесён непосредственно после `.main-card-layout` и перед `#weather-briefing`, чтобы нажатие на `#aqi-toggle` (`Детали`) открывало разбор воздуха сразу под кнопкой, а не ниже экрана.

@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.7.3';
+  var APP_VERSION = '1.8.0';
   var FORECAST_DAYS = 6;
   var FALLBACK_LOCATION_NAME = 'Моё местоположение';
 
@@ -1880,65 +1880,6 @@
     return alerts;
   }
 
-  function escapeIcsText(str) {
-    return String(str === null || str === undefined ? '' : str)
-      .replace(/\\/g, '\\\\')
-      .replace(/\r?\n/g, '\\n')
-      .replace(/;/g, '\\;')
-      .replace(/,/g, '\\,');
-  }
-
-  function formatIcsDateCompact(dtUtc) {
-    var y = dtUtc.getUTCFullYear();
-    var m = String(dtUtc.getUTCMonth() + 1).padStart(2, '0');
-    var d = String(dtUtc.getUTCDate()).padStart(2, '0');
-    return String(y) + m + d;
-  }
-
-  function buildDayIcs(city, day, outfitAdvice) {
-    var dateStr = (day && typeof day.date === 'string') ? day.date : '';
-    var startDt = parseIsoDateUtc(dateStr) || new Date();
-    var endDt = new Date(startDt.getTime() + 86400000);
-    var dtStart = formatIcsDateCompact(startDt);
-    var dtEnd = formatIcsDateCompact(endDt);
-
-    var now = new Date();
-    var stamp = formatIcsDateCompact(now) + 'T' +
-      String(now.getUTCHours()).padStart(2, '0') +
-      String(now.getUTCMinutes()).padStart(2, '0') +
-      String(now.getUTCSeconds()).padStart(2, '0') + 'Z';
-
-    var cityName = (city && typeof city.name === 'string' && city.name.trim()) ? city.name.trim() : FALLBACK_LOCATION_NAME;
-    var wmo = day ? getWmoMeta(day.weatherCode, true) : DEFAULT_WMO;
-    var tMax = day && isFiniteNum(day.tempMax) ? Math.round(day.tempMax) + '°C' : '—';
-    var tMin = day && isFiniteNum(day.tempMin) ? Math.round(day.tempMin) + '°C' : '—';
-    var summary = cityName + ': ' + wmo.desc + ' (' + tMax + ' / ' + tMin + ')';
-
-    var descParts = ['Прогноз SkyCast для ' + cityName + ' на ' + (dateStr || dtStart) + '.'];
-    descParts.push('Погода: ' + wmo.desc + ', днём ' + tMax + ', ночью ' + tMin + '.');
-    if (day && isFiniteNum(day.precipProb)) descParts.push('Вероятность осадков: ' + day.precipProb + '%.');
-    if (day && isFiniteNum(day.windMax)) descParts.push('Ветер до ' + Math.round(day.windMax) + ' м/с.');
-    if (outfitAdvice) descParts.push(outfitAdvice);
-
-    var uid = 'skycast-' + dtStart + '-' + Math.abs(Math.round((city && isFiniteNum(city.lat) ? city.lat : 0) * 1000)) + '@skycast.pwa';
-
-    return [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//SkyCast//Weather PWA//RU',
-      'CALSCALE:GREGORIAN',
-      'BEGIN:VEVENT',
-      'UID:' + uid,
-      'DTSTAMP:' + stamp,
-      'DTSTART;VALUE=DATE:' + dtStart,
-      'DTEND;VALUE=DATE:' + dtEnd,
-      'SUMMARY:' + escapeIcsText(summary),
-      'DESCRIPTION:' + escapeIcsText(descParts.join(' ')),
-      'END:VEVENT',
-      'END:VCALENDAR'
-    ].join('\r\n') + '\r\n';
-  }
-
   root.SkyCast = root.SkyCast || {};
   root.SkyCast.Core = {
     APP_VERSION: APP_VERSION,
@@ -1975,7 +1916,6 @@
     buildCityDeepLinkHash: buildCityDeepLinkHash,
     parseCityDeepLinkHash: parseCityDeepLinkHash,
     detectCriticalAlerts: detectCriticalAlerts,
-    buildDayIcs: buildDayIcs,
     coordKey: coordKey,
     isCoordinateName: isCoordinateName,
     isPlaceholderLocationName: isPlaceholderLocationName,

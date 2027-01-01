@@ -1,8 +1,14 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.7.3`
+- **Актуальная версия**: `v1.8.0`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
+
+## ✅ Milestone 4.8 — `v1.8.0` (Очистка, удаление радара и `.ics`, строгий Dark Default, 3-кол. модели)
+- [x] Инвалидация кэшированных дней с `tempMax === null && tempMin === null` в `Storage.getCachedMonthly()` и очистка `skycast_v2_monthly` при обновлении (`Storage.clearMonthlyCache()`).
+- [x] Удалён радар осадков (`js/radar.js`, `#radar-modal`, `#radar-open-btn`, `TILE_CACHE_NAME` в `sw.js`), сужен CSP (`img-src 'self' data:`), кнопка `#models-toggle-btn` оформлена самостоятельно.
+- [x] Удалён `#day-breakdown` и `.ics` экспорт (`buildDayIcs`, неиспользуемая иконка `'calendar'`).
+- [x] Компактная 3-колоночная сетка `.models-grid` от `320px+`, тёмная тема строго по умолчанию при первом запуске и выровненный отступ `#refresh-btn`.
 
 ## ✅ Milestone 4.7.2 — `v1.6.3` (Фиксированный градиент `.main-card` при раскрытии AQI)
 - [x] Токен `--surface-card-main` привязан к `560px` вместо `100%`, чтобы оттенок верхней части карточки оставался неизменным в свёрнутом и развёрнутом состоянии AQI.

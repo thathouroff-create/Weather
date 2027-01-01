@@ -1,41 +1,42 @@
-# CURRENT_TASK — SkyCast v1.7.3 (Mobile Above-the-Fold & AQI Visibility)
+# CURRENT_TASK — SkyCast v1.8.0 (Cleanup, Radar Removal, Dark Default, Compact Models)
 
-- **Tier**: `M` (Layout restructure in `index.html` + `css/app.css`, version bump, docs, tests)
+- **Tier**: `M` (Multi-file removal, cache invalidation, CSP tightening, layout polish, version bump, docs)
 - **Attempt**: `1 / 2`
-- **Release**: `1.7.2` -> `1.7.3` (bump `VERSION`, `sw.js`, `index.html`, `js/core.js`, `manifest.json`, `README.md`, `CHANGELOG.md`, `ROADMAP.md`, `docs/SPEC.md`)
-- **Constraints**: Strict CSP (`style-src 'self'`), 0 inline `style=`, 0 JS `.style.*`, 0 `innerHTML`, 0 external runtime CDNs, preserve `--surface-card-main` (`560px`) and alpha `mask-image` on `.weather-bg`. Do NOT shrink the Earth/Solar sphere (`.solar-arc-slot`) on mobile — keep it full-size (`>= 140x100px` on `>= 360px` phones).
+- **Release**: `1.7.3` -> `1.8.0` (bump `VERSION`, `sw.js`, `index.html`, `js/core.js`, `manifest.json`, `README.md`, `CHANGELOG.md`, `ROADMAP.md`, `docs/SPEC.md`, `docs/ADR.md`)
+- **Constraints**: Strict CSP (`style-src 'self'`), 0 inline `style=`, 0 JS `.style.*`, 0 `innerHTML`, 0 external runtime CDNs, preserve `--surface-card-main` (`560px`) and alpha `mask-image` on `.weather-bg`.
 
-## Goals & Exact Contract
+## 6 Confirmed Items & Exact Contract
 
-1. **Move `#aqi-details` directly above `#weather-briefing` (`index.html`)**:
-   - Place `<div id="aqi-details" ...>` right after `.main-card-layout` and BEFORE `<div id="weather-briefing" ...>`.
-   - Reason: tapping `#aqi-toggle` (`Детали`) immediately opens the AQI breakdown in view instead of off-screen below `#weather-briefing`.
-   - Desktop keeps full-width 3-column `.aqi-grid` unchanged.
+1. **Fix stale cached Jan 16 (`js/storage.js`, `js/app.js`)**:
+   - In `Storage.getCachedMonthly()`: treat cached data as invalid if any day has `tempMax === null && tempMin === null` (forces fresh fetch & ensemble backfill).
+   - In `checkPostUpdateNotice()` (`js/app.js`): when `meta.seenVersion && meta.seenVersion !== Core.APP_VERSION`, call `localStorage.removeItem('skycast_v2_monthly')` (or add `Storage.clearMonthlyCache()` and call it) so upgrades immediately clear stale monthly caches.
 
-2. **Side-by-side weather icon/temp & full-size Earth/Solar sphere on mobile (`index.html`, `css/app.css`)**:
-   - Wrap `.hero-temp-row` and `#solar-arc-slot` inside `<div class="hero-visual-row">`.
-   - On desktop/tablet (`>= 640px`): `.hero-visual-row` is `display: flex; flex-direction: column; align-items: center;` (identical to existing layout).
-   - On mobile (`< 640px`): `.hero-visual-row` is `display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;` with `.hero-temp-row` on the left (icon + temperature side-by-side on `>= 360px`, compact stack on `< 360px` if needed) and `#solar-arc-slot` on the right at **full readable size**: `width: 148px; height: 104px;` on `360px–639px` (larger than v1.7.2's `136×86px`!) and `width: 126px; height: 90px;` on `< 360px` so nothing overflows at `320px @ 135%`.
-   - Saves `~95–110px` of vertical height while keeping the Earth sphere prominent and unshrunk.
+2. **Remove `#day-breakdown` and `.ics` calendar export (Option A)**:
+   - Remove `<div id="day-breakdown" ...>` from `index.html`.
+   - Remove `renderDayBreakdown()`, `exportDayCalendar()`, and `day-breakdown` calls from `js/app.js`.
+   - Remove `buildDayIcs()` / `escapeIcsText()` / `formatIcsDateCompact()` from `js/core.js` (and `Icons` `'calendar'` if unused).
+   - Remove `.day-breakdown*` / `.day-ics-btn` CSS from `css/app.css`.
+   - Remove related tests from `tests/weather.test.html`.
 
-3. **Compact `#weather-briefing` & `.activity-strip` on mobile (`css/app.css`)**:
-   - Under `@media (max-width: 639px)`:
-     - `.weather-briefing { margin-top: 0.45rem; padding: 0.45rem 0.65rem; }`
-     - `.briefing-chips { margin-top: 0.3rem; gap: 0.25rem 0.3rem; }`
-     - `.briefing-chip { padding: 0.14rem 0.45rem; font-size: 0.7rem; }`
-     - `.briefing-outfit { margin-top: 0.25rem; font-size: 0.73rem; line-height: 1.24; }`
-     - `.activity-strip { gap: 0.28rem; margin-top: 0.35rem; }`
-     - `.activity-pill { padding: 0.28rem 0.5rem; gap: 0.12rem 0.35rem; font-size: 0.72rem; line-height: 1.22; }`
-   - Keeps readability high while fitting the entire `.main-card` including all 3 activity pills above the fold on phone screens (`375×812` and typical Android viewports).
+3. **Remove Precipitation Radar cleanly (keep `#models-toggle-btn` in its spot)**:
+   - Delete `D:\Antigravity\git\Weather\js\radar.js`.
+   - `index.html`: remove `#radar-open-btn` and `#radar-modal`. Keep `#models-toggle-btn` right after `#chart-mode-tabs` (`30 дней`) with clean balanced spacing from the segmented control and container edge. Tighten CSP: `img-src 'self' data:` (remove `tilecache.rainviewer.com`, `tile.openstreetmap.org`) and remove `https://api.rainviewer.com` from `connect-src`.
+   - `js/app.js`: remove `radarLoadPromise`, `loadRadarScript()`, `openRadarModal()`, `closeRadarModal()`, and all `radar-modal` / `SkyCast.Radar` references in `syncBodyModalLock`, `trapModalTab`, swipe guard, and `theme-toggle`.
+   - `css/app.css`: remove `.radar-modal*`, `.radar-canvas*`, `.radar-controls*`, `.radar-legend*`, `.radar-zoom*`, `.radar-status*`, `.radar-header-actions*`, `.radar-dot*` rules. Style `.models-toggle-btn` standalone (`min-height: 38px; border-radius: 999px; padding: 0.28rem 0.75rem; font-size: 0.78rem; font-weight: 700; gap: 0.35rem;`) with balanced gap inside `.chart-title-row`.
+   - `sw.js`: remove `TILE_CACHE_NAME`, `MAX_TILE_ENTRIES`, `isTrimmingTiles`, `trimTileCache`, and OSM tile fetch handler. Keep `API_CACHE_NAME` and `CACHE_NAME` intact.
+   - `tests/weather.test.html`: remove radar tests & references.
 
-4. **Cosmetic polish from v1.7.2 audit/SDET**:
-   - Hide `.sunrise-sunset .sep` under `@media (max-width: 360px)` so no dangling `|` appears when `Закат` wraps on `320px @ 135%`.
-   - Update `CHANGELOG.md` note on v1.7.2 `.favorite-btn` / `.share-btn` to match the shipped `36×36px` + `margin-left: 9px` / `0` CSS.
+4. **Compact 3-column `.models-grid` on mobile (`css/app.css`, `js/app.js`)**:
+   - Change `.models-grid` to `grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem;` from mobile (`320px+`) so all 3 models (`ECMWF`, `ICON`, `GFS`) appear side-by-side without scrolling.
+   - Keep `.model-card` compact (`padding: 0.45rem 0.4rem;`), concise `.model-desc` / `.model-temps` / `.model-precip`, clean word-wrapping at `320px @ 135%`.
 
-## Verification
-- Add unit/contract assertions in `tests/weather.test.html` checking:
-  - `#aqi-details` appears BEFORE `#weather-briefing` in DOM order.
-  - `.hero-visual-row` wraps `.hero-temp-row` and `#solar-arc-slot`.
-- Update `README.md` (`v1.7.3` + test count), `CHANGELOG.md`, `ROADMAP.md`, `docs/SPEC.md`, `VERSION`, `sw.js`, `manifest.json`, `index.html`, `js/core.js`.
-- Run `verify_web.ps1 -ProjectDir "D:\Antigravity\git\Weather" -Mode Full` and verify all 6 PNGs visually.
+5. **Dark theme strictly by default (`js/theme-init.js`, `js/storage.js`)**:
+   - Remove `prefers-color-scheme: light` override in both `js/theme-init.js` and `js/storage.js` (`detectSystemTheme()` -> always return `'dark'` or default `'dark'`). User's explicit saved choice in `skycast_v2_set` is still honored.
+
+6. **Equal visual gap for `#refresh-btn` (`css/app.css`)**:
+   - Inside `.city-meta-row` (`gap: 0.45rem` = `7.2px`), adjust `.refresh-inline-btn` margin so the visual gap from `#city-meta` text to the `14px` refresh SVG matches the `~7px` gap between `.live-dot` and `#city-meta` (currently `40px` button has `13px` left pad + `-4px` margin = `16.2px`; changing `margin-left: -13px;` makes visual gap `7.2 - 13 + 13 = 7.2px`!). Keep `36–40px` touch target.
+
+## Docs & Verification
+- Update `README.md` (remove radar mentions, remove `.ics`/day-breakdown mentions, update CSP note, `v1.8.0` badge, updated test count), `CHANGELOG.md`, `ROADMAP.md`, `docs/SPEC.md`, `docs/ADR.md`.
+- Run `verify_web.ps1 -ProjectDir "D:\Antigravity\git\Weather" -Mode Full`.
 - Deploy via `deploy_github_tree.ps1 -LiveUrl "https://thathouroff-create.github.io/Weather/"`.

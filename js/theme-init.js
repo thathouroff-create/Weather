@@ -2,7 +2,6 @@
   'use strict';
 
   var theme = 'dark';
-  var hasStored = false;
 
   try {
     var raw = localStorage.getItem('skycast_v2_set');
@@ -10,21 +9,10 @@
       var parsed = JSON.parse(raw);
       if (parsed && (parsed.theme === 'light' || parsed.theme === 'dark')) {
         theme = parsed.theme;
-        hasStored = true;
       }
     }
   } catch (e) {
     // ignore storage/parse errors
-  }
-
-  if (!hasStored) {
-    try {
-      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-        theme = 'light';
-      }
-    } catch (e) {
-      // ignore matchMedia errors
-    }
   }
 
   document.documentElement.setAttribute('data-theme', theme);

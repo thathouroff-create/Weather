@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tilecache.rainviewer.com https://tile.openstreetmap.org; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://photon.komoot.io https://nominatim.openstreetmap.org https://api.rainviewer.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://photon.komoot.io https://nominatim.openstreetmap.org; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <title>SkyCast — Прогноз погоды</title>
-  <meta name="description" content="SkyCast — быстрое офлайн PWA прогноза погоды: 24ч, 6 и 30 дней, качество воздуха (AQI), 3D-сфера Солнца и радар осадков на базе Open-Meteo.">
+  <meta name="description" content="SkyCast — быстрое офлайн PWA прогноза погоды: 24ч, 6 и 30 дней, качество воздуха (AQI) и 3D-сфера Солнца на базе Open-Meteo.">
   <meta name="theme-color" content="#0f172a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="SkyCast">
   <meta property="og:title" content="SkyCast — Прогноз погоды">
-  <meta property="og:description" content="Офлайн PWA прогноза погоды: 24ч/6д/30д, качество воздуха (AQI), 3D-сфера Солнца и радар осадков.">
+  <meta property="og:description" content="Офлайн PWA прогноза погоды: 24ч/6д/30д, качество воздуха (AQI) и 3D-сфера Солнца.">
   <meta property="og:type" content="website">
 
   <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
@@ -22,15 +22,15 @@
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-  <script src="js/theme-init.js?v=1.7.3"></script>
-  <link rel="stylesheet" href="css/app.css?v=1.7.3">
+  <script src="js/theme-init.js?v=1.8.0"></script>
+  <link rel="stylesheet" href="css/app.css?v=1.8.0">
 
-  <script defer src="js/core.js?v=1.7.3"></script>
-  <script defer src="js/icons.js?v=1.7.3"></script>
-  <script defer src="js/storage.js?v=1.7.3"></script>
-  <script defer src="js/api.js?v=1.7.3"></script>
-  <script defer src="js/chart.js?v=1.7.3"></script>
-  <script defer src="js/app.js?v=1.7.3"></script>
+  <script defer src="js/core.js?v=1.8.0"></script>
+  <script defer src="js/icons.js?v=1.8.0"></script>
+  <script defer src="js/storage.js?v=1.8.0"></script>
+  <script defer src="js/api.js?v=1.8.0"></script>
+  <script defer src="js/chart.js?v=1.8.0"></script>
+  <script defer src="js/app.js?v=1.8.0"></script>
 </head>
 <body data-weather="cloudy" data-night="false" data-temp-band="mild">
   <div class="container">
@@ -372,16 +372,7 @@
                 <button id="chart-tab-6d" type="button" class="seg-btn is-active" role="tab" aria-selected="true" data-mode="daily">6 дней</button>
                 <button id="chart-tab-30d" type="button" class="seg-btn" role="tab" aria-selected="false" data-mode="monthly">30 дней</button>
               </div>
-              <button id="radar-open-btn" type="button" class="btn btn-sm radar-open-btn" aria-label="Открыть карту осадков (Радар)">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9"></circle>
-                  <circle cx="12" cy="12" r="4.5" stroke-opacity="0.7"></circle>
-                  <line x1="12" y1="12" x2="18.4" y2="5.6"></line>
-                  <circle cx="12" cy="12" r="1.4" fill="currentColor"></circle>
-                </svg>
-                <span>Радар</span>
-              </button>
-              <button id="models-toggle-btn" type="button" class="btn btn-sm radar-open-btn models-toggle-btn" aria-expanded="false" aria-controls="models-panel">
+              <button id="models-toggle-btn" type="button" class="btn btn-sm models-toggle-btn" aria-expanded="false" aria-controls="models-panel">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
                   <polyline points="2 12 12 17 22 12"></polyline>
@@ -421,13 +412,12 @@
         </div>
         <div id="forecast-grid" class="daily-grid" role="list"></div>
         <p id="forecast-source-note" class="forecast-source-note hidden" aria-live="polite"></p>
-        <div id="day-breakdown" class="day-breakdown glass hidden" aria-live="polite"></div>
       </section>
     </main>
 
     <footer class="footer">
       <p class="footer-line">
-        <span id="app-version">SkyCast v1.7.3</span>
+        <span id="app-version">SkyCast v1.8.0</span>
         <span class="sep" aria-hidden="true">·</span>
         <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
         <span class="sep" aria-hidden="true">·</span>
@@ -439,7 +429,7 @@
   <div id="install-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
     <div class="modal-card glass-lg">
       <div class="modal-header">
-        <h2 id="install-modal-title">Установить SkyCast <span id="install-modal-ver" class="modal-ver">v1.7.3</span></h2>
+        <h2 id="install-modal-title">Установить SkyCast <span id="install-modal-ver" class="modal-ver">v1.8.0</span></h2>
         <button id="install-modal-close" type="button" class="btn btn-ghost btn-icon" aria-label="Закрыть окно установки">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -458,52 +448,6 @@
       </ul>
       <div class="modal-footer">
         <button id="install-modal-ok" type="button" class="btn">Понятно</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="radar-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="radar-modal-title">
-    <div class="modal-card radar-modal-card glass-lg">
-      <div class="modal-header">
-        <h2 id="radar-modal-title">Карта осадков (Радар)</h2>
-        <div class="radar-header-actions">
-          <button id="radar-center-btn" type="button" class="btn btn-sm radar-zoom-btn" aria-label="Вернуться к центру города" title="Центр города">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="7"></circle>
-              <circle cx="12" cy="12" r="2"></circle>
-              <line x1="12" y1="2" x2="12" y2="5"></line>
-              <line x1="12" y1="19" x2="12" y2="22"></line>
-              <line x1="2" y1="12" x2="5" y2="12"></line>
-              <line x1="19" y1="12" x2="22" y2="12"></line>
-            </svg>
-          </button>
-          <button id="radar-zoom-out" type="button" class="btn btn-sm radar-zoom-btn" aria-label="Уменьшить масштаб карты">−</button>
-          <button id="radar-zoom-in" type="button" class="btn btn-sm radar-zoom-btn" aria-label="Увеличить масштаб карты">+</button>
-          <button id="radar-modal-close" type="button" class="btn btn-ghost btn-icon" aria-label="Закрыть радар осадков">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
-      </div>
-      <div class="radar-canvas-wrap">
-        <canvas id="radar-canvas" class="radar-canvas" width="512" height="360" aria-label="Интерактивный радар осадков"></canvas>
-      </div>
-      <div class="radar-controls">
-        <button id="radar-play-btn" type="button" class="btn btn-primary btn-sm">Пауза</button>
-        <input id="radar-slider" class="radar-slider" type="range" min="0" max="0" value="0" aria-label="Время кадра радара">
-        <span id="radar-time-label" class="radar-time-label">—</span>
-      </div>
-      <div class="radar-legend" aria-label="Интенсивность осадков на радаре">
-        <span class="radar-legend-item"><i class="radar-dot radar-light"></i>Слабый</span>
-        <span class="radar-legend-item"><i class="radar-dot radar-mod"></i>Умеренный</span>
-        <span class="radar-legend-item"><i class="radar-dot radar-heavy"></i>Сильный</span>
-        <span class="radar-legend-item"><i class="radar-dot radar-storm"></i>Ливень</span>
-      </div>
-      <p id="radar-status" class="radar-status" aria-live="polite"></p>
-      <div class="modal-footer">
-        <button id="radar-modal-ok" type="button" class="btn">Закрыть</button>
       </div>
     </div>
   </div>

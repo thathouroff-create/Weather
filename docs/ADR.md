@@ -70,3 +70,13 @@
   - **Консенсус моделей и активности**: ленивый запрос `fetchModelConsensus` в `js/api.js` с отменой через `AbortController` при смене города и чистая нормализация/эвристики (`normalizeModelConsensus`, `buildActivityInsights`) в `js/core.js`.
   - **Шаринг и экспорт без сервера**: генерация PNG-открытки 900×520 и RFC 5545 `.ics` полностью на клиенте, безопасный парсер deep-link `#city=lat,lon,name`, 6-часовая дедупликация локальных `Notification` в `skycast_v2_meta` и сохранение `--surface-card-main` (`560px`) на расширяемых контейнерах.
 - **Последствия**: Все новые возможности работают при строгом CSP без inline-стилей и серверного бэкенда, а офлайн-кэш карты не вытесняет погодные API и статику.
+
+## ADR-011: Удаление радара осадков, `#day-breakdown`/`.ics` и строгий Dark Default (`v1.8.0`)
+- **Статус**: Принято (`v1.8.0`) — заменяет ADR-007 и радарную/ICS-часть ADR-010.
+- **Контекст**: Внешние тайлы RainViewer/OSM требовали расширенного CSP и отдельного кэша `skycast-tiles-v1`, дублирующий блок `#day-breakdown` с экспортом `.ics` перегружал низ страницы, а `prefers-color-scheme: light` менял задуманный тёмный первый экран.
+- **Решение**:
+  - Удалить `js/radar.js`, `#radar-open-btn`, `#radar-modal`, `TILE_CACHE_NAME` в `sw.js` и сузить CSP до `img-src 'self' data:` (без `rainviewer` / `tile.openstreetmap.org`).
+  - Удалить `#day-breakdown`, `buildDayIcs()` и иконку `'calendar'`.
+  - В `js/theme-init.js` и `js/storage.js` зафиксировать `'dark'` как тему по умолчанию при отсутствии сохранённого выбора в `skycast_v2_set`.
+  - В `Storage.getCachedMonthly()` отклонять неполные кэши с `tempMax === null && tempMin === null` и вызывать `Storage.clearMonthlyCache()` при смене версии приложения.
+- **Последствия**: Уменьшены площадь атаки и CSP, упрощён Service Worker и интерфейс, а устаревшие кэши 30-дневного прогноза гарантированно обновляются при апгрейде.

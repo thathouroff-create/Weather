@@ -36,13 +36,6 @@
   }
 
   function detectSystemTheme() {
-    try {
-      if (root.matchMedia && root.matchMedia('(prefers-color-scheme: light)').matches) {
-        return 'light';
-      }
-    } catch (e) {
-      // ignore
-    }
     return 'dark';
   }
 
@@ -364,8 +357,13 @@
       isPlainObj(d) &&
       Array.isArray(d.days) &&
       d.days.length > 0 &&
-      d.days.every(isPlainObj)
+      d.days.every(isPlainObj) &&
+      !d.days.some(function (day) { return day.tempMax === null && day.tempMin === null; })
     );
+  }
+
+  function clearMonthlyCache() {
+    safeRemove(KEYS.MONTHLY);
   }
 
   function readMonthlyMap() {
@@ -495,6 +493,7 @@
     getLastCached: getLastCached,
     cacheMonthly: cacheMonthly,
     getCachedMonthly: getCachedMonthly,
+    clearMonthlyCache: clearMonthlyCache,
     getAllCachedCities: getAllCachedCities,
     upgradeCoordinateFavorite: upgradeCoordinateFavorite,
     getMeta: getMeta,
