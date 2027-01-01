@@ -9,6 +9,16 @@
     <a href="https://github.com/thathouroff-create/Weather/actions/workflows/ci.yml">
       <img src="https://github.com/thathouroff-create/Weather/actions/workflows/ci.yml/badge.svg" alt="CI Integrity &amp; Parity Gate">
     </a>
+    <a href="VERSION">
+      <img src="https://img.shields.io/badge/version-v1.7.1-0284c7" alt="Version v1.7.1">
+    </a>
+    <a href="tests/weather.test.html">
+      <img src="https://img.shields.io/badge/tests-202%2F202-15803d" alt="Tests 202/202">
+    </a>
+    <img src="https://img.shields.io/badge/CDN-0%20dependencies-334155" alt="Zero CDN">
+    <img src="https://img.shields.io/badge/CSP-strict-1d4ed8" alt="Strict CSP">
+    <img src="https://img.shields.io/badge/PWA-offline%20ready-0f766e" alt="PWA Offline">
+    <img src="https://img.shields.io/badge/WCAG-2.1%20AA-4338ca" alt="WCAG 2.1 AA">
   </p>
   <p>
     <a href="https://thathouroff-create.github.io/Weather/"><strong>Открыть SkyCast онлайн</strong></a>
@@ -36,7 +46,7 @@
 | **Единицы измерения** | Метрическая система (`°C`, `м/с`, `мм рт.ст.`, `км`) |
 | **Безопасность** | Strict CSP без `'unsafe-inline'`, 0 динамического `innerHTML`, 0 `style=` |
 | **Доступность и адаптив** | WCAG 2.1 AA (`>= 4.5:1`), `320px–1440px` @ `135%`, разрешённый зум, `safe-area-inset-*` |
-| **Автотесты** | **190+** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
+| **Автотесты** | **202** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
 
 ---
 
@@ -124,7 +134,7 @@ Weather/
 │   ├── icon-maskable-192.png   # Maskable PNG 192×192 (для WebAPK)
 │   └── icon-maskable-512.png   # Maskable PNG 512×512 (для WebAPK)
 ├── tests/
-│   └── weather.test.html       # 190+ unit- и black-box тестов в браузере
+│   └── weather.test.html       # 202 unit- и black-box теста в браузере
 ├── docs/
 │   ├── CURRENT_TASK.md         # Контракт текущей задачи и критерии приёмки
 │   ├── SPEC.md                 # Спецификация и критерии приёмки AC-1..AC-13
