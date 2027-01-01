@@ -22,15 +22,15 @@
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-  <script src="js/theme-init.js?v=1.7.2"></script>
-  <link rel="stylesheet" href="css/app.css?v=1.7.2">
+  <script src="js/theme-init.js?v=1.7.3"></script>
+  <link rel="stylesheet" href="css/app.css?v=1.7.3">
 
-  <script defer src="js/core.js?v=1.7.2"></script>
-  <script defer src="js/icons.js?v=1.7.2"></script>
-  <script defer src="js/storage.js?v=1.7.2"></script>
-  <script defer src="js/api.js?v=1.7.2"></script>
-  <script defer src="js/chart.js?v=1.7.2"></script>
-  <script defer src="js/app.js?v=1.7.2"></script>
+  <script defer src="js/core.js?v=1.7.3"></script>
+  <script defer src="js/icons.js?v=1.7.3"></script>
+  <script defer src="js/storage.js?v=1.7.3"></script>
+  <script defer src="js/api.js?v=1.7.3"></script>
+  <script defer src="js/chart.js?v=1.7.3"></script>
+  <script defer src="js/app.js?v=1.7.3"></script>
 </head>
 <body data-weather="cloudy" data-night="false" data-temp-band="mild">
   <div class="container">
@@ -250,11 +250,13 @@
                 </div>
 
                 <div class="main-card-weather">
-                  <div class="hero-temp-row">
-                    <div id="main-icon-slot" class="weather-icon-slot"></div>
-                    <div id="current-temp" class="temp-display">—°</div>
+                  <div class="hero-visual-row">
+                    <div class="hero-temp-row">
+                      <div id="main-icon-slot" class="weather-icon-slot"></div>
+                      <div id="current-temp" class="temp-display">—°</div>
+                    </div>
+                    <div id="solar-arc-slot" class="solar-arc-slot"></div>
                   </div>
-                  <div id="solar-arc-slot" class="solar-arc-slot"></div>
                   <div id="solar-live-meta" class="solar-live-meta"></div>
                   <p id="sunrise-sunset-row" class="sunrise-sunset">
                     <span class="sun-event">
@@ -276,13 +278,6 @@
                 </div>
               </div>
 
-              <div id="weather-briefing" class="weather-briefing hidden">
-                <p id="briefing-summary" class="briefing-summary"></p>
-                <div id="briefing-chips" class="briefing-chips"></div>
-                <p id="briefing-outfit" class="briefing-outfit hidden"></p>
-                <div id="activity-strip" class="activity-strip hidden"></div>
-              </div>
-
               <div id="aqi-details" class="aqi-details" aria-hidden="true">
                 <div class="aqi-details-inner">
                   <div class="aqi-panel">
@@ -302,6 +297,13 @@
                     <div id="pollen-section" class="pollen-section"></div>
                   </div>
                 </div>
+              </div>
+
+              <div id="weather-briefing" class="weather-briefing hidden">
+                <p id="briefing-summary" class="briefing-summary"></p>
+                <div id="briefing-chips" class="briefing-chips"></div>
+                <p id="briefing-outfit" class="briefing-outfit hidden"></p>
+                <div id="activity-strip" class="activity-strip hidden"></div>
               </div>
 
               <div id="swipe-dots" class="swipe-dots hidden" aria-hidden="true"></div>
@@ -425,7 +427,7 @@
 
     <footer class="footer">
       <p class="footer-line">
-        <span id="app-version">SkyCast v1.7.2</span>
+        <span id="app-version">SkyCast v1.7.3</span>
         <span class="sep" aria-hidden="true">·</span>
         <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
         <span class="sep" aria-hidden="true">·</span>
@@ -437,7 +439,7 @@
   <div id="install-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
     <div class="modal-card glass-lg">
       <div class="modal-header">
-        <h2 id="install-modal-title">Установить SkyCast <span id="install-modal-ver" class="modal-ver">v1.7.2</span></h2>
+        <h2 id="install-modal-title">Установить SkyCast <span id="install-modal-ver" class="modal-ver">v1.7.3</span></h2>
         <button id="install-modal-close" type="button" class="btn btn-ghost btn-icon" aria-label="Закрыть окно установки">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>

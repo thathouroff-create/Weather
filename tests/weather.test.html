@@ -1141,9 +1141,9 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.7.2 and footer displays v1.7.2',
-            Core.APP_VERSION === '1.7.2' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.7.2') !== -1)
+          assert('Core.APP_VERSION === 1.7.3 and footer displays v1.7.3',
+            Core.APP_VERSION === '1.7.3' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.7.3') !== -1)
           );
 
           assert('CSP allows RainViewer & OSM tile/API hosts',
@@ -1289,22 +1289,22 @@
             restoreLocalStorage(moscowUpgradeSnap);
           }
 
-          // 11f. AC-1 & AC-5: index.html v1.7.2 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
+          // 11f. AC-1 & AC-5: index.html v1.7.3 asset links, head order, apple-touch-icon, maxlength, footer tap height, 24h/30d tab independence
           var headNodes = Array.prototype.slice.call(doc.head.querySelectorAll('script[src], link[rel="stylesheet"]'));
           var themeInitIdx = -1;
           var appCssIdx = -1;
           headNodes.forEach(function (n, idx) {
             var ref = n.getAttribute('src') || n.getAttribute('href') || '';
-            if (ref.indexOf('js/theme-init.js?v=1.7.2') !== -1) themeInitIdx = idx;
-            if (ref.indexOf('css/app.css?v=1.7.2') !== -1) appCssIdx = idx;
+            if (ref.indexOf('js/theme-init.js?v=1.7.3') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.7.3') !== -1) appCssIdx = idx;
           });
-          var expectedScripts = ['js/core.js?v=1.7.2', 'js/icons.js?v=1.7.2', 'js/storage.js?v=1.7.2', 'js/api.js?v=1.7.2', 'js/chart.js?v=1.7.2', 'js/app.js?v=1.7.2'];
-          var allV172Scripts = expectedScripts.every(function (s) {
+          var expectedScripts = ['js/core.js?v=1.7.3', 'js/icons.js?v=1.7.3', 'js/storage.js?v=1.7.3', 'js/api.js?v=1.7.3', 'js/chart.js?v=1.7.3', 'js/app.js?v=1.7.3'];
+          var allV173Scripts = expectedScripts.every(function (s) {
             return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
           });
-          assert('AC-1 index.html loads js/theme-init.js?v=1.7.2 before css/app.css?v=1.7.2 and all ?v=1.7.2 scripts',
-            themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV172Scripts,
-            themeInitIdx + '<' + appCssIdx + ' scripts=' + allV172Scripts
+          assert('AC-1 index.html loads js/theme-init.js?v=1.7.3 before css/app.css?v=1.7.3 and all ?v=1.7.3 scripts',
+            themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV173Scripts,
+            themeInitIdx + '<' + appCssIdx + ' scripts=' + allV173Scripts
           );
 
           var appleTouch = doc.head.querySelector('link[rel="apple-touch-icon"][href="icons/apple-touch-icon.png"]');
@@ -1810,22 +1810,22 @@
             'wrap=' + footerLineWrap + ' tops=' + fLinks.map(function (a) { return Math.round(a.getBoundingClientRect().top); }).join(',')
           );
 
-          // 13f. AC-6: manifest.json description contains v1.7.2 and #install-modal-ver displays v1.7.2
+          // 13f. AC-6: manifest.json description contains v1.7.3 and #install-modal-ver displays v1.7.3
           var installVerEl = doc.getElementById('install-modal-ver');
-          assert('v1.7.2 AC-6 #install-modal-ver displays v1.7.2',
-            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.7.2'),
+          assert('v1.7.3 AC-6 #install-modal-ver displays v1.7.3',
+            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.7.3'),
             installVerEl ? installVerEl.textContent : 'missing'
           );
           asyncTasks.push(
             fetch('../manifest.json')
               .then(function (r) { return r.json(); })
               .then(function (man) {
-                assert('v1.7.2 AC-6 manifest.json description contains v1.7.2',
-                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.7.2') !== -1),
+                assert('v1.7.3 AC-6 manifest.json description contains v1.7.3',
+                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.7.3') !== -1),
                   man && man.description
                 );
               })
-              .catch(function (e) { assert('v1.7.2 AC-6 manifest.json fetchable', false, e.message); })
+              .catch(function (e) { assert('v1.7.3 AC-6 manifest.json fetchable', false, e.message); })
           );
 
           // ---- 14. v1.7.2 User Feedback Fixes Tests ----
@@ -1918,6 +1918,24 @@
                 );
               })
               .catch(function (e) { assert('v1.7.2 css/app.css fetchable', false, e.message); })
+          );
+
+          // ---- 15. v1.7.3 Mobile Above-the-Fold & AQI Visibility Tests ----
+          var aqiDetNode = doc.getElementById('aqi-details');
+          var briefingNode = doc.getElementById('weather-briefing');
+          assert('v1.7.3 #aqi-details precedes #weather-briefing in DOM order',
+            Boolean(
+              aqiDetNode && briefingNode &&
+              (aqiDetNode.compareDocumentPosition(briefingNode) & 4) !== 0
+            )
+          );
+          var heroVisualRow = doc.querySelector('.hero-visual-row');
+          assert('v1.7.3 .hero-visual-row wraps both .hero-temp-row and #solar-arc-slot',
+            Boolean(
+              heroVisualRow &&
+              heroVisualRow.querySelector('.hero-temp-row') &&
+              heroVisualRow.querySelector('#solar-arc-slot')
+            )
           );
         } catch (err) {
           assert('Iframe & v1.6.1 test block ran without uncaught exception', false, err && err.message);

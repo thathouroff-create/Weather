@@ -1,6 +1,6 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.7.2`
+- **Актуальная версия**: `v1.7.3`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
 
@@ -133,3 +133,8 @@
 - [x] Первый запуск запрашивает геолокацию (`requestGeolocation(true)` с откатом на Москву) и убран дублирующий тост установки в `triggerInstall()`.
 - [x] Бесшовный цикл `snowDrift` (`translate3d(0, 200px, 0)`) и плавные `dropFall`/`flakeFloat`; бэкфилл пограничных дат 30д прогноза из ансамбля GFS.
 - [x] Персональный бейдж точности выбранного дня и строка `.models-overall` (средний разброс за 6 дней) в `#models-panel`.
+
+## ✅ Milestone 5.3 — `v1.7.3` (Мобильный первый экран и мгновенная видимость AQI)
+- [x] Перенос `#aqi-details` непосредственно над `#weather-briefing` в DOM-порядке.
+- [x] `.hero-visual-row` размещает иконку/температуру и полноразмерную 3D-сферу Солнца (`148×104px` на `360–639px`, `126×90px` на `< 360px`) рядом на мобильных, сохраняя десктопный макет без изменений.
+- [x] Компактный `#weather-briefing` / `.activity-strip` на `< 640px` и скрытие `.sunrise-sunset .sep` на `<= 360px`.
