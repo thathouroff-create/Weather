@@ -318,8 +318,8 @@
     toolbar.appendChild(focusSunBtn);
     toolbar.appendChild(focusNightBtn);
     toolbar.appendChild(gridToggleBtn);
-    toolbar.appendChild(zoomOutBtn);
     toolbar.appendChild(zoomInBtn);
+    toolbar.appendChild(zoomOutBtn);
 
     var hintPill = document.createElement('div');
     hintPill.className = 'astro-hint-pill';
@@ -1130,13 +1130,67 @@
     ctx.stroke();
     ctx.restore();
 
-    // Sun & Moon positions in projected space
-    var sunProj = projectVec(sunVec, basis, cx, cy, Math.min(w, h) * 0.43 * Math.min(1.18, state.zoom * 0.92 + 0.12));
+    // Sun & Moon positions in projected 3D space (Sun orbits naturally and hides behind Earth when z < 0)
+    var sunOrbitR = Math.max(r * 1.52, lunarOrbitR * 1.12);
+    var sunProj = projectVec(sunVec, basis, cx, cy, sunOrbitR);
     var moonProj = projectVec(moonVec, basis, cx, cy, lunarOrbitR);
 
-    // Draw Sun/Moon behind Earth if z < 0
-    if (moonProj.z < 0) {
-      drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, sunProj.x - moonProj.x, sunProj.y - moonProj.y);
+    // Parallel 3D Sun direction in screen space for consistent Moon crescent lighting
+    var sunScreenDx = sunProj.x - cx;
+    var sunScreenDy = sunProj.y - cy;
+    var sunScreenLen = Math.hypot(sunScreenDx, sunScreenDy);
+    var moonLitDx = sunScreenLen > 0.5 ? sunScreenDx : 1;
+    var moonLitDy = sunScreenLen > 0.5 ? sunScreenDy : 0;
+
+    function drawSunOrb(isBehind) {
+      var bx = sunProj.x;
+      var by = sunProj.y;
+      var distFromCenter = Math.hypot(bx - cx, by - cy);
+
+      ctx.save();
+      if (distFromCenter > r * 1.08) {
+        var ux = (bx - cx) / distFromCenter;
+        var uy = (by - cy) / distFromCenter;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(cx + ux * (r * 1.08), cy + uy * (r * 1.08));
+        ctx.strokeStyle = isBehind ? 'rgba(253, 224, 71, 0.16)' : 'rgba(253, 224, 71, 0.34)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([3, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      var haloR = isBehind ? 18 : 22;
+      var sg = ctx.createRadialGradient(bx, by, 2, bx, by, haloR);
+      sg.addColorStop(0, isBehind ? 'rgba(254, 240, 138, 0.78)' : 'rgba(254, 240, 138, 0.96)');
+      sg.addColorStop(0.35, isBehind ? 'rgba(251, 191, 36, 0.45)' : 'rgba(251, 191, 36, 0.65)');
+      sg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(bx, by, haloR, 0, TWO_PI);
+      ctx.fill();
+
+      ctx.fillStyle = isBehind ? 'rgba(254, 240, 138, 0.85)' : '#fef08a';
+      ctx.beginPath();
+      ctx.arc(bx, by, isBehind ? 6.5 : 7.5, 0, TWO_PI);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw Sun/Moon behind Earth if z < 0 (Earth naturally occludes both)
+    if (sunProj.z < 0 && moonProj.z < 0) {
+      if (sunProj.z <= moonProj.z) {
+        drawSunOrb(true);
+        drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, moonLitDx, moonLitDy);
+      } else {
+        drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, moonLitDx, moonLitDy);
+        drawSunOrb(true);
+      }
+    } else if (sunProj.z < 0) {
+      drawSunOrb(true);
+    } else if (moonProj.z < 0) {
+      drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, moonLitDx, moonLitDy);
     }
 
     // Outer atmospheric blue glow halo
@@ -1219,41 +1273,14 @@
       ctx.restore();
     }
 
-    // Glowing Sun badge on outer orbital direction
-    ctx.save();
-    var sunAngle = Math.atan2(sunProj.y - cy, sunProj.x - cx);
-    var sunBadgeDist = Math.min(Math.min(w, h) * 0.44, r * 1.46);
-    var bx = cx + Math.cos(sunAngle) * sunBadgeDist;
-    var by = cy + Math.sin(sunAngle) * sunBadgeDist;
+    // Draw Sun in front of Earth if z >= 0 (no forced edge-snapping / 180° jumps)
+    if (sunProj.z >= 0) {
+      drawSunOrb(false);
+    }
 
-    // Subtle direction ray from Sun badge toward Earth
-    ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.lineTo(cx + Math.cos(sunAngle) * (r * 1.08), cy + Math.sin(sunAngle) * (r * 1.08));
-    ctx.strokeStyle = sunProj.z >= 0 ? 'rgba(253, 224, 71, 0.34)' : 'rgba(253, 224, 71, 0.14)';
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([3, 4]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    var sg = ctx.createRadialGradient(bx, by, 2, bx, by, 22);
-    sg.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
-    sg.addColorStop(0.35, 'rgba(251, 191, 36, 0.65)');
-    sg.addColorStop(1, 'rgba(245, 158, 11, 0)');
-    ctx.fillStyle = sg;
-    ctx.beginPath();
-    ctx.arc(bx, by, 22, 0, TWO_PI);
-    ctx.fill();
-
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(bx, by, 7.5, 0, TWO_PI);
-    ctx.fill();
-    ctx.restore();
-
-    // Draw Moon in front if z >= 0
+    // Draw Moon in front if z >= 0 (lit along true 3D Sun direction)
     if (moonProj.z >= 0) {
-      drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, bx - moonProj.x, by - moonProj.y);
+      drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, moonLitDx, moonLitDy);
       ctx.save();
       ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
