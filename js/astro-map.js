@@ -1498,23 +1498,27 @@
       ctx.arc(0, 0, earthR, 0, TWO_PI);
       ctx.stroke();
 
-      // Front half of fixed 3D polar axis rod (in front of globe)
-      ctx.strokeStyle = 'rgba(248, 250, 252, 0.9)';
-      ctx.lineWidth = 1.6;
+      // Front half of fixed 3D polar axis rod (starts cleanly at the pole surface, never piercing continents)
+      var poleX = axRx * earthR;
+      var poleY = -axUy * earthR;
+      var sign = axFz >= 0 ? 1 : -1;
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      if (axFz >= 0) {
-        ctx.moveTo(0, 0);
-        ctx.lineTo(axScreenX, axScreenY);
-      } else {
-        ctx.moveTo(0, 0);
-        ctx.lineTo(-axScreenX, -axScreenY);
-      }
+      ctx.moveTo(sign * poleX, sign * poleY);
+      ctx.lineTo(sign * axScreenX, sign * axScreenY);
       ctx.stroke();
+
+      // Subtle pole emergence dot on the surface
+      ctx.fillStyle = sign > 0 ? '#bae6fd' : 'rgba(203, 213, 225, 0.72)';
+      ctx.beginPath();
+      ctx.arc(sign * poleX, sign * poleY, 1.8, 0, TWO_PI);
+      ctx.fill();
 
       // North Pole marker dot
       ctx.fillStyle = '#bae6fd';
       ctx.beginPath();
-      ctx.arc(axScreenX, axScreenY, 2.5, 0, TWO_PI);
+      ctx.arc(axScreenX, axScreenY, 2.3, 0, TWO_PI);
       ctx.fill();
 
       ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';

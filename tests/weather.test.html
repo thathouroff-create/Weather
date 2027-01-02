@@ -1125,9 +1125,9 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.9.1 and footer displays v1.9.1',
-            Core.APP_VERSION === '1.9.1' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.9.1') !== -1)
+          assert('Core.APP_VERSION === 1.9.2 and footer displays v1.9.2',
+            Core.APP_VERSION === '1.9.2' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.9.2') !== -1)
           );
 
           assert('CSP excludes RainViewer & OSM tile hosts (img-src self data:)',
@@ -1277,14 +1277,14 @@
           var appCssIdx = -1;
           headNodes.forEach(function (n, idx) {
             var ref = n.getAttribute('src') || n.getAttribute('href') || '';
-            if (ref.indexOf('js/theme-init.js?v=1.9.1') !== -1) themeInitIdx = idx;
-            if (ref.indexOf('css/app.css?v=1.9.1') !== -1) appCssIdx = idx;
+            if (ref.indexOf('js/theme-init.js?v=1.9.2') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.9.2') !== -1) appCssIdx = idx;
           });
-          var expectedScripts = ['js/core.js?v=1.9.1', 'js/icons.js?v=1.9.1', 'js/storage.js?v=1.9.1', 'js/api.js?v=1.9.1', 'js/chart.js?v=1.9.1', 'js/app.js?v=1.9.1'];
+          var expectedScripts = ['js/core.js?v=1.9.2', 'js/icons.js?v=1.9.2', 'js/storage.js?v=1.9.2', 'js/api.js?v=1.9.2', 'js/chart.js?v=1.9.2', 'js/app.js?v=1.9.2'];
           var allV180Scripts = expectedScripts.every(function (s) {
             return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
           });
-          assert('AC-1 index.html loads js/theme-init.js?v=1.9.1 before css/app.css?v=1.9.1 and all ?v=1.9.1 scripts',
+          assert('AC-1 index.html loads js/theme-init.js?v=1.9.2 before css/app.css?v=1.9.2 and all ?v=1.9.2 scripts',
             themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV180Scripts,
             themeInitIdx + '<' + appCssIdx + ' scripts=' + allV180Scripts
           );
@@ -1714,20 +1714,20 @@
 
           // 13f. AC-6: manifest.json description contains v1.8.0 and #install-modal-ver displays v1.8.0
           var installVerEl = doc.getElementById('install-modal-ver');
-          assert('v1.9.1 AC-6 #install-modal-ver displays v1.9.1',
-            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.9.1'),
+          assert('v1.9.2 AC-6 #install-modal-ver displays v1.9.2',
+            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.9.2'),
             installVerEl ? installVerEl.textContent : 'missing'
           );
           asyncTasks.push(
             fetch('../manifest.json')
               .then(function (r) { return r.json(); })
               .then(function (man) {
-                assert('v1.9.1 AC-6 manifest.json description contains v1.9.1',
-                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.9.1') !== -1),
+                assert('v1.9.2 AC-6 manifest.json description contains v1.9.2',
+                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.9.2') !== -1),
                   man && man.description
                 );
               })
-              .catch(function (e) { assert('v1.9.1 AC-6 manifest.json fetchable', false, e.message); })
+              .catch(function (e) { assert('v1.9.2 AC-6 manifest.json fetchable', false, e.message); })
           );
 
           // ---- 14. v1.7.2 User Feedback Fixes Tests ----
@@ -1953,7 +1953,7 @@
 
             var orbit = AstroMath.getSunEarthOrbitState(Date.UTC(2026, 5, 21, 12, 0, 0));
             var orbitJan = AstroMath.getSunEarthOrbitState(Date.UTC(2027, 0, 3, 12, 0, 0));
-            assert('v1.9.1 getSunEarthOrbitState axialTiltDeg === 23.439, human-friendly season & perihelionShortRu',
+            assert('v1.9.2 getSunEarthOrbitState axialTiltDeg === 23.439, human-friendly season & perihelionShortRu',
               orbit.axialTiltDeg === 23.439 &&
               Number.isFinite(orbit.earthOrbitAngleRad) &&
               orbit.seasonLabelRu.indexOf('Астрономическ') === 0 &&
@@ -1996,7 +1996,7 @@
           );
 
           var solarExpandSvg = solarArcTrigger && solarArcTrigger.querySelector('.solar-arc-expand svg');
-          assert('v1.9.1 .solar-arc-expand contains centered SVG icon',
+          assert('v1.9.2 .solar-arc-expand contains centered SVG icon',
             Boolean(solarExpandSvg && solarExpandSvg.getAttribute('viewBox') === '0 0 24 24'),
             solarExpandSvg ? solarExpandSvg.getAttribute('viewBox') : 'missing'
           );

@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.9.1';
+  var APP_VERSION = '1.9.2';
   var FORECAST_DAYS = 6;
   var FALLBACK_LOCATION_NAME = 'Моё местоположение';
 
