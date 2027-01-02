@@ -1181,18 +1181,11 @@
       ctx.restore();
     }
 
-    // Draw Sun/Moon behind Earth if z < 0 (Earth naturally occludes both)
-    if (sunProj.z < 0 && moonProj.z < 0) {
-      if (sunProj.z <= moonProj.z) {
-        drawSunOrb(true);
-        drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, moonLitDx, moonLitDy);
-      } else {
-        drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, moonLitDx, moonLitDy);
-        drawSunOrb(true);
-      }
-    } else if (sunProj.z < 0) {
+    // Draw Sun/Moon behind Earth if z < 0 (Sun is always farther than Moon, so Sun draws first)
+    if (sunProj.z < 0) {
       drawSunOrb(true);
-    } else if (moonProj.z < 0) {
+    }
+    if (moonProj.z < 0) {
       drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, moonLitDx, moonLitDy);
     }
 
@@ -1276,19 +1269,28 @@
       ctx.restore();
     }
 
-    // Draw Sun in front of Earth if z >= 0 (no forced edge-snapping / 180° jumps)
+    // Draw Sun in front of Earth if z >= 0; keep it behind Moon visually (Sun is 400x farther than Moon)
+    var mrFront = clamp(r * 0.085, 7, 13);
     if (sunProj.z >= 0) {
-      drawSunOrb(false);
+      var overlapsBackMoon = moonProj.z < 0 && Math.hypot(sunProj.x - moonProj.x, sunProj.y - moonProj.y) < mrFront + 24;
+      if (overlapsBackMoon) {
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        drawSunOrb(false);
+        ctx.restore();
+      } else {
+        drawSunOrb(false);
+      }
     }
 
     // Draw Moon in front if z >= 0 (lit along true 3D Sun direction)
     if (moonProj.z >= 0) {
-      drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, moonLitDx, moonLitDy);
+      drawMoonDisc(ctx, moonProj.x, moonProj.y, mrFront, sublunar.phaseFrac, moonLitDx, moonLitDy);
       ctx.save();
       ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
       ctx.textAlign = 'center';
-      ctx.fillText('Луна ' + sublunar.illumination + '%', moonProj.x, moonProj.y + clamp(r * 0.085, 7, 13) + 12);
+      ctx.fillText('Луна ' + sublunar.illumination + '%', moonProj.x, moonProj.y + mrFront + 12);
       ctx.restore();
     }
   }
