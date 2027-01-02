@@ -1,5 +1,11 @@
 # 📜 История изменений (CHANGELOG): SkyCast Weather PWA
 
+## [1.12.2] — 2027-01-02
+### ⚡ Производительность (Astro Map)
+- **Viewport Culling + dirty-rect `putImageData`** (`js/astro-map.js`): `renderGlobeMode()` вычисляет видимый подпрямоугольник сферы (`SPHERE_NORM_RECT`, zero-alloc, запас `2px`); `renderEarthSphere()` обрабатывает и загружает через `putImageData(img, 0, 0, pxMin, pyMin, w, h)` только видимые пиксели.
+- **Fast Interactive Mode** (`js/astro-map.js`): при `isInteractive === true` буфер ограничен `560px` (`scale = Math.max(0.5, dpr * 0.36)`) и используется быстрая nearest-neighbor выборка текстур; при остановке сохраняются `1200px` HiDPI и билинейная фильтрация.
+- **Пропуск `nightTex` на дневной стороне** (`js/astro-map.js`): при `cosSun > 0.12` выборка ночной текстуры и расчёт ночных огней/льда пропускаются (нулевое визуальное отличие).
+
 ## [1.12.1] — 2027-01-02
 ### ✨ Улучшения (Astro Map)
 - **Чёткий HiDPI 3D-глобус** (`js/astro-map.js`): в `renderEarthSphere()` учтён `dpr = Math.min(state.dpr || 1, 2)` (`scale = isInteractive ? Math.max(0.62, dpr * 0.45) : dpr`), а лимит буфера `sphereCanvas` увеличен с `900` до `1200` — устранено размытие на Retina/AMOLED экранах.

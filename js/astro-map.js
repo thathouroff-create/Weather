@@ -774,9 +774,12 @@
     }
   }
 
-  function renderEarthSphere(radiusPx, basis, sunVec, isInteractive, useMini) {
+  var SPHERE_NORM_RECT = { x0: 0, y0: 0, x1: 1, y1: 1 };
+
+  function renderEarthSphere(radiusPx, basis, sunVec, isInteractive, useMini, normRect) {
     var dpr = Math.min(state.dpr || 1, 2);
-    var scale = isInteractive ? Math.max(0.62, dpr * 0.45) : dpr;
+    var scale = isInteractive ? Math.max(0.5, dpr * 0.36) : dpr;
+    var maxD = isInteractive ? 560 : 1200;
     var d;
     var targetCanvas;
     var targetCtx;
@@ -797,9 +800,9 @@
       targetCanvas = state.miniCanvas;
       targetCtx = state.miniCtx;
       img = state.miniImgData;
-    // Cap at 1200px when settled for crisp 4096×2048 texture detail on Retina phones & desktop
+    // Cap at 1200px when settled for crisp 4096×2048 texture detail; 560px while dragging/playing
     } else {
-      d = Math.max(96, Math.min(1200, Math.round(radiusPx * 2 * scale)));
+      d = Math.max(96, Math.min(maxD, Math.round(radiusPx * 2 * scale)));
       if (!state.sphereCanvas) {
         state.sphereCanvas = document.createElement('canvas');
         state.sphereCtx = state.sphereCanvas.getContext('2d');
@@ -815,9 +818,24 @@
       img = state.sphereImgData;
     }
 
+    var pxMin = 0;
+    var pyMin = 0;
+    var pxMax = d - 1;
+    var pyMax = d - 1;
+    if (normRect && !useMini) {
+      pxMin = Math.max(0, Math.min(d - 1, Math.floor(normRect.x0 * d) - 1));
+      pyMin = Math.max(0, Math.min(d - 1, Math.floor(normRect.y0 * d) - 1));
+      pxMax = Math.max(0, Math.min(d - 1, Math.ceil(normRect.x1 * d)));
+      pyMax = Math.max(0, Math.min(d - 1, Math.ceil(normRect.y1 * d)));
+      if (pxMax < pxMin || pyMax < pyMin) {
+        return null;
+      }
+    }
+
     var out = img.data;
     var half = d * 0.5;
     var invR = 1 / half;
+    var useBilinear = !isInteractive;
 
     var rx = basis.rx, ry = basis.ry, rz = basis.rz;
     var ux = basis.ux, uy = basis.uy, uz = basis.uz;
@@ -840,16 +858,16 @@
     var invTwoPi = 1 / (Math.PI * 2);
     var invPi = 1 / Math.PI;
 
-    // Pre-declared scalar locals for zero-allocation bilinear sampling
+    // Pre-declared scalar locals for zero-allocation bilinear / nearest-neighbor sampling
     var gx, gy, ix0, iy0, ix1, iy1, fxT, fyT, omFx, omFy, w00, w10, w01, w11;
     var row0, row1, i00, i10, i01, i11;
 
-    for (var py = 0; py < d; py++) {
+    for (var py = pyMin; py <= pyMax; py++) {
       var ny = (half - py - 0.5) * invR;
       var ny2 = ny * ny;
       var rowOff = py * d * 4;
 
-      for (var px = 0; px < d; px++) {
+      for (var px = pxMin; px <= pxMax; px++) {
         var nx = (px + 0.5 - half) * invR;
         var r2 = nx * nx + ny2;
         var idx = rowOff + px * 4;
@@ -877,35 +895,48 @@
 
         var dr, dg, db;
         if (dayD) {
-          gx = u * dayW - 0.5;
-          gy = v * dayH - 0.5;
-          if (gy < 0) gy = 0;
-          else if (gy > dayHm1) gy = dayHm1;
-          ix0 = Math.floor(gx);
-          iy0 = gy | 0;
-          fxT = gx - ix0;
-          fyT = gy - iy0;
-          if (ix0 < 0) ix0 += dayW;
-          else if (ix0 >= dayW) ix0 -= dayW;
-          ix1 = ix0 + 1;
-          if (ix1 >= dayW) ix1 = 0;
-          iy1 = iy0 + 1;
-          if (iy1 > dayHm1) iy1 = dayHm1;
-          omFx = 1 - fxT;
-          omFy = 1 - fyT;
-          w00 = omFx * omFy;
-          w10 = fxT * omFy;
-          w01 = omFx * fyT;
-          w11 = fxT * fyT;
-          row0 = iy0 * dayW;
-          row1 = iy1 * dayW;
-          i00 = (row0 + ix0) * 4;
-          i10 = (row0 + ix1) * 4;
-          i01 = (row1 + ix0) * 4;
-          i11 = (row1 + ix1) * 4;
-          dr = dayD[i00] * w00 + dayD[i10] * w10 + dayD[i01] * w01 + dayD[i11] * w11;
-          dg = dayD[i00 + 1] * w00 + dayD[i10 + 1] * w10 + dayD[i01 + 1] * w01 + dayD[i11 + 1] * w11;
-          db = dayD[i00 + 2] * w00 + dayD[i10 + 2] * w10 + dayD[i01 + 2] * w01 + dayD[i11 + 2] * w11;
+          if (useBilinear) {
+            gx = u * dayW - 0.5;
+            gy = v * dayH - 0.5;
+            if (gy < 0) gy = 0;
+            else if (gy > dayHm1) gy = dayHm1;
+            ix0 = Math.floor(gx);
+            iy0 = gy | 0;
+            fxT = gx - ix0;
+            fyT = gy - iy0;
+            if (ix0 < 0) ix0 += dayW;
+            else if (ix0 >= dayW) ix0 -= dayW;
+            ix1 = ix0 + 1;
+            if (ix1 >= dayW) ix1 = 0;
+            iy1 = iy0 + 1;
+            if (iy1 > dayHm1) iy1 = dayHm1;
+            omFx = 1 - fxT;
+            omFy = 1 - fyT;
+            w00 = omFx * omFy;
+            w10 = fxT * omFy;
+            w01 = omFx * fyT;
+            w11 = fxT * fyT;
+            row0 = iy0 * dayW;
+            row1 = iy1 * dayW;
+            i00 = (row0 + ix0) * 4;
+            i10 = (row0 + ix1) * 4;
+            i01 = (row1 + ix0) * 4;
+            i11 = (row1 + ix1) * 4;
+            dr = dayD[i00] * w00 + dayD[i10] * w10 + dayD[i01] * w01 + dayD[i11] * w11;
+            dg = dayD[i00 + 1] * w00 + dayD[i10 + 1] * w10 + dayD[i01 + 1] * w01 + dayD[i11 + 1] * w11;
+            db = dayD[i00 + 2] * w00 + dayD[i10 + 2] * w10 + dayD[i01 + 2] * w01 + dayD[i11 + 2] * w11;
+          } else {
+            ix0 = (u * dayW) | 0;
+            if (ix0 >= dayW) ix0 -= dayW;
+            else if (ix0 < 0) ix0 += dayW;
+            iy0 = (v * dayH) | 0;
+            if (iy0 > dayHm1) iy0 = dayHm1;
+            else if (iy0 < 0) iy0 = 0;
+            i00 = (iy0 * dayW + ix0) * 4;
+            dr = dayD[i00];
+            dg = dayD[i00 + 1];
+            db = dayD[i00 + 2];
+          }
         } else {
           proceduralLandColor(latRad * RAD, lonRad * RAD);
           dr = fbR;
@@ -913,63 +944,80 @@
           db = fbB;
         }
 
-        var nr, ng, nb;
-        if (nightD) {
-          gx = u * nightW - 0.5;
-          gy = v * nightH - 0.5;
-          if (gy < 0) gy = 0;
-          else if (gy > nightHm1) gy = nightHm1;
-          ix0 = Math.floor(gx);
-          iy0 = gy | 0;
-          fxT = gx - ix0;
-          fyT = gy - iy0;
-          if (ix0 < 0) ix0 += nightW;
-          else if (ix0 >= nightW) ix0 -= nightW;
-          ix1 = ix0 + 1;
-          if (ix1 >= nightW) ix1 = 0;
-          iy1 = iy0 + 1;
-          if (iy1 > nightHm1) iy1 = nightHm1;
-          omFx = 1 - fxT;
-          omFy = 1 - fyT;
-          w00 = omFx * omFy;
-          w10 = fxT * omFy;
-          w01 = omFx * fyT;
-          w11 = fxT * fyT;
-          row0 = iy0 * nightW;
-          row1 = iy1 * nightW;
-          i00 = (row0 + ix0) * 4;
-          i10 = (row0 + ix1) * 4;
-          i01 = (row1 + ix0) * 4;
-          i11 = (row1 + ix1) * 4;
-          nr = nightD[i00] * w00 + nightD[i10] * w10 + nightD[i01] * w01 + nightD[i11] * w11;
-          ng = nightD[i00 + 1] * w00 + nightD[i10 + 1] * w10 + nightD[i01 + 1] * w01 + nightD[i11 + 1] * w11;
-          nb = nightD[i00 + 2] * w00 + nightD[i10 + 2] * w10 + nightD[i01 + 2] * w01 + nightD[i11 + 2] * w11;
-        } else {
-          nr = dr * 0.12;
-          ng = dg * 0.14;
-          nb = db * 0.22;
-        }
+        // Skip nightTex sampling on pure bright day side (cosSun > 0.12 uses dayR/dayG/dayB exclusively)
+        var nightR = 0, nightG = 0, nightB = 0;
+        if (cosSun <= 0.12) {
+          var nr, ng, nb;
+          if (nightD) {
+            if (useBilinear) {
+              gx = u * nightW - 0.5;
+              gy = v * nightH - 0.5;
+              if (gy < 0) gy = 0;
+              else if (gy > nightHm1) gy = nightHm1;
+              ix0 = Math.floor(gx);
+              iy0 = gy | 0;
+              fxT = gx - ix0;
+              fyT = gy - iy0;
+              if (ix0 < 0) ix0 += nightW;
+              else if (ix0 >= nightW) ix0 -= nightW;
+              ix1 = ix0 + 1;
+              if (ix1 >= nightW) ix1 = 0;
+              iy1 = iy0 + 1;
+              if (iy1 > nightHm1) iy1 = nightHm1;
+              omFx = 1 - fxT;
+              omFy = 1 - fyT;
+              w00 = omFx * omFy;
+              w10 = fxT * omFy;
+              w01 = omFx * fyT;
+              w11 = fxT * fyT;
+              row0 = iy0 * nightW;
+              row1 = iy1 * nightW;
+              i00 = (row0 + ix0) * 4;
+              i10 = (row0 + ix1) * 4;
+              i01 = (row1 + ix0) * 4;
+              i11 = (row1 + ix1) * 4;
+              nr = nightD[i00] * w00 + nightD[i10] * w10 + nightD[i01] * w01 + nightD[i11] * w11;
+              ng = nightD[i00 + 1] * w00 + nightD[i10 + 1] * w10 + nightD[i01 + 1] * w01 + nightD[i11 + 1] * w11;
+              nb = nightD[i00 + 2] * w00 + nightD[i10 + 2] * w10 + nightD[i01 + 2] * w01 + nightD[i11 + 2] * w11;
+            } else {
+              ix0 = (u * nightW) | 0;
+              if (ix0 >= nightW) ix0 -= nightW;
+              else if (ix0 < 0) ix0 += nightW;
+              iy0 = (v * nightH) | 0;
+              if (iy0 > nightHm1) iy0 = nightHm1;
+              else if (iy0 < 0) iy0 = 0;
+              i00 = (iy0 * nightW + ix0) * 4;
+              nr = nightD[i00];
+              ng = nightD[i00 + 1];
+              nb = nightD[i00 + 2];
+            }
+          } else {
+            nr = dr * 0.12;
+            ng = dg * 0.14;
+            nb = db * 0.22;
+          }
 
-        // Enhance warm golden city lights on the night side, while neutralizing cyan cast on polar ice/snow
-        var isWarmCityLight = nr > 38 && nr >= nb * 1.08 && ng >= nb * 0.8;
-        if (!isWarmCityLight && nb > nr + 10) {
-          var iceLum = nr * 0.34 + ng * 0.38 + nb * 0.28;
-          nr = nr * 0.35 + iceLum * 0.56;
-          ng = ng * 0.35 + iceLum * 0.6;
-          nb = nb * 0.35 + iceLum * 0.7;
+          // Enhance warm golden city lights on the night side, while neutralizing cyan cast on polar ice/snow
+          var isWarmCityLight = nr > 38 && nr >= nb * 1.08 && ng >= nb * 0.8;
+          if (!isWarmCityLight && nb > nr + 10) {
+            var iceLum = nr * 0.34 + ng * 0.38 + nb * 0.28;
+            nr = nr * 0.35 + iceLum * 0.56;
+            ng = ng * 0.35 + iceLum * 0.6;
+            nb = nb * 0.35 + iceLum * 0.7;
+          }
+          var isDaySnow = dr > 145 && dg > 145 && db > 145;
+          if (isDaySnow && !isWarmCityLight) {
+            var snowN = (nr + ng + nb) / 3;
+            nr = snowN * 0.55;
+            ng = snowN * 0.58;
+            nb = snowN * 0.66;
+          }
+          var cityGlow = isWarmCityLight ? ((nr * 0.65 + ng * 0.35) / 255) : 0;
+          var nightBoost = cityGlow > 0.08 ? 1.85 : 1.0;
+          nightR = dr * 0.04 + 4 + nr * nightBoost;
+          nightG = dg * 0.05 + 8 + ng * (nightBoost * 0.92);
+          nightB = db * 0.1 + 20 + nb * 0.82;
         }
-        var isDaySnow = dr > 145 && dg > 145 && db > 145;
-        if (isDaySnow && !isWarmCityLight) {
-          var snowN = (nr + ng + nb) / 3;
-          nr = snowN * 0.55;
-          ng = snowN * 0.58;
-          nb = snowN * 0.66;
-        }
-        var cityGlow = isWarmCityLight ? ((nr * 0.65 + ng * 0.35) / 255) : 0;
-        var nightBoost = cityGlow > 0.08 ? 1.85 : 1.0;
-        var nightR = dr * 0.04 + 4 + nr * nightBoost;
-        var nightG = dg * 0.05 + 8 + ng * (nightBoost * 0.92);
-        var nightB = db * 0.1 + 20 + nb * 0.82;
 
         // Day Lambert lighting + subtle ocean specular sheen
         var lambert = 0.22 + 0.92 * Math.max(0, cosSun);
@@ -1028,7 +1076,7 @@
       }
     }
 
-    targetCtx.putImageData(img, 0, 0);
+    targetCtx.putImageData(img, 0, 0, pxMin, pyMin, pxMax - pxMin + 1, pyMax - pyMin + 1);
     return targetCanvas;
   }
 
@@ -1493,9 +1541,25 @@
     ctx.arc(cx, cy, glowR, 0, TWO_PI);
     ctx.fill();
 
-    // Render Earth 3D orthographic sphere
-    var sphere = renderEarthSphere(r, basis, sunVec, isInteractive);
-    ctx.drawImage(sphere, cx - r, cy - r, r * 2, r * 2);
+    // Render Earth 3D orthographic sphere (culled to visible viewport with 2px safety margin)
+    var sphLeft = cx - r;
+    var sphTop = cy - r;
+    var sphSize = r * 2;
+    var padCss = 2;
+    var visX0 = Math.max(sphLeft, -padCss);
+    var visY0 = Math.max(sphTop, -padCss);
+    var visX1 = Math.min(sphLeft + sphSize, w + padCss);
+    var visY1 = Math.min(sphTop + sphSize, h + padCss);
+    if (visX1 > visX0 && visY1 > visY0 && sphSize > 0) {
+      SPHERE_NORM_RECT.x0 = clamp((visX0 - sphLeft) / sphSize, 0, 1);
+      SPHERE_NORM_RECT.y0 = clamp((visY0 - sphTop) / sphSize, 0, 1);
+      SPHERE_NORM_RECT.x1 = clamp((visX1 - sphLeft) / sphSize, 0, 1);
+      SPHERE_NORM_RECT.y1 = clamp((visY1 - sphTop) / sphSize, 0, 1);
+      var sphere = renderEarthSphere(r, basis, sunVec, isInteractive, false, SPHERE_NORM_RECT);
+      if (sphere) {
+        ctx.drawImage(sphere, sphLeft, sphTop, sphSize, sphSize);
+      }
+    }
 
     // Optional coordinate grid overlay
     if (state.showGrid) {
