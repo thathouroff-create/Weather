@@ -1125,9 +1125,9 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.9.8 and footer displays v1.9.8',
-            Core.APP_VERSION === '1.9.8' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.9.8') !== -1)
+          assert('Core.APP_VERSION === 1.9.9 and footer displays v1.9.9',
+            Core.APP_VERSION === '1.9.9' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.9.9') !== -1)
           );
 
           assert('CSP excludes RainViewer & OSM tile hosts (img-src self data:)',
@@ -1277,14 +1277,14 @@
           var appCssIdx = -1;
           headNodes.forEach(function (n, idx) {
             var ref = n.getAttribute('src') || n.getAttribute('href') || '';
-            if (ref.indexOf('js/theme-init.js?v=1.9.8') !== -1) themeInitIdx = idx;
-            if (ref.indexOf('css/app.css?v=1.9.8') !== -1) appCssIdx = idx;
+            if (ref.indexOf('js/theme-init.js?v=1.9.9') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.9.9') !== -1) appCssIdx = idx;
           });
-          var expectedScripts = ['js/core.js?v=1.9.8', 'js/icons.js?v=1.9.8', 'js/storage.js?v=1.9.8', 'js/api.js?v=1.9.8', 'js/chart.js?v=1.9.8', 'js/app.js?v=1.9.8'];
+          var expectedScripts = ['js/core.js?v=1.9.9', 'js/icons.js?v=1.9.9', 'js/storage.js?v=1.9.9', 'js/api.js?v=1.9.9', 'js/chart.js?v=1.9.9', 'js/app.js?v=1.9.9'];
           var allV180Scripts = expectedScripts.every(function (s) {
             return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
           });
-          assert('AC-1 index.html loads js/theme-init.js?v=1.9.8 before css/app.css?v=1.9.8 and all ?v=1.9.8 scripts',
+          assert('AC-1 index.html loads js/theme-init.js?v=1.9.9 before css/app.css?v=1.9.9 and all ?v=1.9.9 scripts',
             themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV180Scripts,
             themeInitIdx + '<' + appCssIdx + ' scripts=' + allV180Scripts
           );
@@ -1714,20 +1714,20 @@
 
           // 13f. AC-6: manifest.json description contains v1.8.0 and #install-modal-ver displays v1.8.0
           var installVerEl = doc.getElementById('install-modal-ver');
-          assert('v1.9.8 AC-6 #install-modal-ver displays v1.9.8',
-            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.9.8'),
+          assert('v1.9.9 AC-6 #install-modal-ver displays v1.9.9',
+            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.9.9'),
             installVerEl ? installVerEl.textContent : 'missing'
           );
           asyncTasks.push(
             fetch('../manifest.json')
               .then(function (r) { return r.json(); })
               .then(function (man) {
-                assert('v1.9.8 AC-6 manifest.json description contains v1.9.8',
-                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.9.8') !== -1),
+                assert('v1.9.9 AC-6 manifest.json description contains v1.9.9',
+                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.9.9') !== -1),
                   man && man.description
                 );
               })
-              .catch(function (e) { assert('v1.9.8 AC-6 manifest.json fetchable', false, e.message); })
+              .catch(function (e) { assert('v1.9.9 AC-6 manifest.json fetchable', false, e.message); })
           );
 
           // ---- 14. v1.7.2 User Feedback Fixes Tests ----

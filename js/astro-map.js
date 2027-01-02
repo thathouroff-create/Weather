@@ -1056,6 +1056,8 @@
 
   function drawSunSphere3D(ctx, sx, sy, sr, rotX, rotY, isBehind) {
     var rad = Math.max(5, Math.round(sr));
+    var safeRotX = Number.isFinite(rotX) ? rotX : 0;
+    var safeRotY = Number.isFinite(rotY) ? rotY : 0;
     ctx.save();
     ctx.translate(sx, sy);
 
@@ -1088,8 +1090,8 @@
     var out = img.data;
     var half = d * 0.5;
     var invR = 1 / half;
-    var crx = Math.cos(rotX), srx = Math.sin(rotX);
-    var cry = Math.cos(rotY), sry = Math.sin(rotY);
+    var crx = Math.cos(safeRotX), srx = Math.sin(safeRotX);
+    var cry = Math.cos(safeRotY), sry = Math.sin(safeRotY);
 
     for (var py = 0; py < d; py++) {
       var ny = (half - py - 0.5) * invR;
@@ -1524,7 +1526,7 @@
 
     function drawSunAtCenter() {
       var sunR = clamp(scale * 0.16, 18, 34);
-      drawSunSphere3D(ctx, cx, cy, sunR, state.sysTilt * DEG, state.sysYaw * DEG, false);
+      drawSunSphere3D(ctx, cx, cy, sunR, tilt, state.sysYaw, false);
     }
 
     function drawEarthSystem() {
