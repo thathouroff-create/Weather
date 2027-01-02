@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = '1.9.9';
+const APP_VERSION = '1.10.0';
 const CACHE_NAME = 'skycast-static-' + APP_VERSION;
 const API_CACHE_NAME = 'skycast-api-v1';
 const MAX_API_ENTRIES = 40;
@@ -9,17 +9,17 @@ let isTrimmingApi = false;
 const STATIC_ASSETS = [
   './index.html',
   './manifest.json',
-  './css/app.css?v=1.9.9',
-  './css/astro-map.css?v=1.9.9',
-  './js/theme-init.js?v=1.9.9',
-  './js/core.js?v=1.9.9',
-  './js/icons.js?v=1.9.9',
-  './js/storage.js?v=1.9.9',
-  './js/api.js?v=1.9.9',
-  './js/chart.js?v=1.9.9',
-  './js/app.js?v=1.9.9',
-  './js/astro-math.js?v=1.9.9',
-  './js/astro-map.js?v=1.9.9',
+  './css/app.css?v=1.10.0',
+  './css/astro-map.css?v=1.10.0',
+  './js/theme-init.js?v=1.10.0',
+  './js/core.js?v=1.10.0',
+  './js/icons.js?v=1.10.0',
+  './js/storage.js?v=1.10.0',
+  './js/api.js?v=1.10.0',
+  './js/chart.js?v=1.10.0',
+  './js/app.js?v=1.10.0',
+  './js/astro-math.js?v=1.10.0',
+  './js/astro-map.js?v=1.10.0',
   './assets/astro/earth-day.jpg',
   './assets/astro/earth-night.jpg',
   './assets/astro/moon.jpg',
@@ -156,7 +156,7 @@ self.addEventListener('fetch', (event) => {
     } else {
       event.respondWith(
         fetch(event.request)
-          .catch(() => caches.match(event.request).then((cached) => cached || new Response('Offline', { status: 503 })))
+          .catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(event.request)).then((cached) => cached || new Response('Offline', { status: 503 })))
       );
     }
     return;

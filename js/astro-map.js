@@ -17,6 +17,9 @@
   var SYS_ZOOM_MIN = 0.65;
   var SYS_ZOOM_MAX = 2.4;
 
+  // Zero-allocation fallback color scalars for proceduralLandColor()
+  var fbR = 0, fbG = 0, fbB = 0;
+
   var state = {
     domBuilt: false,
     isOpen: false,
@@ -61,6 +64,7 @@
     lastDragTs: 0,
     lastFrameTs: 0,
     rafId: 0,
+    resizeRafId: 0,
     settleTimer: 0,
     resizeObserver: null,
     width: 640,
@@ -71,8 +75,10 @@
     texturesLoading: false,
     dayTex: null,
     nightTex: null,
+    moonTex: null,
     dayFailed: false,
     nightFailed: false,
+    moonFailed: false,
 
     // Offscreen sphere renderer
     sphereCanvas: null,
@@ -85,6 +91,27 @@
     miniCtx: null,
     miniImgData: null,
     miniSize: 0,
+
+    // Offscreen Moon renderer
+    moonCanvas: null,
+    moonCtx: null,
+    moonImgData: null,
+    moonSize: 0,
+
+    // Offscreen Sun renderer & cache key
+    sunCanvas: null,
+    sunCtx: null,
+    sunImgData: null,
+    sunSize: 0,
+    sunCacheKey: '',
+
+    // Cached info bar strings to skip redundant DOM writes
+    lastInfoTexts: {
+      subsolar: '',
+      time: '',
+      moon: '',
+      season: ''
+    },
 
     // Deterministic stars
     stars: null
@@ -219,6 +246,7 @@
 
     modeTabs.appendChild(globeBtn);
     modeTabs.appendChild(sysBtn);
+    els.modeTabs = modeTabs;
     titleGroup.appendChild(title);
     titleGroup.appendChild(modeTabs);
 
@@ -415,6 +443,7 @@
       stage: stage,
       canvas: canvas,
       closeBtn: closeBtn,
+      modeTabs: modeTabs,
       globeBtn: globeBtn,
       sysBtn: sysBtn,
       focusCityBtn: focusCityBtn,
@@ -511,8 +540,8 @@
   }
 
   function ensureTexturesLoaded() {
-    if (state.texturesLoading || (state.dayTex && state.nightTex)) return;
-    if (state.dayFailed && state.nightFailed) return;
+    if (state.texturesLoading || (state.dayTex && state.nightTex && state.moonTex)) return;
+    if (state.dayFailed && state.nightFailed && state.moonFailed) return;
     state.texturesLoading = true;
     var pending = 0;
 
@@ -650,17 +679,33 @@
 
   function updateInfoBar(simMs, subsolar, sublunar, orbit) {
     if (!els.infoSubsolar) return;
-    els.infoSubsolar.textContent = formatCoord(subsolar.latDeg, 'с.ш.', 'ю.ш.') + ' · ' + formatCoord(subsolar.lonDeg, 'в.д.', 'з.д.');
+    var subText = formatCoord(subsolar.latDeg, 'с.ш.', 'ю.ш.') + ' · ' + formatCoord(subsolar.lonDeg, 'в.д.', 'з.д.');
+    if (subText !== state.lastInfoTexts.subsolar) {
+      state.lastInfoTexts.subsolar = subText;
+      els.infoSubsolar.textContent = subText;
+    }
     var utcStr = formatClock(simMs, 0);
     var cityStr = formatClock(simMs, state.city.utcOffsetSec || 0);
     var offLabel = Math.abs(state.timeOffsetMin) >= 1
       ? (' (' + (state.timeOffsetMin > 0 ? '+' : '−') + Math.round(Math.abs(state.timeOffsetMin) / 60 * 10) / 10 + ' ч)')
       : '';
-    els.infoTime.textContent = utcStr + ' UTC · ' + cityStr + offLabel;
-    els.infoMoon.textContent = sublunar.shortRu + ' ' + sublunar.illumination + '%';
+    var timeText = utcStr + ' UTC · ' + cityStr + offLabel;
+    if (timeText !== state.lastInfoTexts.time) {
+      state.lastInfoTexts.time = timeText;
+      els.infoTime.textContent = timeText;
+    }
+    var moonText = sublunar.shortRu + ' ' + sublunar.illumination + '%';
+    if (moonText !== state.lastInfoTexts.moon) {
+      state.lastInfoTexts.moon = moonText;
+      els.infoMoon.textContent = moonText;
+    }
     var seasonPart = orbit.seasonShortRu || orbit.seasonLabelRu || '';
     var periPart = orbit.perihelionShortRu || orbit.perihelionNote || '';
-    els.infoSeason.textContent = periPart ? (seasonPart + ' · ' + periPart) : seasonPart;
+    var seasonText = periPart ? (seasonPart + ' · ' + periPart) : seasonPart;
+    if (seasonText !== state.lastInfoTexts.season) {
+      state.lastInfoTexts.season = seasonText;
+      els.infoSeason.textContent = seasonText;
+    }
   }
 
   function drawStarfield(ctx, w, h, parallaxX, parallaxY) {
@@ -726,15 +771,19 @@
     return { x: cx + x * r, y: cy - y * r, z: z };
   }
 
-  // Procedural land mask fallback when NASA textures are loading/unavailable
+  // Procedural land mask fallback when NASA textures are loading/unavailable (zero allocation)
   function proceduralLandColor(latDeg, lonDeg) {
     var n =
       Math.sin(latDeg * 0.09 + 0.5) * Math.cos(lonDeg * 0.05 - 0.3) +
       0.5 * Math.sin(latDeg * 0.17 - lonDeg * 0.11) +
       0.3 * Math.cos(latDeg * 0.25 + lonDeg * 0.2);
-    if (Math.abs(latDeg) > 74) return [218, 232, 245];
-    if (n > 0.32) return [52, 118, 86];
-    return [18, 62, 128];
+    if (Math.abs(latDeg) > 74) {
+      fbR = 218; fbG = 232; fbB = 245;
+    } else if (n > 0.32) {
+      fbR = 52; fbG = 118; fbB = 86;
+    } else {
+      fbR = 18; fbG = 62; fbB = 128;
+    }
   }
 
   function renderEarthSphere(radiusPx, basis, sunVec, isInteractive, useMini) {
@@ -869,10 +918,10 @@
           dg = dayD[i00 + 1] * w00 + dayD[i10 + 1] * w10 + dayD[i01 + 1] * w01 + dayD[i11 + 1] * w11;
           db = dayD[i00 + 2] * w00 + dayD[i10 + 2] * w10 + dayD[i01 + 2] * w01 + dayD[i11 + 2] * w11;
         } else {
-          var fb = proceduralLandColor(latRad * RAD, lonRad * RAD);
-          dr = fb[0];
-          dg = fb[1];
-          db = fb[2];
+          proceduralLandColor(latRad * RAD, lonRad * RAD);
+          dr = fbR;
+          dg = fbG;
+          db = fbB;
         }
 
         var nr, ng, nb;
@@ -1084,61 +1133,70 @@
       state.sunCanvas.width = d;
       state.sunCanvas.height = d;
       state.sunImgData = state.sunCtx.createImageData(d, d);
+      state.sunCacheKey = '';
     }
 
-    var img = state.sunImgData;
-    var out = img.data;
-    var half = d * 0.5;
-    var invR = 1 / half;
-    var crx = Math.cos(safeRotX), srx = Math.sin(safeRotX);
-    var cry = Math.cos(safeRotY), sry = Math.sin(safeRotY);
+    var qRotX = Math.round(safeRotX / 0.005);
+    var qRotY = Math.round(safeRotY / 0.005);
+    var cacheKey = d + '|' + qRotX + '|' + qRotY + '|' + (isBehind ? 1 : 0);
 
-    for (var py = 0; py < d; py++) {
-      var ny = (half - py - 0.5) * invR;
-      var ny2 = ny * ny;
-      var rowOff = py * d * 4;
-      for (var px = 0; px < d; px++) {
-        var nx = (px + 0.5 - half) * invR;
-        var r2 = nx * nx + ny2;
-        var idx = rowOff + px * 4;
-        if (r2 > 1.0) {
-          out[idx + 3] = 0;
-          continue;
+    if (state.sunCacheKey !== cacheKey) {
+      state.sunCacheKey = cacheKey;
+      var img = state.sunImgData;
+      var out = img.data;
+      var half = d * 0.5;
+      var invR = 1 / half;
+      var crx = Math.cos(qRotX * 0.005), srx = Math.sin(qRotX * 0.005);
+      var cry = Math.cos(qRotY * 0.005), sry = Math.sin(qRotY * 0.005);
+
+      for (var py = 0; py < d; py++) {
+        var ny = (half - py - 0.5) * invR;
+        var ny2 = ny * ny;
+        var rowOff = py * d * 4;
+        for (var px = 0; px < d; px++) {
+          var nx = (px + 0.5 - half) * invR;
+          var r2 = nx * nx + ny2;
+          var idx = rowOff + px * 4;
+          if (r2 > 1.0) {
+            out[idx + 3] = 0;
+            continue;
+          }
+          var nz = Math.sqrt(1.0 - r2);
+          var edgeAlpha = r2 > 0.92 ? Math.round((1.0 - (r2 - 0.92) / 0.08) * 255) : 255;
+
+          // Rotate surface normal for subtle plasma continuity on camera orbit
+          var rx1 = nx * cry + nz * sry;
+          var rz1 = -nx * sry + nz * cry;
+          var ry1 = ny * crx - rz1 * srx;
+          var rz2 = ny * srx + rz1 * crx;
+
+          // Multi-octave convective solar granulation + subtle sunspots
+          var g1 = Math.sin(rx1 * 9.5 + ry1 * 4.2) * Math.cos(ry1 * 8.7 - rz2 * 5.1);
+          var g2 = Math.sin(rx1 * 18.0 - rz2 * 14.0 + ry1 * 6.0) * 0.5;
+          var g3 = Math.cos(ry1 * 23.0 + rx1 * 11.0) * 0.25;
+          var gran = 0.5 + 0.5 * ((g1 + g2 + g3) / 1.75);
+
+          // Eddington limb darkening law
+          var limb = 0.38 + 0.62 * Math.pow(nz, 0.56);
+          // Occasional small dark active region / sunspot pair
+          var spot = (rx1 > 0.16 && rx1 < 0.36 && ry1 > -0.18 && ry1 < 0.02 && rz2 > 0.7)
+            ? (1 - Math.max(0, 1 - ((rx1 - 0.26) * (rx1 - 0.26) + (ry1 + 0.08) * (ry1 + 0.08)) / 0.008) * 0.42)
+            : 1.0;
+
+          var heat = limb * (0.88 + 0.22 * gran) * spot;
+          var rr = Math.min(255, Math.round(255 * Math.min(1, heat * 1.18)));
+          var gg = Math.min(255, Math.round(238 * Math.pow(Math.max(0, heat), 1.32)));
+          var bb = Math.min(255, Math.round(145 * Math.pow(Math.max(0, heat), 2.7)));
+          out[idx] = rr;
+          out[idx + 1] = gg;
+          out[idx + 2] = bb;
+          out[idx + 3] = isBehind ? Math.round(edgeAlpha * 0.88) : edgeAlpha;
         }
-        var nz = Math.sqrt(1.0 - r2);
-        var edgeAlpha = r2 > 0.92 ? Math.round((1.0 - (r2 - 0.92) / 0.08) * 255) : 255;
-
-        // Rotate surface normal for subtle plasma continuity on camera orbit
-        var rx1 = nx * cry + nz * sry;
-        var rz1 = -nx * sry + nz * cry;
-        var ry1 = ny * crx - rz1 * srx;
-        var rz2 = ny * srx + rz1 * crx;
-
-        // Multi-octave convective solar granulation + subtle sunspots
-        var g1 = Math.sin(rx1 * 9.5 + ry1 * 4.2) * Math.cos(ry1 * 8.7 - rz2 * 5.1);
-        var g2 = Math.sin(rx1 * 18.0 - rz2 * 14.0 + ry1 * 6.0) * 0.5;
-        var g3 = Math.cos(ry1 * 23.0 + rx1 * 11.0) * 0.25;
-        var gran = 0.5 + 0.5 * ((g1 + g2 + g3) / 1.75);
-
-        // Eddington limb darkening law
-        var limb = 0.38 + 0.62 * Math.pow(nz, 0.56);
-        // Occasional small dark active region / sunspot pair
-        var spot = (rx1 > 0.16 && rx1 < 0.36 && ry1 > -0.18 && ry1 < 0.02 && rz2 > 0.7)
-          ? (1 - Math.max(0, 1 - ((rx1 - 0.26) * (rx1 - 0.26) + (ry1 + 0.08) * (ry1 + 0.08)) / 0.008) * 0.42)
-          : 1.0;
-
-        var heat = limb * (0.88 + 0.22 * gran) * spot;
-        var rr = Math.min(255, Math.round(255 * Math.min(1, heat * 1.18)));
-        var gg = Math.min(255, Math.round(238 * Math.pow(Math.max(0, heat), 1.32)));
-        var bb = Math.min(255, Math.round(145 * Math.pow(Math.max(0, heat), 2.7)));
-        out[idx] = rr;
-        out[idx + 1] = gg;
-        out[idx + 2] = bb;
-        out[idx + 3] = isBehind ? Math.round(edgeAlpha * 0.88) : edgeAlpha;
       }
+
+      state.sunCtx.putImageData(img, 0, 0);
     }
 
-    state.sunCtx.putImageData(img, 0, 0);
     ctx.drawImage(state.sunCanvas, -rad, -rad, rad * 2, rad * 2);
     ctx.restore();
   }
@@ -1216,10 +1274,37 @@
           var lon = Math.atan2(wy, wx);
           var u = (lon + Math.PI) * invTwoPi;
           var v = (halfPi - lat) * invPi;
-          var tx = Math.max(0, Math.min(mW - 1, Math.floor(u * mW)));
-          var ty = Math.max(0, Math.min(mH - 1, Math.floor(v * mH)));
-          var ti = (ty * mW + tx) * 4;
-          albedo = (mD[ti] * 0.299 + mD[ti + 1] * 0.587 + mD[ti + 2] * 0.114) / 255;
+          var gx = u * mW - 0.5;
+          var gy = v * mH - 0.5;
+          var mHm1 = mH - 1;
+          if (gy < 0) gy = 0;
+          else if (gy > mHm1) gy = mHm1;
+          var ix0 = Math.floor(gx);
+          var iy0 = gy | 0;
+          var fxT = gx - ix0;
+          var fyT = gy - iy0;
+          if (ix0 < 0) ix0 += mW;
+          else if (ix0 >= mW) ix0 -= mW;
+          var ix1 = ix0 + 1;
+          if (ix1 >= mW) ix1 = 0;
+          var iy1 = iy0 + 1;
+          if (iy1 > mHm1) iy1 = mHm1;
+          var omFx = 1 - fxT;
+          var omFy = 1 - fyT;
+          var w00 = omFx * omFy;
+          var w10 = fxT * omFy;
+          var w01 = omFx * fyT;
+          var w11 = fxT * fyT;
+          var row0 = iy0 * mW;
+          var row1 = iy1 * mW;
+          var i00 = (row0 + ix0) * 4;
+          var i10 = (row0 + ix1) * 4;
+          var i01 = (row1 + ix0) * 4;
+          var i11 = (row1 + ix1) * 4;
+          var mrVal = mD[i00] * w00 + mD[i10] * w10 + mD[i01] * w01 + mD[i11] * w11;
+          var mgVal = mD[i00 + 1] * w00 + mD[i10 + 1] * w10 + mD[i01 + 1] * w01 + mD[i11 + 1] * w11;
+          var mbVal = mD[i00 + 2] * w00 + mD[i10 + 2] * w10 + mD[i01 + 2] * w01 + mD[i11 + 2] * w11;
+          albedo = (mrVal * 0.299 + mgVal * 0.587 + mbVal * 0.114) / 255;
           // Boost lunar maria contrast subtly for readability at small sizes
           albedo = Math.max(0.18, Math.min(1.0, (albedo - 0.48) * 1.38 + 0.64));
         } else {
@@ -1264,31 +1349,20 @@
     var sunVec = latLonToVec(subsolar.latDeg, subsolar.lonDeg);
     var moonVec = latLonToVec(sublunar.latDeg, sublunar.lonDeg);
 
-    // Subtle dashed ecliptic ring
-    var eclipticR = r * 1.42;
-    ctx.save();
-    ctx.beginPath();
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.2)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([5, 6]);
-    for (var ea = -180; ea <= 180; ea += 6) {
-      var ev = latLonToVec(subsolar.latDeg * Math.cos((ea - subsolar.lonDeg) * DEG), ea);
-      var ep = projectVec(ev, basis, cx, cy, eclipticR);
-      if (ea === -180) ctx.moveTo(ep.x, ep.y);
-      else ctx.lineTo(ep.x, ep.y);
-    }
-    ctx.stroke();
-    ctx.restore();
-
-    // Dashed lunar orbit ring (~5.1 deg inclination)
+    // Dashed lunar orbit ring (real great-circle inclination so it never collapses flat to the equator)
     var lunarOrbitR = r * 1.32;
+    var lunarIncDeg = Math.max(18.3, Math.min(28.6, Math.abs(sublunar.latDeg) < 18.3 ? 23.4 : Math.abs(sublunar.latDeg)));
+    var tanLunarInc = Math.tan(lunarIncDeg * DEG);
+    var nodeOffset = Math.acos(clamp(Math.tan(sublunar.latDeg * DEG) / tanLunarInc, -1, 1));
     ctx.save();
     ctx.beginPath();
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 5]);
     for (var la = -180; la <= 180; la += 6) {
-      var lv = latLonToVec(sublunar.latDeg * Math.cos((la - sublunar.lonDeg) * DEG), la);
+      var dLon = (la - sublunar.lonDeg) * DEG + nodeOffset;
+      var orbitLatDeg = Math.atan(tanLunarInc * Math.cos(dLon)) * RAD;
+      var lv = latLonToVec(orbitLatDeg, la);
       var lp = projectVec(lv, basis, cx, cy, lunarOrbitR);
       if (la === -180) ctx.moveTo(lp.x, lp.y);
       else ctx.lineTo(lp.x, lp.y);
@@ -1296,8 +1370,9 @@
     ctx.stroke();
     ctx.restore();
 
-    // Sun & Moon positions in projected 3D space (Sun orbits naturally and hides behind Earth when z < 0)
-    var sunOrbitR = Math.max(r * 1.52, lunarOrbitR * 1.12);
+    // Sun & Moon positions in projected 3D space (Sun fades smoothly out when zoomed in close)
+    var sunOrbitR = Math.max(r * 2.1, lunarOrbitR * 1.48);
+    var sunAlpha = state.zoom >= 0.95 ? 0 : clamp((0.95 - state.zoom) / 0.18, 0, 1);
     var sunProj = projectVec(sunVec, basis, cx, cy, sunOrbitR);
     var moonProj = projectVec(moonVec, basis, cx, cy, lunarOrbitR);
 
@@ -1353,8 +1428,11 @@
     }
 
     // Draw Sun/Moon behind Earth if z < 0 (Sun is always farther than Moon, so Sun draws first)
-    if (sunProj.z < 0) {
+    if (sunProj.z < 0 && sunAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = sunAlpha;
       drawSunOrb(true);
+      ctx.restore();
     }
     if (moonProj.z < 0) {
       drawMoonDisc3D(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sunCamX, sunCamY, sunCamZ, moonBasis);
@@ -1440,18 +1518,14 @@
       ctx.restore();
     }
 
-    // Draw Sun in front of Earth if z >= 0; keep it behind Moon visually (Sun is 400x farther than Moon)
+    // Draw Sun in front of Earth if z >= 0 and zoomed out enough; keep it behind Moon visually (Sun is 400x farther than Moon)
     var mrFront = clamp(r * 0.085, 7, 13);
-    if (sunProj.z >= 0) {
+    if (sunProj.z >= 0 && sunAlpha > 0.02) {
       var overlapsBackMoon = moonProj.z < 0 && Math.hypot(sunProj.x - moonProj.x, sunProj.y - moonProj.y) < mrFront + 24;
-      if (overlapsBackMoon) {
-        ctx.save();
-        ctx.globalAlpha = 0.72;
-        drawSunOrb(false);
-        ctx.restore();
-      } else {
-        drawSunOrb(false);
-      }
+      ctx.save();
+      ctx.globalAlpha = overlapsBackMoon ? sunAlpha * 0.72 : sunAlpha;
+      drawSunOrb(false);
+      ctx.restore();
     }
 
     // Draw Moon in front if z >= 0 (shaded smoothly by true 3D Sun direction)
@@ -1477,7 +1551,7 @@
     function projectOrbit(angleRad, rad) {
       var a = angleRad - state.sysYaw;
       var ox = Math.cos(a) * rad;
-      var oz = Math.sin(a) * rad;
+      var oz = -Math.sin(a) * rad;
       return {
         x: cx + ox,
         y: cy + oz * Math.sin(tilt),
@@ -1552,31 +1626,44 @@
       ctx.stroke();
       ctx.restore();
 
-      // Moon position relative to Earth
+      // Moon position relative to Earth (prograde counterclockwise from ecliptic north)
       var moonAng = orbit.earthOrbitAngleRad + Math.PI + sublunar.phaseFrac * TWO_PI - state.sysYaw;
       var mx = earthPos.x + Math.cos(moonAng) * moonOrbitR;
-      var my = earthPos.y + Math.sin(moonAng) * moonOrbitR * Math.sin(tilt);
+      var moonOz = -Math.sin(moonAng) * moonOrbitR;
+      var my = earthPos.y + moonOz * Math.sin(tilt);
+      var moonZ = moonOz * Math.cos(tilt);
 
-      // 3D heliocentric camera basis (X=22 Sep, Z=21 Dec, Y=ecliptic north)
+      // 3D heliocentric camera basis (X=22 Sep, Z=21 Jun, Y=ecliptic north)
       var sinYaw = Math.sin(state.sysYaw);
       var cosYaw = Math.cos(state.sysYaw);
       var sinTilt = Math.sin(tilt);
       var cosTilt = Math.cos(tilt);
 
-      var camRx = cosYaw, camRy = 0, camRz = sinYaw;
-      var camUx = sinYaw * sinTilt, camUy = cosTilt, camUz = -cosYaw * sinTilt;
-      var camFx = -sinYaw * cosTilt, camFy = sinTilt, camFz = cosYaw * cosTilt;
+      var camRx = cosYaw, camRy = 0, camRz = -sinYaw;
+      var camUx = -sinYaw * sinTilt, camUy = cosTilt, camUz = -cosYaw * sinTilt;
+      var camFx = sinYaw * cosTilt, camFy = sinTilt, camFz = cosYaw * cosTilt;
 
-      // Polar-Star-fixed Earth north-pole axis in ecliptic coords (tilted 23.439 deg toward June solstice sun dir +Z)
+      // Polar-Star-fixed Earth north-pole axis in ecliptic coords (tilted 23.439 deg toward June solstice sun dir -Z)
       var obliq = orbit.axialTiltDeg * DEG;
       var zbx = 0;
       var zby = Math.cos(obliq);
-      var zbz = Math.sin(obliq);
+      var zbz = -Math.sin(obliq);
 
-      // Real 3D unit vector from Earth toward the Sun
+      // Real 3D unit vector from Earth toward the Sun (consistent with oz = -Math.sin(a) * rad)
       var sunEx = -Math.cos(orbit.earthOrbitAngleRad);
       var sunEy = 0;
-      var sunEz = -Math.sin(orbit.earthOrbitAngleRad);
+      var sunEz = Math.sin(orbit.earthOrbitAngleRad);
+
+      // Moon lighting direction from heliocentric Earth->Sun vector projected to camera space
+      var sCamX = sunEx * camRx + sunEy * camRy + sunEz * camRz;
+      var sCamY = sunEx * camUx + sunEy * camUy + sunEz * camUz;
+      var sCamZ = sunEx * camFx + sunEy * camFy + sunEz * camFz;
+
+      function drawMoonInSystem() {
+        drawMoonDisc3D(ctx, mx, my, clamp(earthR * 0.24, 4.5, 7), sCamX, sCamY, sCamZ);
+      }
+
+      if (moonZ < 0) drawMoonInSystem();
 
       // Project axis into screen space (screenRight, screenUp, depth toward viewer)
       var axRx = zbx * camRx + zby * camRy + zbz * camRz;
@@ -1716,11 +1803,7 @@
       ctx.fillText('Земля · 23.44°', 0, earthR + 24);
       ctx.restore();
 
-      // Moon disc (true 3D lighting from heliocentric Earth->Sun vector projected to camera space)
-      var sCamX = sunEx * camRx + sunEy * camRy + sunEz * camRz;
-      var sCamY = sunEx * camUx + sunEy * camUy + sunEz * camUz;
-      var sCamZ = sunEx * camFx + sunEy * camFy + sunEz * camFz;
-      drawMoonDisc3D(ctx, mx, my, clamp(earthR * 0.24, 4.5, 7), sCamX, sCamY, sCamZ);
+      if (moonZ >= 0) drawMoonInSystem();
     }
 
     // Painter's depth order
@@ -1944,6 +2027,16 @@
 
     els.globeBtn.addEventListener('click', function () { setMode('globe'); });
     els.sysBtn.addEventListener('click', function () { setMode('system'); });
+    if (els.modeTabs) {
+      els.modeTabs.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          var next = state.mode === 'globe' ? 'system' : 'globe';
+          setMode(next);
+          (next === 'globe' ? els.globeBtn : els.sysBtn).focus();
+        }
+      });
+    }
 
     els.focusCityBtn.addEventListener('click', function () {
       focusCamera(state.city.lon, state.city.lat);
@@ -2142,14 +2235,22 @@
         state.savedThemeColor = themeMetaOpen.getAttribute('content') || '#0f172a';
       }
       var isLight = document.documentElement.getAttribute('data-theme') === 'light';
-      var modalHeaderColor = isLight ? '#f8fafc' : '#0f172a';
+      var modalHeaderColor = isLight ? '#ffffff' : '#0f172a';
       themeMetaOpen.setAttribute('content', modalHeaderColor);
     }
 
-    if (typeof ResizeObserver === 'function' && !state.resizeObserver) {
-      state.resizeObserver = new ResizeObserver(function () {
-        if (state.isOpen) renderFrame(true);
-      });
+    if (typeof ResizeObserver === 'function') {
+      if (!state.resizeObserver) {
+        state.resizeObserver = new ResizeObserver(function () {
+          if (!state.isOpen || state.resizeRafId) return;
+          state.resizeRafId = requestAnimationFrame(function () {
+            state.resizeRafId = 0;
+            if (!state.isOpen) return;
+            renderFrame(false);
+            scheduleSettleRender();
+          });
+        });
+      }
       state.resizeObserver.observe(els.stage);
     }
 
@@ -2169,6 +2270,13 @@
     state.pointers = Object.create(null);
     if (els.canvas) els.canvas.classList.remove('is-dragging');
     stopRaf();
+    if (state.resizeRafId) {
+      cancelAnimationFrame(state.resizeRafId);
+      state.resizeRafId = 0;
+    }
+    if (state.resizeObserver) {
+      state.resizeObserver.disconnect();
+    }
     if (state.settleTimer) {
       clearTimeout(state.settleTimer);
       state.settleTimer = 0;

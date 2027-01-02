@@ -1998,14 +1998,14 @@
   }
 
   function openAstroMap() {
-    var city = state.city || Storage.getSettings().lastCity || DEFAULT_CITY;
-    var utcOffsetSec = (state.weather && typeof state.weather.utcOffsetSec === 'number')
-      ? state.weather.utcOffsetSec
-      : 0;
     ensureAstroMapLoaded().then(function (astro) {
       if (!astro || typeof astro.open !== 'function') {
         throw new Error('AstroMap unavailable');
       }
+      var city = state.city || Storage.getSettings().lastCity || DEFAULT_CITY;
+      var utcOffsetSec = (state.weather && state.weather.city && typeof state.weather.city.utcOffsetSec === 'number')
+        ? state.weather.city.utcOffsetSec
+        : 0;
       astro.open({
         lat: city.lat,
         lon: city.lon,
