@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_VERSION = '1.9.7';
+const APP_VERSION = '1.9.8';
 const CACHE_NAME = 'skycast-static-' + APP_VERSION;
 const API_CACHE_NAME = 'skycast-api-v1';
 const MAX_API_ENTRIES = 40;
@@ -9,19 +9,20 @@ let isTrimmingApi = false;
 const STATIC_ASSETS = [
   './index.html',
   './manifest.json',
-  './css/app.css?v=1.9.7',
-  './css/astro-map.css?v=1.9.7',
-  './js/theme-init.js?v=1.9.7',
-  './js/core.js?v=1.9.7',
-  './js/icons.js?v=1.9.7',
-  './js/storage.js?v=1.9.7',
-  './js/api.js?v=1.9.7',
-  './js/chart.js?v=1.9.7',
-  './js/app.js?v=1.9.7',
-  './js/astro-math.js?v=1.9.7',
-  './js/astro-map.js?v=1.9.7',
+  './css/app.css?v=1.9.8',
+  './css/astro-map.css?v=1.9.8',
+  './js/theme-init.js?v=1.9.8',
+  './js/core.js?v=1.9.8',
+  './js/icons.js?v=1.9.8',
+  './js/storage.js?v=1.9.8',
+  './js/api.js?v=1.9.8',
+  './js/chart.js?v=1.9.8',
+  './js/app.js?v=1.9.8',
+  './js/astro-math.js?v=1.9.8',
+  './js/astro-map.js?v=1.9.8',
   './assets/astro/earth-day.jpg',
   './assets/astro/earth-night.jpg',
+  './assets/astro/moon.jpg',
   './icons/icon.svg',
   './icons/icon-maskable.svg',
   './icons/apple-touch-icon.png',
