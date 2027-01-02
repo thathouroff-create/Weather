@@ -1,10 +1,10 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.10.0`
+- **Актуальная версия**: `v1.10.1`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
 
-## ✅ Milestone 4.9.4 — `v1.10.0` (Исправления аудита Astro Map, 3D-механика, перформанс и UX Солнца)
+## ✅ Milestone 4.9.4 — `v1.10.1` (Исправления аудита Astro Map, 3D-механика, перформанс и UX Солнца)
 - [x] `C-1`/`m-6`: чтение `state.weather.city.utcOffsetSec` и `state.city` внутри `.then()` в `openAstroMap()`.
 - [x] `M-1`..`M-5`: проградные орбиты, z-сортировка Луны, большой круг орбиты Луны, rAF-дросселирование `ResizeObserver` и явный `state`.
 - [x] Globe Sun UX: удалено кольцо эклиптики, Солнце вынесено дальше Луны и плавно скрывается при `zoom >= 0.95`.

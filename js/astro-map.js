@@ -1170,23 +1170,18 @@
           var ry1 = ny * crx - rz1 * srx;
           var rz2 = ny * srx + rz1 * crx;
 
-          // Multi-octave convective solar granulation + subtle sunspots
-          var g1 = Math.sin(rx1 * 9.5 + ry1 * 4.2) * Math.cos(ry1 * 8.7 - rz2 * 5.1);
-          var g2 = Math.sin(rx1 * 18.0 - rz2 * 14.0 + ry1 * 6.0) * 0.5;
-          var g3 = Math.cos(ry1 * 23.0 + rx1 * 11.0) * 0.25;
-          var gran = 0.5 + 0.5 * ((g1 + g2 + g3) / 1.75);
+          // Subtle isotropic solar photosphere granulation (no artificial stripes or drifting spot)
+          var g1 = Math.sin(rx1 * 11.3 + ry1 * 7.1 + rz2 * 5.7) * Math.cos(ry1 * 10.7 - rx1 * 6.3);
+          var g2 = Math.sin(rx1 * 19.7 - rz2 * 13.3 + ry1 * 11.9) * 0.45;
+          var gran = 0.5 + 0.5 * ((g1 + g2) / 1.45);
 
-          // Eddington limb darkening law
-          var limb = 0.38 + 0.62 * Math.pow(nz, 0.56);
-          // Occasional small dark active region / sunspot pair
-          var spot = (rx1 > 0.16 && rx1 < 0.36 && ry1 > -0.18 && ry1 < 0.02 && rz2 > 0.7)
-            ? (1 - Math.max(0, 1 - ((rx1 - 0.26) * (rx1 - 0.26) + (ry1 + 0.08) * (ry1 + 0.08)) / 0.008) * 0.42)
-            : 1.0;
+          // Smooth Eddington limb darkening law
+          var limb = 0.42 + 0.58 * Math.pow(nz, 0.54);
 
-          var heat = limb * (0.88 + 0.22 * gran) * spot;
-          var rr = Math.min(255, Math.round(255 * Math.min(1, heat * 1.18)));
-          var gg = Math.min(255, Math.round(238 * Math.pow(Math.max(0, heat), 1.32)));
-          var bb = Math.min(255, Math.round(145 * Math.pow(Math.max(0, heat), 2.7)));
+          var heat = limb * (0.94 + 0.08 * gran);
+          var rr = Math.min(255, Math.round(255 * Math.min(1, heat * 1.22)));
+          var gg = Math.min(255, Math.round(240 * Math.pow(Math.max(0, heat), 1.25)));
+          var bb = Math.min(255, Math.round(158 * Math.pow(Math.max(0, heat), 2.55)));
           out[idx] = rr;
           out[idx + 1] = gg;
           out[idx + 2] = bb;
