@@ -1912,6 +1912,79 @@
     }
   }
 
+  var astroLoadPromise = null;
+
+  function loadStylesheetOnce(href) {
+    if (document.querySelector('link[href="' + href + '"]')) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.onload = resolve;
+      link.onerror = function () {
+        link.remove();
+        reject(new Error('CSS load failed: ' + href));
+      };
+      document.head.appendChild(link);
+    });
+  }
+
+  function loadScriptOnce(src) {
+    if (document.querySelector('script[src="' + src + '"]')) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = src;
+      script.async = true;
+      script.onload = resolve;
+      script.onerror = function () {
+        script.remove();
+        reject(new Error('JS load failed: ' + src));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  function ensureAstroMapLoaded() {
+    if (window.SkyCast && window.SkyCast.AstroMap && window.SkyCast.AstroMath) {
+      return Promise.resolve(window.SkyCast.AstroMap);
+    }
+    if (astroLoadPromise) return astroLoadPromise;
+    var v = Core.APP_VERSION;
+    astroLoadPromise = Promise.all([
+      loadStylesheetOnce('css/astro-map.css?v=' + v),
+      loadScriptOnce('js/astro-math.js?v=' + v)
+    ]).then(function () {
+      return loadScriptOnce('js/astro-map.js?v=' + v);
+    }).then(function () {
+      return window.SkyCast.AstroMap;
+    }).catch(function (err) {
+      astroLoadPromise = null;
+      throw err;
+    });
+    return astroLoadPromise;
+  }
+
+  function openAstroMap() {
+    var city = state.city || Storage.getSettings().lastCity || DEFAULT_CITY;
+    var utcOffsetSec = (state.weather && typeof state.weather.utcOffsetSec === 'number')
+      ? state.weather.utcOffsetSec
+      : 0;
+    ensureAstroMapLoaded().then(function (astro) {
+      if (!astro || typeof astro.open !== 'function') {
+        throw new Error('AstroMap unavailable');
+      }
+      astro.open({
+        lat: city.lat,
+        lon: city.lon,
+        cityName: city.name || 'Город',
+        utcOffsetSec: utcOffsetSec,
+        nowMs: Date.now()
+      });
+    }).catch(function () {
+      showToast('Не удалось загрузить астрономическую карту. Проверьте подключение.');
+    });
+  }
+
   function trapModalTab(e, modal) {
     if (!modal) return;
     var focusable = Array.prototype.slice.call(
@@ -2498,6 +2571,8 @@
     });
 
     // Install & Update handlers
+    var solarArcBtn = $('solar-arc-slot');
+    if (solarArcBtn) solarArcBtn.addEventListener('click', openAstroMap);
     $('install-btn').addEventListener('click', triggerInstall);
     $('update-install-btn').addEventListener('click', triggerInstall);
     $('install-native-btn').addEventListener('click', triggerInstall);
@@ -2553,7 +2628,7 @@
 
     document.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1 || window.scrollY > 2) return;
-      if (e.target.closest('.hourly-scroll, .favorites-bar, #install-modal, .autocomplete-dropdown, .chart-wrapper')) return;
+      if (e.target.closest('.hourly-scroll, .favorites-bar, #install-modal, #astro-modal, .autocomplete-dropdown, .chart-wrapper')) return;
       ptrStartY = e.touches[0].clientY;
       ptrActive = true;
       ptrReady = false;
@@ -2617,6 +2692,7 @@
       mainCard.addEventListener('touchend', function (e) {
         if (!e.changedTouches || !e.changedTouches.length) return;
         if (!$('install-modal').classList.contains('hidden') ||
+            (window.SkyCast && window.SkyCast.AstroMap && window.SkyCast.AstroMap.isOpen()) ||
             !$('autocomplete-dropdown').classList.contains('hidden')) {
           return;
         }

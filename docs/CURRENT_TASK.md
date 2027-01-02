@@ -1,42 +1,35 @@
-# CURRENT_TASK — SkyCast v1.8.0 (Cleanup, Radar Removal, Dark Default, Compact Models)
+# CURRENT_TASK — SkyCast `v1.9.0` (Astro Map + Briefing Fix)
+- **Tier**: `M` (Multi-file feature + bugfix, new lazy-loaded Canvas modules, SW assets, CSP safe)
+- **Attempt**: `2 / 2`
+- **Status**: `PASSED (AUDIT: LGTM, SDET_GATE: PASSED)`
 
-- **Tier**: `M` (Multi-file removal, cache invalidation, CSP tightening, layout polish, version bump, docs)
-- **Attempt**: `1 / 2`
-- **Release**: `1.7.3` -> `1.8.0` (bump `VERSION`, `sw.js`, `index.html`, `js/core.js`, `manifest.json`, `README.md`, `CHANGELOG.md`, `ROADMAP.md`, `docs/SPEC.md`, `docs/ADR.md`)
-- **Constraints**: Strict CSP (`style-src 'self'`), 0 inline `style=`, 0 JS `.style.*`, 0 `innerHTML`, 0 external runtime CDNs, preserve `--surface-card-main` (`560px`) and alpha `mask-image` on `.weather-bg`.
+## Scope
+1. **Decoupled Interactive Astronomical Map** (lazy-loaded on first click of `#solar-arc-slot`):
+   - `js/astro-math.js` (`window.SkyCast.AstroMath`): `getSubsolarPoint(utcMs)`, `getSublunarPoint(utcMs)`, `getSunEarthOrbitState(utcMs)`, `sunIlluminationCos(latDeg, lonDeg, subLatDeg, subLonDeg)`.
+   - `js/astro-map.js` (`window.SkyCast.AstroMap`): `open(ctx)`, `close()`, `isOpen()`, `setMode('globe'|'system')`, `setTimeOffsetMin(min)`.
+   - `css/astro-map.css`: all styles for `#astro-modal` and controls (zero inline `style=`, zero JS `.style.*`).
+   - Textures already on disk: `assets/astro/earth-day.jpg` (78.8 KB) & `assets/astro/earth-night.jpg` (34.5 KB), 1024×512 equirectangular NASA Blue/Black Marble.
+   - `index.html`: change `#solar-arc-slot` to `<button type="button" id="solar-arc-slot" class="solar-arc-slot solar-arc-btn" aria-haspopup="dialog" aria-label="Открыть интерактивную астрономическую карту Земли, Солнца и Луны" title="Открыть астрономическую карту">`.
+   - `css/app.css`: add ONLY `.solar-arc-btn` (`:hover`, `:active`, `:focus-visible`, subtle expand cue, preserving exact `148×104px` mobile / `126×90px` `<360px` sphere size).
+   - `js/app.js`: minimal lazy-loader bridge `ensureAstroMapLoaded()` + click handler on `#solar-arc-slot` calling `SkyCast.AstroMap.open(...)` (~40 lines max).
+2. **`buildWeatherBriefing` bugfix** (`js/core.js`):
+   - Sync `wetSlot` with `cur.weatherCode` (for `i === 0`) and `h.weatherCode` (`Core_isSnowCode` / `Core_isLiquidPrecipCode`) so light snow/rain currently falling immediately reports `Сейчас снег` / `Идёт снег — одевайтесь теплее.` instead of skipping to `20:00`.
+3. **SW & Version bump (`1.8.3` → `1.9.0`)**:
+   - Bump `VERSION`, `sw.js`, `index.html` (`?v=1.9.0`), `js/core.js`, `manifest.json`, `README.md`, `CHANGELOG.md`, `ROADMAP.md`, `docs/SPEC.md`, `tests/weather.test.html`.
+   - Add `./css/astro-map.css?v=1.9.0`, `./js/astro-math.js?v=1.9.0`, `./js/astro-map.js?v=1.9.0`, `./assets/astro/earth-day.jpg`, `./assets/astro/earth-night.jpg` to `STATIC_ASSETS` in `sw.js`.
 
-## 6 Confirmed Items & Exact Contract
+## Contract IDs (for `web_sdet_breaker`)
+- Trigger: `#solar-arc-slot` (button, `aria-haspopup="dialog"`)
+- Modal: `#astro-modal`, `#astro-modal-close`, `#astro-canvas`
+- Mode tabs: `#astro-mode-globe`, `#astro-mode-system`
+- Zoom/focus/grid: `#astro-zoom-in`, `#astro-zoom-out`, `#astro-focus-city`, `#astro-focus-sun`, `#astro-focus-night`, `#astro-grid-toggle`
+- Time controls: `#astro-time-slider` (`-1440..1440`), `#astro-play-btn`, `#astro-time-reset`
+- Info bar: `#astro-info-subsolar`, `#astro-info-time`, `#astro-info-moon`, `#astro-info-season`
 
-1. **Fix stale cached Jan 16 (`js/storage.js`, `js/app.js`)**:
-   - In `Storage.getCachedMonthly()`: treat cached data as invalid if any day has `tempMax === null && tempMin === null` (forces fresh fetch & ensemble backfill).
-   - In `checkPostUpdateNotice()` (`js/app.js`): when `meta.seenVersion && meta.seenVersion !== Core.APP_VERSION`, call `localStorage.removeItem('skycast_v2_monthly')` (or add `Storage.clearMonthlyCache()` and call it) so upgrades immediately clear stale monthly caches.
-
-2. **Remove `#day-breakdown` and `.ics` calendar export (Option A)**:
-   - Remove `<div id="day-breakdown" ...>` from `index.html`.
-   - Remove `renderDayBreakdown()`, `exportDayCalendar()`, and `day-breakdown` calls from `js/app.js`.
-   - Remove `buildDayIcs()` / `escapeIcsText()` / `formatIcsDateCompact()` from `js/core.js` (and `Icons` `'calendar'` if unused).
-   - Remove `.day-breakdown*` / `.day-ics-btn` CSS from `css/app.css`.
-   - Remove related tests from `tests/weather.test.html`.
-
-3. **Remove Precipitation Radar cleanly (keep `#models-toggle-btn` in its spot)**:
-   - Delete `D:\Antigravity\git\Weather\js\radar.js`.
-   - `index.html`: remove `#radar-open-btn` and `#radar-modal`. Keep `#models-toggle-btn` right after `#chart-mode-tabs` (`30 дней`) with clean balanced spacing from the segmented control and container edge. Tighten CSP: `img-src 'self' data:` (remove `tilecache.rainviewer.com`, `tile.openstreetmap.org`) and remove `https://api.rainviewer.com` from `connect-src`.
-   - `js/app.js`: remove `radarLoadPromise`, `loadRadarScript()`, `openRadarModal()`, `closeRadarModal()`, and all `radar-modal` / `SkyCast.Radar` references in `syncBodyModalLock`, `trapModalTab`, swipe guard, and `theme-toggle`.
-   - `css/app.css`: remove `.radar-modal*`, `.radar-canvas*`, `.radar-controls*`, `.radar-legend*`, `.radar-zoom*`, `.radar-status*`, `.radar-header-actions*`, `.radar-dot*` rules. Style `.models-toggle-btn` standalone (`min-height: 38px; border-radius: 999px; padding: 0.28rem 0.75rem; font-size: 0.78rem; font-weight: 700; gap: 0.35rem;`) with balanced gap inside `.chart-title-row`.
-   - `sw.js`: remove `TILE_CACHE_NAME`, `MAX_TILE_ENTRIES`, `isTrimmingTiles`, `trimTileCache`, and OSM tile fetch handler. Keep `API_CACHE_NAME` and `CACHE_NAME` intact.
-   - `tests/weather.test.html`: remove radar tests & references.
-
-4. **Compact 3-column `.models-grid` on mobile (`css/app.css`, `js/app.js`)**:
-   - Change `.models-grid` to `grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem;` from mobile (`320px+`) so all 3 models (`ECMWF`, `ICON`, `GFS`) appear side-by-side without scrolling.
-   - Keep `.model-card` compact (`padding: 0.45rem 0.4rem;`), concise `.model-desc` / `.model-temps` / `.model-precip`, clean word-wrapping at `320px @ 135%`.
-
-5. **Dark theme strictly by default (`js/theme-init.js`, `js/storage.js`)**:
-   - Remove `prefers-color-scheme: light` override in both `js/theme-init.js` and `js/storage.js` (`detectSystemTheme()` -> always return `'dark'` or default `'dark'`). User's explicit saved choice in `skycast_v2_set` is still honored.
-
-6. **Equal visual gap for `#refresh-btn` (`css/app.css`)**:
-   - Inside `.city-meta-row` (`gap: 0.45rem` = `7.2px`), adjust `.refresh-inline-btn` margin so the visual gap from `#city-meta` text to the `14px` refresh SVG matches the `~7px` gap between `.live-dot` and `#city-meta` (currently `40px` button has `13px` left pad + `-4px` margin = `16.2px`; changing `margin-left: -13px;` makes visual gap `7.2 - 13 + 13 = 7.2px`!). Keep `36–40px` touch target.
-
-## Docs & Verification
-- Update `README.md` (remove radar mentions, remove `.ics`/day-breakdown mentions, update CSP note, `v1.8.0` badge, updated test count), `CHANGELOG.md`, `ROADMAP.md`, `docs/SPEC.md`, `docs/ADR.md`.
-- Run `verify_web.ps1 -ProjectDir "D:\Antigravity\git\Weather" -Mode Full`.
-- Deploy via `deploy_github_tree.ps1 -LiveUrl "https://thathouroff-create.github.io/Weather/"`.
+## Hard Invariants
+- Strict CSP (`script-src 'self'`, `style-src 'self'`, `img-src 'self' data:`): 0 inline `style=`, 0 JS `.style.*`, 0 `innerHTML`, 0 external CDN.
+- `rAF` runs ONLY while `#astro-modal` is open and animating/dragging; 0% background CPU when closed.
+- Respect `prefers-reduced-motion`; `touch-action: none` strictly on `#astro-canvas`.
+- Focus Trap + `Escape` + backdrop close + restore focus to `#solar-arc-slot`.
+- Preserve existing `--surface-card-main` (`560px`), dark-theme default, and full mobile sphere size.
+- Attribution: NASA Blue Marble / Black Marble note inside `#astro-modal` footer.

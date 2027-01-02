@@ -10,10 +10,10 @@
       <img src="https://github.com/thathouroff-create/Weather/actions/workflows/ci.yml/badge.svg" alt="CI Integrity &amp; Parity Gate">
     </a>
     <a href="VERSION">
-      <img src="https://img.shields.io/badge/version-v1.8.3-0284c7" alt="Version v1.8.3">
+      <img src="https://img.shields.io/badge/version-v1.9.0-0284c7" alt="Version v1.9.0">
     </a>
     <a href="tests/weather.test.html">
-      <img src="https://img.shields.io/badge/tests-208%2F208-15803d" alt="Tests 208/208">
+      <img src="https://img.shields.io/badge/tests-216%2F216-15803d" alt="Tests 216/216">
     </a>
     <img src="https://img.shields.io/badge/CDN-0%20dependencies-334155" alt="Zero CDN">
     <img src="https://img.shields.io/badge/CSP-strict-1d4ed8" alt="Strict CSP">
@@ -23,7 +23,7 @@
   <p>
     <a href="https://thathouroff-create.github.io/Weather/"><strong>Открыть SkyCast онлайн</strong></a>
     ·
-    <a href="CHANGELOG.md">История изменений (v1.8.3)</a>
+    <a href="CHANGELOG.md">История изменений (v1.9.0)</a>
     ·
     <a href="ROADMAP.md">Дорожная карта</a>
     ·
@@ -39,20 +39,21 @@
 
 | Параметр | Значение |
 | :--- | :--- |
-| **Версия** | `v1.8.3` ([`VERSION`](VERSION)) |
+| **Версия** | `v1.9.0` ([`VERSION`](VERSION)) |
 | **Стек** | Vanilla HTML5, CSS3, ES6+ (классические IIFE-модули `window.SkyCast.*`) |
 | **Внешние зависимости / CDN** | **0** — системные шрифты, локальные SVG и собственный `<canvas>` |
 | **API-ключи** | **Не требуются** (Open-Meteo, BigDataCloud, Photon, OpenStreetMap Nominatim) |
 | **Единицы измерения** | Метрическая система (`°C`, `м/с`, `мм рт.ст.`, `км`) |
 | **Безопасность** | Strict CSP без `'unsafe-inline'`, 0 динамического `innerHTML`, 0 `style=` |
 | **Доступность и адаптив** | WCAG 2.1 AA (`>= 4.5:1`), `320px–1440px` @ `135%`, разрешённый зум, `safe-area-inset-*` |
-| **Автотесты** | **208** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
+| **Автотесты** | **216** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
 
 ---
 
 ## ✨ Возможности
 
 ### 🌦 Прогнозы, метрики и умный брифинг
+- **Интерактивная астрономическая карта (`Глобус` / `Система`)**: клик по 3D-сфере Солнца (`#solar-arc-slot`) лениво подгружает изолированное модальное окно `#astro-modal` с текстурами NASA Blue/Black Marble (`assets/astro/`), живым терминатором дня и ночи, огнями ночных городов, сеткой координат, маркером города, фазой Луны, гелиоцентрической орбитой Земли (наклон оси `23.44°`) и прокруткой времени `±24 ч`.
 - **Текущая погода и детали**: температура, ощущение, облачность, влажность и точка росы, давление с 3-часовым трендом (`↑ растёт` / `↓ падает` / `→ стабильно`), направление и скорость ветра с порывами, видимость, УФ-индекс и вероятность осадков.
 - **Умный брифинг дня, активности и совет по одежде**: автоматический анализ ближайших 12 часов, вчерашних суток (`past_days=1`) и прогноза на завтра с резюме, 1-строчным практическим советом (`#briefing-outfit`), 3 карточками активностей (`#activity-strip`: Прогулка / Дорога / Метео) и до 3 приоритетных сигналов (*дождь / морось / снег с точного часа*, *возможная гололедица*, *сравнение со вчерашним днём*, *резкое похолодание или потепление*, *сильные порывы ветра*, *скачок давления*, *высокий УФ*, *плохой воздух*).
 - **Мультимодельный консенсус (ECMWF / ICON / GFS)**: лениво загружаемая панель (`#models-toggle-btn` → `#models-panel`) сравнивает прогнозы трёх ведущих метеомоделей на выбранный день и рассчитывает индекс согласованности.

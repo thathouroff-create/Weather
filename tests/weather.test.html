@@ -34,6 +34,7 @@
     window.__initialLocalStorageSnap = window.__snapshotLocalStorage();
   </script>
   <script src="../js/core.js"></script>
+  <script src="../js/astro-math.js"></script>
   <script src="../js/icons.js"></script>
   <script src="../js/storage.js"></script>
   <script src="../js/api.js"></script>
@@ -1124,9 +1125,9 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.8.3 and footer displays v1.8.3',
-            Core.APP_VERSION === '1.8.3' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.8.3') !== -1)
+          assert('Core.APP_VERSION === 1.9.0 and footer displays v1.9.0',
+            Core.APP_VERSION === '1.9.0' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.9.0') !== -1)
           );
 
           assert('CSP excludes RainViewer & OSM tile hosts (img-src self data:)',
@@ -1276,14 +1277,14 @@
           var appCssIdx = -1;
           headNodes.forEach(function (n, idx) {
             var ref = n.getAttribute('src') || n.getAttribute('href') || '';
-            if (ref.indexOf('js/theme-init.js?v=1.8.3') !== -1) themeInitIdx = idx;
-            if (ref.indexOf('css/app.css?v=1.8.3') !== -1) appCssIdx = idx;
+            if (ref.indexOf('js/theme-init.js?v=1.9.0') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.9.0') !== -1) appCssIdx = idx;
           });
-          var expectedScripts = ['js/core.js?v=1.8.3', 'js/icons.js?v=1.8.3', 'js/storage.js?v=1.8.3', 'js/api.js?v=1.8.3', 'js/chart.js?v=1.8.3', 'js/app.js?v=1.8.3'];
+          var expectedScripts = ['js/core.js?v=1.9.0', 'js/icons.js?v=1.9.0', 'js/storage.js?v=1.9.0', 'js/api.js?v=1.9.0', 'js/chart.js?v=1.9.0', 'js/app.js?v=1.9.0'];
           var allV180Scripts = expectedScripts.every(function (s) {
             return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
           });
-          assert('AC-1 index.html loads js/theme-init.js?v=1.8.3 before css/app.css?v=1.8.3 and all ?v=1.8.3 scripts',
+          assert('AC-1 index.html loads js/theme-init.js?v=1.9.0 before css/app.css?v=1.9.0 and all ?v=1.9.0 scripts',
             themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV180Scripts,
             themeInitIdx + '<' + appCssIdx + ' scripts=' + allV180Scripts
           );
@@ -1713,20 +1714,20 @@
 
           // 13f. AC-6: manifest.json description contains v1.8.0 and #install-modal-ver displays v1.8.0
           var installVerEl = doc.getElementById('install-modal-ver');
-          assert('v1.8.3 AC-6 #install-modal-ver displays v1.8.3',
-            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.8.3'),
+          assert('v1.9.0 AC-6 #install-modal-ver displays v1.9.0',
+            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.9.0'),
             installVerEl ? installVerEl.textContent : 'missing'
           );
           asyncTasks.push(
             fetch('../manifest.json')
               .then(function (r) { return r.json(); })
               .then(function (man) {
-                assert('v1.8.3 AC-6 manifest.json description contains v1.8.3',
-                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.8.3') !== -1),
+                assert('v1.9.0 AC-6 manifest.json description contains v1.9.0',
+                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.9.0') !== -1),
                   man && man.description
                 );
               })
-              .catch(function (e) { assert('v1.8.0 AC-6 manifest.json fetchable', false, e.message); })
+              .catch(function (e) { assert('v1.9.0 AC-6 manifest.json fetchable', false, e.message); })
           );
 
           // ---- 14. v1.7.2 User Feedback Fixes Tests ----
@@ -1922,6 +1923,73 @@
 
           var pre = document.createElement('pre');
           pre.id = 'result';
+          // ---- 15. v1.9.0 AstroMath & Briefing Snow Fix Tests ----
+          var AstroMath = window.SkyCast && window.SkyCast.AstroMath;
+          assert('v1.9.0 AstroMath module loaded', Boolean(AstroMath));
+
+          if (AstroMath) {
+            var eqSub = AstroMath.getSubsolarPoint(Date.UTC(2026, 2, 20, 12, 0, 0));
+            assert('v1.9.0 getSubsolarPoint equinox lat ≈ 0° and lon in [-180,180]',
+              Math.abs(eqSub.latDeg) < 1.2 && eqSub.lonDeg >= -180 && eqSub.lonDeg <= 180 && Math.abs(eqSub.lonDeg) < 5,
+              'lat=' + eqSub.latDeg + ' lon=' + eqSub.lonDeg
+            );
+
+            var junSub = AstroMath.getSubsolarPoint(Date.UTC(2026, 5, 21, 12, 0, 0));
+            assert('v1.9.0 getSubsolarPoint June solstice lat ≈ +23.4°',
+              Math.abs(junSub.latDeg - 23.44) < 0.8 && junSub.lonDeg >= -180 && junSub.lonDeg <= 180,
+              'lat=' + junSub.latDeg + ' lon=' + junSub.lonDeg
+            );
+
+            var subLunar = AstroMath.getSublunarPoint(Date.UTC(2026, 5, 21, 12, 0, 0));
+            assert('v1.9.0 getSublunarPoint returns valid coordinates, phase and distance',
+              subLunar.latDeg >= -30 && subLunar.latDeg <= 30 &&
+              subLunar.lonDeg >= -180 && subLunar.lonDeg <= 180 &&
+              subLunar.illumination >= 0 && subLunar.illumination <= 100 &&
+              subLunar.phaseFrac >= 0 && subLunar.phaseFrac < 1 &&
+              typeof subLunar.nameRu === 'string' && subLunar.nameRu.length > 0 &&
+              subLunar.distEarthRadii > 50 && subLunar.distEarthRadii < 70,
+              JSON.stringify(subLunar)
+            );
+
+            var orbit = AstroMath.getSunEarthOrbitState(Date.UTC(2026, 5, 21, 12, 0, 0));
+            assert('v1.9.0 getSunEarthOrbitState axialTiltDeg === 23.439 and valid label',
+              orbit.axialTiltDeg === 23.439 &&
+              Number.isFinite(orbit.earthOrbitAngleRad) &&
+              typeof orbit.seasonLabelRu === 'string' && orbit.seasonLabelRu.length > 0,
+              JSON.stringify(orbit)
+            );
+
+            var cosSelf = AstroMath.sunIlluminationCos(20, 40, 20, 40);
+            var cosAnti = AstroMath.sunIlluminationCos(-20, -140, 20, 40);
+            var cosQuad = AstroMath.sunIlluminationCos(0, 90, 0, 0);
+            assert('v1.9.0 sunIlluminationCos returns 1 at subsolar, -1 at antipode, ≈0 at 90°',
+              Math.abs(cosSelf - 1) < 1e-6 && Math.abs(cosAnti + 1) < 1e-6 && Math.abs(cosQuad) < 1e-6,
+              'self=' + cosSelf + ' anti=' + cosAnti + ' quad=' + cosQuad
+            );
+          }
+
+          var lightSnowNow = {
+            current: { temp: -2, weatherCode: 71, precipProb: 20, precipMm: 0.1, windGustsMs: 5, humidity: 85, uvIndex: 0.5 },
+            hourly: [
+              { label: '14:00', temp: -2, weatherCode: 3, precipProb: 20, precipMm: 0.1, windGustsMs: 5 },
+              { label: '20:00', temp: -3, weatherCode: 73, precipProb: 60, precipMm: 0.8, windGustsMs: 6 }
+            ],
+            daily: []
+          };
+          var lightSnowBrief = Core.buildWeatherBriefing(lightSnowNow, null);
+          assert('v1.9.0 buildWeatherBriefing light snow now (cur.weatherCode=71, prob=20%) returns Сейчас снег',
+            lightSnowBrief.chips.some(function (c) { return c.text === 'Сейчас снег'; }) &&
+            !lightSnowBrief.chips.some(function (c) { return c.text.indexOf('20:00') !== -1; }) &&
+            lightSnowBrief.summary.indexOf('Идёт снег') !== -1,
+            JSON.stringify(lightSnowBrief)
+          );
+
+          var solarArcTrigger = doc.getElementById('solar-arc-slot');
+          assert('v1.9.0 #solar-arc-slot is a button with aria-haspopup="dialog"',
+            Boolean(solarArcTrigger && solarArcTrigger.tagName === 'BUTTON' && solarArcTrigger.getAttribute('aria-haspopup') === 'dialog'),
+            solarArcTrigger ? (solarArcTrigger.tagName + ' haspopup=' + solarArcTrigger.getAttribute('aria-haspopup')) : 'missing'
+          );
+
           pre.textContent = 'TOTAL=' + (pass + fail) + ' PASS=' + pass + ' FAIL=' + fail + (lines.length ? '\n' + lines.join('\n') : '');
           document.body.appendChild(pre);
         });

@@ -1,8 +1,13 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.8.3`
+- **Актуальная версия**: `v1.9.0`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
+
+## ✅ Milestone 4.9.0 — `v1.9.0` (Интерактивная астрономическая карта + фикс `buildWeatherBriefing`)
+- [x] Лениво загружаемые `js/astro-math.js`, `js/astro-map.js`, `css/astro-map.css` и локальные текстуры NASA (`assets/astro/earth-day.jpg`, `earth-night.jpg`).
+- [x] Режимы **«Глобус»** (терминатор, огни городов, сетка, маркер города, фаза Луны) и **«Система»** (орбита Земли, наклон оси `23.44°`, сезоны).
+- [x] Фикс детекции текущих слабых осадков в `Core.buildWeatherBriefing`.
 
 ## ✅ Milestone 4.8.3 — `v1.8.3` (Подпись дней 16–30 на отдельной строке)
 - [x] `#forecast-source-note` разделён на две аккуратные строки (`.forecast-source-line`).

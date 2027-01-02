@@ -1,0 +1,1880 @@
+(function () {
+  'use strict';
+
+  window.SkyCast = window.SkyCast || {};
+
+  var DEG = Math.PI / 180;
+  var RAD = 180 / Math.PI;
+  var TWO_PI = Math.PI * 2;
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  var DAY_TEX_URL = './assets/astro/earth-day.jpg';
+  var NIGHT_TEX_URL = './assets/astro/earth-night.jpg';
+
+  var ZOOM_MIN = 0.6;
+  var ZOOM_MAX = 3.2;
+  var SYS_ZOOM_MIN = 0.65;
+  var SYS_ZOOM_MAX = 2.4;
+
+  var state = {
+    domBuilt: false,
+    isOpen: false,
+    mode: 'globe',
+    showGrid: true,
+    isPlaying: false,
+    timeOffsetMin: 0,
+    baseNowMs: Date.now(),
+    city: {
+      lat: 55.7558,
+      lon: 37.6173,
+      cityName: 'Москва',
+      utcOffsetSec: 10800
+    },
+    lastTrigger: null,
+
+    // Globe camera
+    viewLon: 37.6173,
+    viewLat: 28,
+    zoom: 1.0,
+    velLon: 0,
+    velLat: 0,
+    targetLon: null,
+    targetLat: null,
+    targetZoom: null,
+
+    // System camera
+    sysYaw: 0.42,
+    sysPitch: 0.56,
+    sysZoom: 1.0,
+    sysVelYaw: 0,
+    sysVelPitch: 0,
+
+    // Pointer / pinch state
+    pointers: Object.create(null),
+    isDragging: false,
+    pinchStartDist: 0,
+    pinchStartZoom: 1,
+    lastPointerX: 0,
+    lastPointerY: 0,
+    lastDragTs: 0,
+    lastFrameTs: 0,
+    rafId: 0,
+    settleTimer: 0,
+    resizeObserver: null,
+    width: 640,
+    height: 480,
+    dpr: 1,
+
+    // Textures
+    texturesLoading: false,
+    dayTex: null,
+    nightTex: null,
+    dayFailed: false,
+    nightFailed: false,
+
+    // Offscreen sphere renderer
+    sphereCanvas: null,
+    sphereCtx: null,
+    sphereImgData: null,
+    sphereSize: 0,
+
+    // Deterministic stars
+    stars: null
+  };
+
+  var els = {};
+
+  function getMath() {
+    return window.SkyCast && window.SkyCast.AstroMath;
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  function normalizeLon180(deg) {
+    var r = ((deg + 180) % 360 + 360) % 360 - 180;
+    return r === -180 ? 180 : r;
+  }
+
+  function prefersReducedMotion() {
+    return Boolean(
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
+  function createSvgIcon(paths, size) {
+    var s = size || 16;
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', String(s));
+    svg.setAttribute('height', String(s));
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.1');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    for (var i = 0; i < paths.length; i++) {
+      var spec = paths[i];
+      var node = document.createElementNS(SVG_NS, spec.tag);
+      var keys = Object.keys(spec.attrs);
+      for (var k = 0; k < keys.length; k++) {
+        node.setAttribute(keys[k], spec.attrs[keys[k]]);
+      }
+      svg.appendChild(node);
+    }
+    return svg;
+  }
+
+  function makeToolBtn(id, label, title, iconSpec, extraClass) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = id;
+    btn.className = 'astro-tool-btn' + (extraClass ? ' ' + extraClass : '');
+    btn.setAttribute('aria-label', title);
+    btn.title = title;
+    if (iconSpec) {
+      btn.appendChild(createSvgIcon(iconSpec, 15));
+    }
+    if (label) {
+      var span = document.createElement('span');
+      span.className = 'astro-tool-label-text';
+      span.textContent = label;
+      btn.appendChild(span);
+    }
+    return btn;
+  }
+
+  function makeInfoItem(id, label) {
+    var item = document.createElement('div');
+    item.className = 'astro-info-item';
+    var lbl = document.createElement('span');
+    lbl.className = 'astro-info-label';
+    lbl.textContent = label;
+    var val = document.createElement('span');
+    val.id = id;
+    val.className = 'astro-info-value';
+    val.textContent = '—';
+    item.appendChild(lbl);
+    item.appendChild(val);
+    return item;
+  }
+
+  function buildModalDom() {
+    if (state.domBuilt) return;
+    state.domBuilt = true;
+
+    var backdrop = document.createElement('div');
+    backdrop.id = 'astro-modal';
+    backdrop.className = 'astro-modal-backdrop hidden';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-labelledby', 'astro-modal-title');
+
+    var card = document.createElement('div');
+    card.className = 'astro-modal-card';
+
+    // Header
+    var header = document.createElement('div');
+    header.className = 'astro-header';
+
+    var titleGroup = document.createElement('div');
+    titleGroup.className = 'astro-title-group';
+
+    var title = document.createElement('h2');
+    title.id = 'astro-modal-title';
+    title.className = 'astro-title';
+    title.textContent = 'Астрономическая карта';
+
+    var modeTabs = document.createElement('div');
+    modeTabs.className = 'astro-mode-tabs';
+    modeTabs.setAttribute('role', 'tablist');
+    modeTabs.setAttribute('aria-label', 'Режим астрономической карты');
+
+    var globeBtn = document.createElement('button');
+    globeBtn.type = 'button';
+    globeBtn.id = 'astro-mode-globe';
+    globeBtn.className = 'astro-mode-btn is-active';
+    globeBtn.setAttribute('role', 'tab');
+    globeBtn.setAttribute('aria-selected', 'true');
+    globeBtn.textContent = 'Глобус';
+
+    var sysBtn = document.createElement('button');
+    sysBtn.type = 'button';
+    sysBtn.id = 'astro-mode-system';
+    sysBtn.className = 'astro-mode-btn';
+    sysBtn.setAttribute('role', 'tab');
+    sysBtn.setAttribute('aria-selected', 'false');
+    sysBtn.textContent = 'Система';
+
+    modeTabs.appendChild(globeBtn);
+    modeTabs.appendChild(sysBtn);
+    titleGroup.appendChild(title);
+    titleGroup.appendChild(modeTabs);
+
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.id = 'astro-modal-close';
+    closeBtn.className = 'astro-close-btn';
+    closeBtn.setAttribute('aria-label', 'Закрыть астрономическую карту');
+    closeBtn.title = 'Закрыть (Esc)';
+    closeBtn.appendChild(createSvgIcon([
+      { tag: 'line', attrs: { x1: '18', y1: '6', x2: '6', y2: '18' } },
+      { tag: 'line', attrs: { x1: '6', y1: '6', x2: '18', y2: '18' } }
+    ], 18));
+
+    header.appendChild(titleGroup);
+    header.appendChild(closeBtn);
+
+    // Stage
+    var stage = document.createElement('div');
+    stage.className = 'astro-stage';
+
+    var canvas = document.createElement('canvas');
+    canvas.id = 'astro-canvas';
+    canvas.className = 'astro-canvas';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Интерактивная 3D-карта Земли, терминатора дня и ночи, Солнца и Луны');
+
+    var texBadge = document.createElement('div');
+    texBadge.id = 'astro-texture-badge';
+    texBadge.className = 'astro-texture-badge hidden';
+    texBadge.textContent = 'Загрузка карт Земли…';
+
+    var toolbar = document.createElement('div');
+    toolbar.className = 'astro-toolbar';
+
+    var focusCityBtn = makeToolBtn(
+      'astro-focus-city',
+      'Город',
+      'Навести на выбранный город',
+      [
+        { tag: 'path', attrs: { d: 'M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z' } },
+        { tag: 'circle', attrs: { cx: '12', cy: '10', r: '2.6' } }
+      ]
+    );
+    var focusSunBtn = makeToolBtn(
+      'astro-focus-sun',
+      'День',
+      'Показать подсолнечную точку (день)',
+      [
+        { tag: 'circle', attrs: { cx: '12', cy: '12', r: '4' } },
+        { tag: 'line', attrs: { x1: '12', y1: '2', x2: '12', y2: '5' } },
+        { tag: 'line', attrs: { x1: '12', y1: '19', x2: '12', y2: '22' } },
+        { tag: 'line', attrs: { x1: '2', y1: '12', x2: '5', y2: '12' } },
+        { tag: 'line', attrs: { x1: '19', y1: '12', x2: '22', y2: '12' } }
+      ]
+    );
+    var focusNightBtn = makeToolBtn(
+      'astro-focus-night',
+      'Ночь',
+      'Показать ночную сторону (огни городов)',
+      [
+        { tag: 'path', attrs: { d: 'M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z' } }
+      ]
+    );
+    var gridToggleBtn = makeToolBtn(
+      'astro-grid-toggle',
+      'Сетка',
+      'Показать или скрыть сетку координат',
+      [
+        { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9' } },
+        { tag: 'line', attrs: { x1: '3', y1: '12', x2: '21', y2: '12' } },
+        { tag: 'path', attrs: { d: 'M12 3a14 14 0 0 1 0 18' } },
+        { tag: 'path', attrs: { d: 'M12 3a14 14 0 0 0 0 18' } }
+      ]
+    );
+    gridToggleBtn.classList.add('is-active');
+    gridToggleBtn.setAttribute('aria-pressed', 'true');
+
+    var zoomInBtn = makeToolBtn(
+      'astro-zoom-in',
+      '',
+      'Приблизить',
+      [
+        { tag: 'line', attrs: { x1: '12', y1: '5', x2: '12', y2: '19' } },
+        { tag: 'line', attrs: { x1: '5', y1: '12', x2: '19', y2: '12' } }
+      ]
+    );
+    var zoomOutBtn = makeToolBtn(
+      'astro-zoom-out',
+      '',
+      'Отдалить',
+      [
+        { tag: 'line', attrs: { x1: '5', y1: '12', x2: '19', y2: '12' } }
+      ]
+    );
+
+    toolbar.appendChild(focusCityBtn);
+    toolbar.appendChild(focusSunBtn);
+    toolbar.appendChild(focusNightBtn);
+    toolbar.appendChild(gridToggleBtn);
+    toolbar.appendChild(zoomOutBtn);
+    toolbar.appendChild(zoomInBtn);
+
+    var hintPill = document.createElement('div');
+    hintPill.className = 'astro-hint-pill';
+    hintPill.textContent = 'Перетаскивайте для вращения · Колёсико / щипок — зум';
+
+    stage.appendChild(canvas);
+    stage.appendChild(texBadge);
+    stage.appendChild(toolbar);
+    stage.appendChild(hintPill);
+
+    // Bottom dock
+    var dock = document.createElement('div');
+    dock.className = 'astro-dock';
+
+    var timeRow = document.createElement('div');
+    timeRow.className = 'astro-time-row';
+
+    var playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.id = 'astro-play-btn';
+    playBtn.className = 'astro-play-btn';
+    playBtn.setAttribute('aria-pressed', 'false');
+    playBtn.setAttribute('aria-label', 'Запустить анимацию времени');
+    playBtn.title = 'Пуск / Пауза';
+
+    var sliderWrap = document.createElement('div');
+    sliderWrap.className = 'astro-slider-wrap';
+
+    var slider = document.createElement('input');
+    slider.type = 'range';
+    slider.id = 'astro-time-slider';
+    slider.className = 'astro-time-slider';
+    slider.min = '-1440';
+    slider.max = '1440';
+    slider.step = '15';
+    slider.value = '0';
+    slider.setAttribute('aria-label', 'Сдвиг времени от −24 до +24 часов');
+
+    var ticks = document.createElement('div');
+    ticks.className = 'astro-slider-ticks';
+    ticks.setAttribute('aria-hidden', 'true');
+    ['−24 ч', '−12 ч', 'Сейчас', '+12 ч', '+24 ч'].forEach(function (t) {
+      var s = document.createElement('span');
+      s.textContent = t;
+      ticks.appendChild(s);
+    });
+    sliderWrap.appendChild(slider);
+    sliderWrap.appendChild(ticks);
+
+    var resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.id = 'astro-time-reset';
+    resetBtn.className = 'astro-reset-btn';
+    resetBtn.textContent = 'Сейчас';
+    resetBtn.title = 'Вернуться к текущему времени';
+
+    timeRow.appendChild(playBtn);
+    timeRow.appendChild(sliderWrap);
+    timeRow.appendChild(resetBtn);
+
+    var infoGrid = document.createElement('div');
+    infoGrid.className = 'astro-info-grid';
+    infoGrid.appendChild(makeInfoItem('astro-info-subsolar', 'Полдень (Солнце в зените)'));
+    infoGrid.appendChild(makeInfoItem('astro-info-time', 'Время (UTC / Город)'));
+    infoGrid.appendChild(makeInfoItem('astro-info-moon', 'Луна'));
+    infoGrid.appendChild(makeInfoItem('astro-info-season', 'Орбита и сезон'));
+
+    dock.appendChild(timeRow);
+    dock.appendChild(infoGrid);
+
+    // Attribution footer
+    var footer = document.createElement('div');
+    footer.className = 'astro-footer';
+    var footLeft = document.createElement('span');
+    footLeft.className = 'astro-footer-text';
+    footLeft.textContent = 'Текстуры: NASA Blue & Black Marble (public domain)';
+    var footRight = document.createElement('span');
+    footRight.className = 'astro-footer-text';
+    footRight.textContent = 'Ось Земли: 23.44°';
+    footer.appendChild(footLeft);
+    footer.appendChild(footRight);
+
+    card.appendChild(header);
+    card.appendChild(stage);
+    card.appendChild(dock);
+    card.appendChild(footer);
+    backdrop.appendChild(card);
+    document.body.appendChild(backdrop);
+
+    els = {
+      modal: backdrop,
+      stage: stage,
+      canvas: canvas,
+      closeBtn: closeBtn,
+      globeBtn: globeBtn,
+      sysBtn: sysBtn,
+      focusCityBtn: focusCityBtn,
+      focusSunBtn: focusSunBtn,
+      focusNightBtn: focusNightBtn,
+      gridToggleBtn: gridToggleBtn,
+      zoomInBtn: zoomInBtn,
+      zoomOutBtn: zoomOutBtn,
+      playBtn: playBtn,
+      slider: slider,
+      resetBtn: resetBtn,
+      texBadge: texBadge,
+      infoSubsolar: document.getElementById('astro-info-subsolar'),
+      infoTime: document.getElementById('astro-info-time'),
+      infoMoon: document.getElementById('astro-info-moon'),
+      infoSeason: document.getElementById('astro-info-season')
+    };
+
+    syncPlayButton();
+    bindEvents();
+  }
+
+  function syncPlayButton() {
+    if (!els.playBtn) return;
+    els.playBtn.replaceChildren();
+    els.playBtn.classList.toggle('is-playing', state.isPlaying);
+    els.playBtn.setAttribute('aria-pressed', state.isPlaying ? 'true' : 'false');
+    els.playBtn.setAttribute('aria-label', state.isPlaying ? 'Пауза анимации времени' : 'Запустить анимацию времени');
+    if (state.isPlaying) {
+      els.playBtn.appendChild(createSvgIcon([
+        { tag: 'rect', attrs: { x: '6', y: '5', width: '4', height: '14', rx: '1', fill: 'currentColor' } },
+        { tag: 'rect', attrs: { x: '14', y: '5', width: '4', height: '14', rx: '1', fill: 'currentColor' } }
+      ], 14));
+    } else {
+      els.playBtn.appendChild(createSvgIcon([
+        { tag: 'polygon', attrs: { points: '7 4 19 12 7 20 7 4', fill: 'currentColor' } }
+      ], 14));
+    }
+  }
+
+  function syncModeButtons() {
+    if (!els.globeBtn || !els.sysBtn) return;
+    var isGlobe = state.mode === 'globe';
+    els.globeBtn.classList.toggle('is-active', isGlobe);
+    els.globeBtn.setAttribute('aria-selected', isGlobe ? 'true' : 'false');
+    els.sysBtn.classList.toggle('is-active', !isGlobe);
+    els.sysBtn.setAttribute('aria-selected', !isGlobe ? 'true' : 'false');
+
+    els.focusCityBtn.classList.toggle('hidden', !isGlobe);
+    els.focusSunBtn.classList.toggle('hidden', !isGlobe);
+    els.focusNightBtn.classList.toggle('hidden', !isGlobe);
+    els.gridToggleBtn.classList.toggle('hidden', !isGlobe);
+  }
+
+  function generateStars() {
+    if (state.stars) return state.stars;
+    var seed = 42197;
+    function rand() {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    }
+    var list = [];
+    var tints = [
+      'rgba(255,255,255,',
+      'rgba(219,234,254,',
+      'rgba(254,243,199,',
+      'rgba(186,230,253,'
+    ];
+    for (var i = 0; i < 230; i++) {
+      var bright = rand();
+      list.push({
+        x: rand(),
+        y: rand(),
+        r: bright > 0.92 ? 1.85 : (bright > 0.72 ? 1.25 : 0.75),
+        a: 0.28 + rand() * 0.65,
+        p: 0.3 + rand() * 0.7,
+        tint: tints[Math.floor(rand() * tints.length)]
+      });
+    }
+    state.stars = list;
+    return list;
+  }
+
+  function readTexturePixels(img) {
+    var w = img.naturalWidth || img.width || 1024;
+    var h = img.naturalHeight || img.height || 512;
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    var ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    var data = ctx.getImageData(0, 0, w, h).data;
+    return { width: w, height: h, data: data };
+  }
+
+  function ensureTexturesLoaded() {
+    if (state.texturesLoading || (state.dayTex && state.nightTex)) return;
+    if (state.dayFailed && state.nightFailed) return;
+    state.texturesLoading = true;
+    var pending = 0;
+
+    function updateBadge() {
+      if (!els.texBadge) return;
+      var ready = Boolean(state.dayTex || state.nightTex);
+      if (pending > 0 && !ready) {
+        els.texBadge.textContent = 'Загрузка карт Земли…';
+        els.texBadge.classList.remove('hidden');
+      } else if (state.dayFailed && state.nightFailed) {
+        els.texBadge.textContent = 'Офлайн-режим: схематический глобус';
+        els.texBadge.classList.remove('hidden');
+      } else {
+        els.texBadge.classList.add('hidden');
+      }
+    }
+
+    function done() {
+      pending--;
+      if (pending <= 0) state.texturesLoading = false;
+      updateBadge();
+      if (state.isOpen) renderFrame(true);
+    }
+
+    if (!state.dayTex && !state.dayFailed) {
+      pending++;
+      var imgDay = new Image();
+      imgDay.decoding = 'async';
+      imgDay.onload = function () {
+        try {
+          state.dayTex = readTexturePixels(imgDay);
+        } catch (e) {
+          state.dayFailed = true;
+        }
+        done();
+      };
+      imgDay.onerror = function () {
+        state.dayFailed = true;
+        done();
+      };
+      imgDay.src = DAY_TEX_URL;
+    }
+
+    if (!state.nightTex && !state.nightFailed) {
+      pending++;
+      var imgNight = new Image();
+      imgNight.decoding = 'async';
+      imgNight.onload = function () {
+        try {
+          state.nightTex = readTexturePixels(imgNight);
+        } catch (e) {
+          state.nightFailed = true;
+        }
+        done();
+      };
+      imgNight.onerror = function () {
+        state.nightFailed = true;
+        done();
+      };
+      imgNight.src = NIGHT_TEX_URL;
+    }
+
+    if (pending === 0) state.texturesLoading = false;
+    updateBadge();
+  }
+
+  function resizeCanvas() {
+    if (!els.stage || !els.canvas) return;
+    var rect = els.stage.getBoundingClientRect();
+    var w = Math.max(1, Math.round(rect.width));
+    var h = Math.max(1, Math.round(rect.height));
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (w !== state.width || h !== state.height || dpr !== state.dpr ||
+        els.canvas.width !== Math.round(w * dpr) || els.canvas.height !== Math.round(h * dpr)) {
+      state.width = w;
+      state.height = h;
+      state.dpr = dpr;
+      els.canvas.width = Math.round(w * dpr);
+      els.canvas.height = Math.round(h * dpr);
+    }
+  }
+
+  function currentSimUtcMs() {
+    return state.baseNowMs + state.timeOffsetMin * 60000;
+  }
+
+  function formatCoord(val, pos, neg) {
+    var abs = Math.abs(val);
+    return abs.toFixed(1) + '° ' + (val >= 0 ? pos : neg);
+  }
+
+  function formatClock(ms, offsetSec) {
+    var d = new Date(ms + offsetSec * 1000);
+    var hh = String(d.getUTCHours()).padStart(2, '0');
+    var mm = String(d.getUTCMinutes()).padStart(2, '0');
+    return hh + ':' + mm;
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(x, y, w, h, r);
+      return;
+    }
+    var rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
+  function updateInfoBar(simMs, subsolar, sublunar, orbit) {
+    if (!els.infoSubsolar) return;
+    els.infoSubsolar.textContent = formatCoord(subsolar.latDeg, 'с.ш.', 'ю.ш.') + ' · ' + formatCoord(subsolar.lonDeg, 'в.д.', 'з.д.');
+    var utcStr = formatClock(simMs, 0);
+    var cityStr = formatClock(simMs, state.city.utcOffsetSec || 0);
+    var offLabel = Math.abs(state.timeOffsetMin) >= 1
+      ? (' (' + (state.timeOffsetMin > 0 ? '+' : '−') + Math.round(Math.abs(state.timeOffsetMin) / 60 * 10) / 10 + ' ч)')
+      : '';
+    els.infoTime.textContent = utcStr + ' UTC · ' + cityStr + offLabel;
+    els.infoMoon.textContent = sublunar.shortRu + ' ' + sublunar.illumination + '%';
+    els.infoSeason.textContent = orbit.seasonShortRu || orbit.seasonLabelRu;
+  }
+
+  function drawStarfield(ctx, w, h, parallaxX, parallaxY) {
+    var stars = generateStars();
+
+    // Diagonal Milky Way soft glow
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.rotate(-0.48);
+    var mw = ctx.createLinearGradient(0, -h * 0.28, 0, h * 0.28);
+    mw.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    mw.addColorStop(0.5, 'rgba(148, 163, 255, 0.08)');
+    mw.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = mw;
+    ctx.fillRect(-w, -h * 0.28, w * 2, h * 0.56);
+    ctx.restore();
+
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      var sx = ((s.x * w + parallaxX * s.p) % w + w) % w;
+      var sy = ((s.y * h + parallaxY * s.p) % h + h) % h;
+      ctx.fillStyle = s.tint + s.a.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(sx, sy, s.r, 0, TWO_PI);
+      ctx.fill();
+    }
+  }
+
+  // Convert (lat, lon) to unit vector in Earth-centered frame (X=lon 0, Y=lon 90E, Z=North)
+  function latLonToVec(latDeg, lonDeg) {
+    var lat = latDeg * DEG;
+    var lon = lonDeg * DEG;
+    var cl = Math.cos(lat);
+    return {
+      x: cl * Math.cos(lon),
+      y: cl * Math.sin(lon),
+      z: Math.sin(lat)
+    };
+  }
+
+  // Project Earth-centered unit vector into camera basis (right, up, forward=toward viewer)
+  function makeCameraBasis(viewLatDeg, viewLonDeg) {
+    var phi = viewLatDeg * DEG;
+    var lam = viewLonDeg * DEG;
+    var cp = Math.cos(phi);
+    var sp = Math.sin(phi);
+    var cl = Math.cos(lam);
+    var sl = Math.sin(lam);
+    return {
+      // Forward points from center toward camera
+      fx: cp * cl, fy: cp * sl, fz: sp,
+      // Right points East on screen
+      rx: -sl, ry: cl, rz: 0,
+      // Up points North on screen
+      ux: -sp * cl, uy: -sp * sl, uz: cp
+    };
+  }
+
+  function projectVec(v, basis, cx, cy, r) {
+    var x = v.x * basis.rx + v.y * basis.ry + v.z * basis.rz;
+    var y = v.x * basis.ux + v.y * basis.uy + v.z * basis.uz;
+    var z = v.x * basis.fx + v.y * basis.fy + v.z * basis.fz;
+    return { x: cx + x * r, y: cy - y * r, z: z };
+  }
+
+  // Procedural land mask fallback when NASA textures are loading/unavailable
+  function proceduralLandColor(latDeg, lonDeg) {
+    var n =
+      Math.sin(latDeg * 0.09 + 0.5) * Math.cos(lonDeg * 0.05 - 0.3) +
+      0.5 * Math.sin(latDeg * 0.17 - lonDeg * 0.11) +
+      0.3 * Math.cos(latDeg * 0.25 + lonDeg * 0.2);
+    if (Math.abs(latDeg) > 74) return [218, 232, 245];
+    if (n > 0.32) return [52, 118, 86];
+    return [18, 62, 128];
+  }
+
+  function renderEarthSphere(radiusPx, basis, sunVec, isInteractive) {
+    var scale = isInteractive ? 0.62 : 1.0;
+    var d = Math.max(96, Math.min(540, Math.round(radiusPx * 2 * scale)));
+
+    if (!state.sphereCanvas) {
+      state.sphereCanvas = document.createElement('canvas');
+      state.sphereCtx = state.sphereCanvas.getContext('2d');
+    }
+    if (state.sphereSize !== d || !state.sphereImgData) {
+      state.sphereSize = d;
+      state.sphereCanvas.width = d;
+      state.sphereCanvas.height = d;
+      state.sphereImgData = state.sphereCtx.createImageData(d, d);
+    }
+
+    var img = state.sphereImgData;
+    var out = img.data;
+    var half = d * 0.5;
+    var invR = 1 / half;
+
+    var rx = basis.rx, ry = basis.ry, rz = basis.rz;
+    var ux = basis.ux, uy = basis.uy, uz = basis.uz;
+    var fx = basis.fx, fy = basis.fy, fz = basis.fz;
+    var sx = sunVec.x, sy = sunVec.y, sz = sunVec.z;
+
+    var dayTex = state.dayTex;
+    var nightTex = state.nightTex;
+    var dayW = dayTex ? dayTex.width : 0;
+    var dayH = dayTex ? dayTex.height : 0;
+    var dayD = dayTex ? dayTex.data : null;
+    var nightW = nightTex ? nightTex.width : 0;
+    var nightH = nightTex ? nightTex.height : 0;
+    var nightD = nightTex ? nightTex.data : null;
+
+    var pi = Math.PI;
+    var halfPi = Math.PI * 0.5;
+    var invTwoPi = 1 / (Math.PI * 2);
+    var invPi = 1 / Math.PI;
+
+    for (var py = 0; py < d; py++) {
+      var ny = (half - py - 0.5) * invR;
+      var ny2 = ny * ny;
+      var rowOff = py * d * 4;
+
+      for (var px = 0; px < d; px++) {
+        var nx = (px + 0.5 - half) * invR;
+        var r2 = nx * nx + ny2;
+        var idx = rowOff + px * 4;
+
+        if (r2 > 1.0) {
+          out[idx + 3] = 0;
+          continue;
+        }
+
+        var nz = Math.sqrt(1.0 - r2);
+        // Smooth edge antialiasing
+        var edgeAlpha = r2 > 0.985 ? Math.round((1.0 - (r2 - 0.985) / 0.015) * 255) : 255;
+
+        // World unit normal vector
+        var wx = nx * rx + ny * ux + nz * fx;
+        var wy = nx * ry + ny * uy + nz * fy;
+        var wz = nx * rz + ny * uz + nz * fz;
+
+        var cosSun = wx * sx + wy * sy + wz * sz;
+        var latRad = Math.asin(wz < -1 ? -1 : (wz > 1 ? 1 : wz));
+        var lonRad = Math.atan2(wy, wx);
+
+        var u = (lonRad + pi) * invTwoPi;
+        var v = (halfPi - latRad) * invPi;
+
+        var dr, dg, db;
+        if (dayD) {
+          var tx = (u * dayW) | 0;
+          var ty = (v * dayH) | 0;
+          if (tx >= dayW) tx = dayW - 1;
+          if (ty >= dayH) ty = dayH - 1;
+          var ti = (ty * dayW + tx) * 4;
+          dr = dayD[ti];
+          dg = dayD[ti + 1];
+          db = dayD[ti + 2];
+        } else {
+          var fb = proceduralLandColor(latRad * RAD, lonRad * RAD);
+          dr = fb[0];
+          dg = fb[1];
+          db = fb[2];
+        }
+
+        var nr, ng, nb;
+        if (nightD) {
+          var ntx = (u * nightW) | 0;
+          var nty = (v * nightH) | 0;
+          if (ntx >= nightW) ntx = nightW - 1;
+          if (nty >= nightH) nty = nightH - 1;
+          var nti = (nty * nightW + ntx) * 4;
+          nr = nightD[nti];
+          ng = nightD[nti + 1];
+          nb = nightD[nti + 2];
+        } else {
+          nr = dr * 0.12;
+          ng = dg * 0.14;
+          nb = db * 0.22;
+        }
+
+        // Enhance warm golden city lights on the night side, while neutralizing cyan cast on polar ice/snow
+        var isWarmCityLight = nr > 38 && nr >= nb * 1.08 && ng >= nb * 0.8;
+        if (!isWarmCityLight && nb > nr + 10) {
+          var iceLum = nr * 0.34 + ng * 0.38 + nb * 0.28;
+          nr = nr * 0.35 + iceLum * 0.56;
+          ng = ng * 0.35 + iceLum * 0.6;
+          nb = nb * 0.35 + iceLum * 0.7;
+        }
+        var isDaySnow = dr > 145 && dg > 145 && db > 145;
+        if (isDaySnow && !isWarmCityLight) {
+          var snowN = (nr + ng + nb) / 3;
+          nr = snowN * 0.55;
+          ng = snowN * 0.58;
+          nb = snowN * 0.66;
+        }
+        var cityGlow = isWarmCityLight ? ((nr * 0.65 + ng * 0.35) / 255) : 0;
+        var nightBoost = cityGlow > 0.08 ? 1.85 : 1.0;
+        var nightR = dr * 0.04 + 4 + nr * nightBoost;
+        var nightG = dg * 0.05 + 8 + ng * (nightBoost * 0.92);
+        var nightB = db * 0.1 + 20 + nb * 0.82;
+
+        // Day Lambert lighting + subtle ocean specular sheen
+        var lambert = 0.22 + 0.92 * Math.max(0, cosSun);
+        var dayR = dr * lambert;
+        var dayG = dg * lambert;
+        var dayB = db * lambert;
+
+        // Crisp subtle specular highlight over ocean-like blue pixels
+        if (cosSun > 0.08 && db > dr + 18 && db > dg + 6) {
+          var hx = sx + fx;
+          var hy = sy + fy;
+          var hz = sz + fz;
+          var hLen = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
+          var ndh = (wx * hx + wy * hy + wz * hz) / hLen;
+          if (ndh > 0.88) {
+            var spec = (ndh - 0.88) * 3.2;
+            var sAmt = spec * spec * 115;
+            dayR += sAmt;
+            dayG += sAmt * 1.05;
+            dayB += sAmt * 1.15;
+          }
+        }
+
+        var fr, fg, fbOut;
+        if (cosSun > 0.12) {
+          fr = dayR;
+          fg = dayG;
+          fbOut = dayB;
+        } else if (cosSun < -0.12) {
+          fr = nightR;
+          fg = nightG;
+          fbOut = nightB;
+        } else {
+          // Smooth twilight terminator blend with warm amber-coral atmospheric rim tint
+          var t = (cosSun + 0.12) / 0.24;
+          var smooth = t * t * (3 - 2 * t);
+          var twiBand = 1 - Math.abs(t * 2 - 1);
+          var twi = twiBand * twiBand;
+          fr = nightR + (dayR - nightR) * smooth + twi * 58;
+          fg = nightG + (dayG - nightG) * smooth + twi * 22;
+          fbOut = nightB + (dayB - nightB) * smooth + twi * 10;
+        }
+
+        // Subtle atmospheric blue Fresnel limb scattering
+        var fres = 1 - nz;
+        var fPow = fres * fres * fres;
+        var atmoFactor = cosSun > -0.25 ? (0.35 + 0.65 * clamp((cosSun + 0.25) / 0.9, 0, 1)) : 0.18;
+        fr += fPow * 42 * atmoFactor;
+        fg += fPow * 115 * atmoFactor;
+        fbOut += fPow * 210 * atmoFactor;
+
+        out[idx] = fr > 255 ? 255 : (fr < 0 ? 0 : fr);
+        out[idx + 1] = fg > 255 ? 255 : (fg < 0 ? 0 : fg);
+        out[idx + 2] = fbOut > 255 ? 255 : (fbOut < 0 ? 0 : fbOut);
+        out[idx + 3] = edgeAlpha;
+      }
+    }
+
+    state.sphereCtx.putImageData(img, 0, 0);
+    return state.sphereCanvas;
+  }
+
+  function drawGridOverlay(ctx, cx, cy, r, basis) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, TWO_PI);
+    ctx.clip();
+
+    function strokeCurve(points, stroke, width, dashed) {
+      ctx.beginPath();
+      var penDown = false;
+      for (var i = 0; i < points.length; i++) {
+        var p = projectVec(points[i], basis, cx, cy, r);
+        if (p.z >= 0) {
+          if (!penDown) {
+            ctx.moveTo(p.x, p.y);
+            penDown = true;
+          } else {
+            ctx.lineTo(p.x, p.y);
+          }
+        } else {
+          penDown = false;
+        }
+      }
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dashed || []);
+      ctx.stroke();
+    }
+
+    // Meridians every 30 deg
+    for (var lon = -180; lon < 180; lon += 30) {
+      var mPts = [];
+      for (var lat = -88; lat <= 88; lat += 4) {
+        mPts.push(latLonToVec(lat, lon));
+      }
+      var isPrime = (lon === 0);
+      strokeCurve(mPts, isPrime ? 'rgba(186,230,253,0.34)' : 'rgba(186,230,253,0.16)', isPrime ? 1.15 : 0.75);
+    }
+
+    // Parallels every 30 deg
+    for (var pLat = -60; pLat <= 60; pLat += 30) {
+      var pPts = [];
+      for (var pLon = -180; pLon <= 180; pLon += 5) {
+        pPts.push(latLonToVec(pLat, pLon));
+      }
+      var isEq = (pLat === 0);
+      strokeCurve(pPts, isEq ? 'rgba(125,211,252,0.52)' : 'rgba(186,230,253,0.18)', isEq ? 1.35 : 0.75);
+    }
+
+    // Polar circles (+66.5 / -66.5)
+    [66.5, -66.5].forEach(function (pol) {
+      var pts = [];
+      for (var l = -180; l <= 180; l += 6) {
+        pts.push(latLonToVec(pol, l));
+      }
+      strokeCurve(pts, 'rgba(167,139,250,0.42)', 1.0, [4, 4]);
+    });
+
+    ctx.restore();
+  }
+
+  function drawMoonDisc(ctx, mx, my, mr, phaseFrac, sunDirX, sunDirY) {
+    ctx.save();
+    ctx.translate(mx, my);
+
+    // Subtle moonlight halo
+    var halo = ctx.createRadialGradient(0, 0, mr * 0.8, 0, 0, mr * 2.2);
+    halo.addColorStop(0, 'rgba(226, 232, 240, 0.24)');
+    halo.addColorStop(1, 'rgba(226, 232, 240, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, mr * 2.2, 0, TWO_PI);
+    ctx.fill();
+
+    // Base dark disc
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(0, 0, mr, 0, TWO_PI);
+    ctx.fill();
+
+    // Accurate phase shadow rotated toward Sun direction
+    var ang = Math.atan2(sunDirY, sunDirX);
+    var lit = Math.cos(phaseFrac * TWO_PI);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, mr, 0, TWO_PI);
+    ctx.clip();
+    ctx.rotate(ang);
+
+    ctx.fillStyle = '#e2e8f0';
+    // Lit half facing the sun (+X)
+    ctx.beginPath();
+    ctx.arc(0, 0, mr, -Math.PI * 0.5, Math.PI * 0.5, false);
+    ctx.closePath();
+    ctx.fill();
+
+    // Terminator ellipse driven by elongation
+    var termRx = Math.abs(lit) * mr;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, termRx, mr, 0, 0, TWO_PI);
+    ctx.fillStyle = lit < 0 ? '#e2e8f0' : '#1e293b';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(0, 0, mr, 0, TWO_PI);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function renderGlobeMode(ctx, w, h, simMs, subsolar, sublunar, isInteractive) {
+    var cx = w * 0.5;
+    var cy = h * 0.5;
+    var baseR = Math.min(w, h) * 0.34;
+    var r = baseR * state.zoom;
+
+    // Parallax starfield
+    drawStarfield(ctx, w, h, -state.viewLon * 1.4, state.viewLat * 1.2);
+
+    var basis = makeCameraBasis(state.viewLat, state.viewLon);
+    var sunVec = latLonToVec(subsolar.latDeg, subsolar.lonDeg);
+    var moonVec = latLonToVec(sublunar.latDeg, sublunar.lonDeg);
+
+    // Subtle dashed ecliptic ring
+    var eclipticR = r * 1.42;
+    ctx.save();
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 6]);
+    for (var ea = -180; ea <= 180; ea += 6) {
+      var ev = latLonToVec(subsolar.latDeg * Math.cos((ea - subsolar.lonDeg) * DEG), ea);
+      var ep = projectVec(ev, basis, cx, cy, eclipticR);
+      if (ea === -180) ctx.moveTo(ep.x, ep.y);
+      else ctx.lineTo(ep.x, ep.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Dashed lunar orbit ring (~5.1 deg inclination)
+    var lunarOrbitR = r * 1.32;
+    ctx.save();
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 5]);
+    for (var la = -180; la <= 180; la += 6) {
+      var lv = latLonToVec(sublunar.latDeg * Math.cos((la - sublunar.lonDeg) * DEG), la);
+      var lp = projectVec(lv, basis, cx, cy, lunarOrbitR);
+      if (la === -180) ctx.moveTo(lp.x, lp.y);
+      else ctx.lineTo(lp.x, lp.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Sun & Moon positions in projected space
+    var sunProj = projectVec(sunVec, basis, cx, cy, Math.min(w, h) * 0.43 * Math.min(1.18, state.zoom * 0.92 + 0.12));
+    var moonProj = projectVec(moonVec, basis, cx, cy, lunarOrbitR);
+
+    // Draw Sun/Moon behind Earth if z < 0
+    if (moonProj.z < 0) {
+      drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, sunProj.x - moonProj.x, sunProj.y - moonProj.y);
+    }
+
+    // Outer atmospheric blue glow halo
+    var glowR = r * 1.18;
+    var atmo = ctx.createRadialGradient(cx, cy, r * 0.92, cx, cy, glowR);
+    atmo.addColorStop(0, 'rgba(56, 189, 248, 0.36)');
+    atmo.addColorStop(0.55, 'rgba(14, 165, 233, 0.12)');
+    atmo.addColorStop(1, 'rgba(14, 165, 233, 0)');
+    ctx.fillStyle = atmo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, glowR, 0, TWO_PI);
+    ctx.fill();
+
+    // Render Earth 3D orthographic sphere
+    var sphere = renderEarthSphere(r, basis, sunVec, isInteractive);
+    ctx.drawImage(sphere, cx - r, cy - r, r * 2, r * 2);
+
+    // Optional coordinate grid overlay
+    if (state.showGrid) {
+      drawGridOverlay(ctx, cx, cy, r, basis);
+    }
+
+    // Crisp rim outline
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.32)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, TWO_PI);
+    ctx.stroke();
+
+    // Selected city marker
+    var cityVec = latLonToVec(state.city.lat, state.city.lon);
+    var cityProj = projectVec(cityVec, basis, cx, cy, r);
+    if (cityProj.z >= 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cityProj.x, cityProj.y, 9, 0, TWO_PI);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cityProj.x, cityProj.y, 4.5, 0, TWO_PI);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      var labelText = state.city.cityName || 'Город';
+      ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      var tw = ctx.measureText(labelText).width;
+      var lx = cityProj.x + 11;
+      var ly = cityProj.y - 4;
+      if (lx + tw + 12 > w) lx = cityProj.x - tw - 16;
+
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      roundRectPath(ctx, lx - 4, ly - 12, tw + 10, 19, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(labelText, lx + 1, ly + 1);
+      ctx.restore();
+    }
+
+    // Subsolar marker on front hemisphere
+    var subProj = projectVec(sunVec, basis, cx, cy, r);
+    if (subProj.z >= 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(subProj.x, subProj.y, 7, 0, TWO_PI);
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.28)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(subProj.x, subProj.y, 3.2, 0, TWO_PI);
+      ctx.fillStyle = '#fde047';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Glowing Sun badge on outer orbital direction
+    ctx.save();
+    var sunAngle = Math.atan2(sunProj.y - cy, sunProj.x - cx);
+    var sunBadgeDist = Math.min(Math.min(w, h) * 0.44, r * 1.46);
+    var bx = cx + Math.cos(sunAngle) * sunBadgeDist;
+    var by = cy + Math.sin(sunAngle) * sunBadgeDist;
+
+    // Subtle direction ray from Sun badge toward Earth
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(cx + Math.cos(sunAngle) * (r * 1.08), cy + Math.sin(sunAngle) * (r * 1.08));
+    ctx.strokeStyle = sunProj.z >= 0 ? 'rgba(253, 224, 71, 0.34)' : 'rgba(253, 224, 71, 0.14)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    var sg = ctx.createRadialGradient(bx, by, 2, bx, by, 22);
+    sg.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+    sg.addColorStop(0.35, 'rgba(251, 191, 36, 0.65)');
+    sg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(bx, by, 22, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(bx, by, 7.5, 0, TWO_PI);
+    ctx.fill();
+    ctx.restore();
+
+    // Draw Moon in front if z >= 0
+    if (moonProj.z >= 0) {
+      drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, bx - moonProj.x, by - moonProj.y);
+      ctx.save();
+      ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+      ctx.textAlign = 'center';
+      ctx.fillText('Луна ' + sublunar.illumination + '%', moonProj.x, moonProj.y + clamp(r * 0.085, 7, 13) + 12);
+      ctx.restore();
+    }
+  }
+
+  function renderSystemMode(ctx, w, h, simMs, sublunar, orbit) {
+    drawStarfield(ctx, w, h, -state.sysYaw * 48, state.sysPitch * 36);
+
+    var cx = w * 0.5;
+    var cy = w < 560 ? h * 0.55 : h * 0.52;
+    var scale = Math.min(w, h) * (w < 560 ? 0.32 : 0.34) * state.sysZoom;
+    var tilt = clamp(state.sysPitch, 0.18, 1.15);
+
+    function projectOrbit(angleRad, rad) {
+      var a = angleRad - state.sysYaw;
+      var ox = Math.cos(a) * rad;
+      var oz = Math.sin(a) * rad;
+      return {
+        x: cx + ox,
+        y: cy + oz * Math.sin(tilt),
+        z: oz * Math.cos(tilt)
+      };
+    }
+
+    // Orbit ellipse
+    ctx.save();
+    ctx.beginPath();
+    for (var i = 0; i <= 120; i++) {
+      var pt = projectOrbit((i / 120) * TWO_PI, scale);
+      if (i === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([5, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Equinox & solstice markers (Earth heliocentric longitude = Sun + 180)
+    var seasons = [
+      { deg: 180, label: '20 мар' },
+      { deg: 270, label: '21 июн' },
+      { deg: 0, label: '22 сен' },
+      { deg: 90, label: '21 дек' }
+    ];
+    ctx.save();
+    ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.textAlign = 'center';
+    for (var si = 0; si < seasons.length; si++) {
+      var sp = projectOrbit(seasons[si].deg * DEG, scale);
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 3.2, 0, TWO_PI);
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.65)';
+      ctx.fill();
+      var lp = projectOrbit(seasons[si].deg * DEG, scale + 22);
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.86)';
+      ctx.fillText(seasons[si].label, lp.x, lp.y + 4);
+    }
+    ctx.restore();
+
+    var earthPos = projectOrbit(orbit.earthOrbitAngleRad, scale);
+
+    function drawSunAtCenter() {
+      var sunR = clamp(scale * 0.16, 18, 34);
+      var sg = ctx.createRadialGradient(cx, cy, sunR * 0.3, cx, cy, sunR * 2.8);
+      sg.addColorStop(0, 'rgba(254, 240, 138, 0.96)');
+      sg.addColorStop(0.28, 'rgba(251, 191, 36, 0.62)');
+      sg.addColorStop(0.6, 'rgba(245, 158, 11, 0.18)');
+      sg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, sunR * 2.8, 0, TWO_PI);
+      ctx.fill();
+
+      var coreG = ctx.createRadialGradient(cx - sunR * 0.2, cy - sunR * 0.2, sunR * 0.1, cx, cy, sunR);
+      coreG.addColorStop(0, '#fef9c3');
+      coreG.addColorStop(0.6, '#facc15');
+      coreG.addColorStop(1, '#ea580c');
+      ctx.fillStyle = coreG;
+      ctx.beginPath();
+      ctx.arc(cx, cy, sunR, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    function drawEarthSystem() {
+      var earthR = clamp(scale * 0.088, 11, 21);
+
+      // Sun-Earth vector line
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(earthPos.x, earthPos.y);
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.22)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+
+      // Lunar orbit around Earth
+      var moonOrbitR = earthR * 2.35;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(earthPos.x, earthPos.y, moonOrbitR, moonOrbitR * Math.sin(tilt), 0, 0, TWO_PI);
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+
+      // Moon position relative to Earth
+      var moonAng = orbit.earthOrbitAngleRad + Math.PI + sublunar.phaseFrac * TWO_PI - state.sysYaw;
+      var mx = earthPos.x + Math.cos(moonAng) * moonOrbitR;
+      var my = earthPos.y + Math.sin(moonAng) * moonOrbitR * Math.sin(tilt);
+
+      // Earth disc lit toward the Sun
+      var sunDirX = cx - earthPos.x;
+      var sunDirY = cy - earthPos.y;
+      var litAng = Math.atan2(sunDirY, sunDirX);
+
+      ctx.save();
+      ctx.translate(earthPos.x, earthPos.y);
+
+      // Atmospheric halo
+      var halo = ctx.createRadialGradient(0, 0, earthR * 0.85, 0, 0, earthR * 1.45);
+      halo.addColorStop(0, 'rgba(56, 189, 248, 0.36)');
+      halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, earthR * 1.45, 0, TWO_PI);
+      ctx.fill();
+
+      // Dark night hemisphere
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(0, 0, earthR, 0, TWO_PI);
+      ctx.fill();
+
+      // Lit blue-green day hemisphere facing Sun
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, earthR, 0, TWO_PI);
+      ctx.clip();
+      ctx.rotate(litAng);
+      var eg = ctx.createLinearGradient(earthR, 0, -earthR * 0.2, 0);
+      eg.addColorStop(0, '#38bdf8');
+      eg.addColorStop(0.55, '#0284c7');
+      eg.addColorStop(1, '#10b981');
+      ctx.fillStyle = eg;
+      ctx.beginPath();
+      ctx.arc(0, 0, earthR, -Math.PI * 0.5, Math.PI * 0.5, false);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 23.44° axial tilt rod
+      var tiltRad = orbit.axialTiltDeg * DEG;
+      var axLen = earthR * 1.55;
+      var axX = Math.sin(tiltRad) * axLen;
+      var axY = -Math.cos(tiltRad) * axLen;
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.86)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-axX, -axY);
+      ctx.lineTo(axX, axY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.arc(axX, axY, 2.3, 0, TWO_PI);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.6)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, earthR, 0, TWO_PI);
+      ctx.stroke();
+
+      ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.textAlign = 'center';
+      ctx.fillText('Земля · 23.44°', 0, earthR + 28);
+      ctx.restore();
+
+      // Moon disc
+      drawMoonDisc(ctx, mx, my, clamp(earthR * 0.28, 4, 6.5), sublunar.phaseFrac, cx - mx, cy - my);
+    }
+
+    // Painter's depth order
+    if (earthPos.z < 0) {
+      drawEarthSystem();
+      drawSunAtCenter();
+    } else {
+      drawSunAtCenter();
+      drawEarthSystem();
+    }
+
+    // Seasonal badge positioned below top-right zoom toolbar on narrow screens
+    ctx.save();
+    ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.textAlign = 'center';
+    var badgeText = w < 480
+      ? ((orbit.seasonShortRu || orbit.seasonLabelRu) + ' · ' + orbit.perihelionNote.replace('Вблизи ', '').replace(' от Солнца', ''))
+      : (orbit.seasonLabelRu + ' · ' + orbit.perihelionNote);
+    var btw = ctx.measureText(badgeText).width;
+    var maxPillW = w - 20;
+    var pillW = Math.min(maxPillW, btw + 24);
+    var pillY = w < 560 ? 58 : 14;
+    if (btw + 24 > maxPillW) {
+      ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      btw = ctx.measureText(badgeText).width;
+      pillW = Math.min(maxPillW, btw + 20);
+    }
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    roundRectPath(ctx, cx - pillW * 0.5, pillY, pillW, 24, 999);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(badgeText, cx, pillY + 16);
+    ctx.restore();
+  }
+
+  function renderFrame(forceHighRes) {
+    if (!state.isOpen || !els.canvas) return;
+    resizeCanvas();
+    var math = getMath();
+    if (!math) return;
+
+    var ctx = els.canvas.getContext('2d');
+    var w = state.width;
+    var h = state.height;
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    var simMs = currentSimUtcMs();
+    var subsolar = math.getSubsolarPoint(simMs);
+    var sublunar = math.getSublunarPoint(simMs);
+    var orbit = math.getSunEarthOrbitState(simMs);
+
+    updateInfoBar(simMs, subsolar, sublunar, orbit);
+
+    var isInteractive = !forceHighRes && (
+      state.isDragging ||
+      state.isPlaying ||
+      Math.abs(state.velLon) > 0.05 ||
+      Math.abs(state.velLat) > 0.05 ||
+      state.targetLon !== null
+    );
+
+    if (state.mode === 'globe') {
+      renderGlobeMode(ctx, w, h, simMs, subsolar, sublunar, isInteractive);
+    } else {
+      renderSystemMode(ctx, w, h, simMs, sublunar, orbit);
+    }
+  }
+
+  function stopRaf() {
+    if (state.rafId) {
+      cancelAnimationFrame(state.rafId);
+      state.rafId = 0;
+    }
+    state.lastFrameTs = 0;
+  }
+
+  function scheduleSettleRender() {
+    if (state.settleTimer) clearTimeout(state.settleTimer);
+    state.settleTimer = setTimeout(function () {
+      state.settleTimer = 0;
+      if (state.isOpen) renderFrame(true);
+    }, 120);
+  }
+
+  function ensureRaf() {
+    if (!state.isOpen || state.rafId) return;
+    state.lastFrameTs = performance.now();
+    state.rafId = requestAnimationFrame(tick);
+  }
+
+  function shortestLonDelta(fromDeg, toDeg) {
+    return normalizeLon180(toDeg - fromDeg);
+  }
+
+  function tick(now) {
+    state.rafId = 0;
+    if (!state.isOpen) return;
+
+    var dt = Math.min(0.05, Math.max(0.001, (now - (state.lastFrameTs || now)) / 1000));
+    state.lastFrameTs = now;
+    var reduced = prefersReducedMotion();
+    var keepGoing = false;
+
+    // Playback (+30 min/sec)
+    if (state.isPlaying) {
+      state.timeOffsetMin += dt * 30;
+      if (state.timeOffsetMin > 1440) state.timeOffsetMin = -1440;
+      if (els.slider) els.slider.value = String(Math.round(state.timeOffsetMin));
+      keepGoing = true;
+    }
+
+    // Smooth camera focus tween
+    if (state.mode === 'globe' && state.targetLon !== null && state.targetLat !== null) {
+      var dLon = shortestLonDelta(state.viewLon, state.targetLon);
+      var dLat = state.targetLat - state.viewLat;
+      if (reduced || (Math.abs(dLon) < 0.25 && Math.abs(dLat) < 0.25)) {
+        state.viewLon = state.targetLon;
+        state.viewLat = state.targetLat;
+        state.targetLon = null;
+        state.targetLat = null;
+      } else {
+        var ease = 1 - Math.exp(-8 * dt);
+        state.viewLon = normalizeLon180(state.viewLon + dLon * ease);
+        state.viewLat = clamp(state.viewLat + dLat * ease, -82, 82);
+        keepGoing = true;
+      }
+    }
+
+    if (state.targetZoom !== null) {
+      var dz = state.targetZoom - state.zoom;
+      if (reduced || Math.abs(dz) < 0.005) {
+        state.zoom = state.targetZoom;
+        state.targetZoom = null;
+      } else {
+        state.zoom += dz * (1 - Math.exp(-10 * dt));
+        keepGoing = true;
+      }
+    }
+
+    // Drag inertia
+    if (!state.isDragging && !reduced) {
+      if (state.mode === 'globe') {
+        if (Math.abs(state.velLon) > 0.08 || Math.abs(state.velLat) > 0.08) {
+          state.viewLon = normalizeLon180(state.viewLon + state.velLon * dt);
+          state.viewLat = clamp(state.viewLat + state.velLat * dt, -82, 82);
+          var damp = Math.exp(-5.2 * dt);
+          state.velLon *= damp;
+          state.velLat *= damp;
+          keepGoing = true;
+        } else {
+          state.velLon = 0;
+          state.velLat = 0;
+        }
+      } else {
+        if (Math.abs(state.sysVelYaw) > 0.004 || Math.abs(state.sysVelPitch) > 0.004) {
+          state.sysYaw += state.sysVelYaw * dt;
+          state.sysPitch = clamp(state.sysPitch + state.sysVelPitch * dt, 0.18, 1.15);
+          var sd = Math.exp(-5.2 * dt);
+          state.sysVelYaw *= sd;
+          state.sysVelPitch *= sd;
+          keepGoing = true;
+        } else {
+          state.sysVelYaw = 0;
+          state.sysVelPitch = 0;
+        }
+      }
+    }
+
+    renderFrame(!keepGoing);
+
+    if (keepGoing) {
+      state.rafId = requestAnimationFrame(tick);
+    } else {
+      state.lastFrameTs = 0;
+    }
+  }
+
+  function focusCamera(lonDeg, latDeg) {
+    state.velLon = 0;
+    state.velLat = 0;
+    if (prefersReducedMotion()) {
+      state.viewLon = normalizeLon180(lonDeg);
+      state.viewLat = clamp(latDeg, -82, 82);
+      state.targetLon = null;
+      state.targetLat = null;
+      renderFrame(true);
+    } else {
+      state.targetLon = normalizeLon180(lonDeg);
+      state.targetLat = clamp(latDeg, -82, 82);
+      ensureRaf();
+    }
+  }
+
+  function adjustZoom(factor) {
+    if (state.mode === 'globe') {
+      state.zoom = clamp(state.zoom * factor, ZOOM_MIN, ZOOM_MAX);
+      state.targetZoom = null;
+    } else {
+      state.sysZoom = clamp(state.sysZoom * factor, SYS_ZOOM_MIN, SYS_ZOOM_MAX);
+    }
+    renderFrame(false);
+    scheduleSettleRender();
+  }
+
+  function activePointerIds() {
+    return Object.keys(state.pointers);
+  }
+
+  function trapModalTab(e) {
+    if (!els.modal) return;
+    var focusable = Array.prototype.slice.call(
+      els.modal.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')
+    ).filter(function (el) {
+      return el.offsetParent !== null;
+    });
+    if (!focusable.length) return;
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  function handleKeyDown(e) {
+    if (!state.isOpen) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    } else if (e.key === 'Tab') {
+      trapModalTab(e);
+    }
+  }
+
+  function bindEvents() {
+    els.closeBtn.addEventListener('click', close);
+    els.modal.addEventListener('click', function (e) {
+      if (e.target === els.modal) close();
+    });
+
+    els.globeBtn.addEventListener('click', function () { setMode('globe'); });
+    els.sysBtn.addEventListener('click', function () { setMode('system'); });
+
+    els.focusCityBtn.addEventListener('click', function () {
+      focusCamera(state.city.lon, state.city.lat);
+    });
+    els.focusSunBtn.addEventListener('click', function () {
+      var math = getMath();
+      if (!math) return;
+      var sub = math.getSubsolarPoint(currentSimUtcMs());
+      focusCamera(sub.lonDeg, sub.latDeg);
+    });
+    els.focusNightBtn.addEventListener('click', function () {
+      var math = getMath();
+      if (!math) return;
+      var sub = math.getSubsolarPoint(currentSimUtcMs());
+      focusCamera(normalizeLon180(sub.lonDeg + 180), -sub.latDeg * 0.45);
+    });
+    els.gridToggleBtn.addEventListener('click', function () {
+      state.showGrid = !state.showGrid;
+      els.gridToggleBtn.classList.toggle('is-active', state.showGrid);
+      els.gridToggleBtn.setAttribute('aria-pressed', state.showGrid ? 'true' : 'false');
+      renderFrame(true);
+    });
+    els.zoomInBtn.addEventListener('click', function () { adjustZoom(1.22); });
+    els.zoomOutBtn.addEventListener('click', function () { adjustZoom(0.82); });
+
+    els.playBtn.addEventListener('click', function () {
+      state.isPlaying = !state.isPlaying;
+      syncPlayButton();
+      if (state.isPlaying) {
+        ensureRaf();
+      } else {
+        renderFrame(true);
+      }
+    });
+
+    els.slider.addEventListener('input', function () {
+      setTimeOffsetMin(Number(els.slider.value));
+    });
+
+    els.resetBtn.addEventListener('click', function () {
+      state.isPlaying = false;
+      state.baseNowMs = Date.now();
+      syncPlayButton();
+      setTimeOffsetMin(0);
+    });
+
+    // Pointer drag & 2-finger pinch on canvas
+    var canvas = els.canvas;
+    canvas.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      canvas.setPointerCapture(e.pointerId);
+      state.pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      state.targetLon = null;
+      state.targetLat = null;
+      state.velLon = 0;
+      state.velLat = 0;
+      state.sysVelYaw = 0;
+      state.sysVelPitch = 0;
+
+      var ids = activePointerIds();
+      if (ids.length === 1) {
+        state.isDragging = true;
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+        state.lastDragTs = performance.now();
+        canvas.classList.add('is-dragging');
+      } else if (ids.length === 2) {
+        var p1 = state.pointers[ids[0]];
+        var p2 = state.pointers[ids[1]];
+        state.pinchStartDist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+        state.pinchStartZoom = state.mode === 'globe' ? state.zoom : state.sysZoom;
+      }
+    });
+
+    canvas.addEventListener('pointermove', function (e) {
+      if (!state.pointers[e.pointerId]) return;
+      state.pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = activePointerIds();
+
+      if (ids.length >= 2) {
+        var p1 = state.pointers[ids[0]];
+        var p2 = state.pointers[ids[1]];
+        var dist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+        var nextZoom = state.pinchStartZoom * (dist / state.pinchStartDist);
+        if (state.mode === 'globe') {
+          state.zoom = clamp(nextZoom, ZOOM_MIN, ZOOM_MAX);
+        } else {
+          state.sysZoom = clamp(nextZoom, SYS_ZOOM_MIN, SYS_ZOOM_MAX);
+        }
+        renderFrame(false);
+        return;
+      }
+
+      if (!state.isDragging) return;
+      var dx = e.clientX - state.lastPointerX;
+      var dy = e.clientY - state.lastPointerY;
+      var now = performance.now();
+      var dt = Math.max(0.008, (now - state.lastDragTs) / 1000);
+      state.lastPointerX = e.clientX;
+      state.lastPointerY = e.clientY;
+      state.lastDragTs = now;
+
+      if (state.mode === 'globe') {
+        var sens = 0.28 / Math.max(0.6, state.zoom);
+        var dLon = -dx * sens;
+        var dLat = dy * sens;
+        state.viewLon = normalizeLon180(state.viewLon + dLon);
+        state.viewLat = clamp(state.viewLat + dLat, -82, 82);
+        state.velLon = dLon / dt;
+        state.velLat = dLat / dt;
+      } else {
+        var dYaw = dx * 0.0065;
+        var dPitch = dy * 0.0055;
+        state.sysYaw += dYaw;
+        state.sysPitch = clamp(state.sysPitch + dPitch, 0.18, 1.15);
+        state.sysVelYaw = dYaw / dt;
+        state.sysVelPitch = dPitch / dt;
+      }
+      renderFrame(false);
+    });
+
+    function endPointer(e) {
+      if (state.pointers[e.pointerId]) {
+        delete state.pointers[e.pointerId];
+      }
+      var ids = activePointerIds();
+      if (ids.length === 0) {
+        state.isDragging = false;
+        canvas.classList.remove('is-dragging');
+        if (!prefersReducedMotion() && (
+          (state.mode === 'globe' && (Math.abs(state.velLon) > 4 || Math.abs(state.velLat) > 4)) ||
+          (state.mode === 'system' && (Math.abs(state.sysVelYaw) > 0.08 || Math.abs(state.sysVelPitch) > 0.08))
+        )) {
+          ensureRaf();
+        } else {
+          renderFrame(true);
+        }
+      } else if (ids.length === 1) {
+        var rem = state.pointers[ids[0]];
+        state.lastPointerX = rem.x;
+        state.lastPointerY = rem.y;
+        state.lastDragTs = performance.now();
+      }
+    }
+
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+
+    canvas.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      var factor = e.deltaY < 0 ? 1.12 : 0.89;
+      adjustZoom(factor);
+    }, { passive: false });
+
+    document.addEventListener('keydown', handleKeyDown);
+  }
+
+  function open(ctx) {
+    buildModalDom();
+
+    if (ctx && typeof ctx === 'object') {
+      if (typeof ctx.lat === 'number' && Number.isFinite(ctx.lat)) state.city.lat = ctx.lat;
+      if (typeof ctx.lon === 'number' && Number.isFinite(ctx.lon)) state.city.lon = ctx.lon;
+      if (typeof ctx.cityName === 'string' && ctx.cityName.trim()) state.city.cityName = ctx.cityName.trim();
+      if (typeof ctx.utcOffsetSec === 'number' && Number.isFinite(ctx.utcOffsetSec)) state.city.utcOffsetSec = ctx.utcOffsetSec;
+      state.baseNowMs = (typeof ctx.nowMs === 'number' && Number.isFinite(ctx.nowMs)) ? ctx.nowMs : Date.now();
+    } else {
+      state.baseNowMs = Date.now();
+    }
+
+    var activeEl = document.activeElement;
+    if (!activeEl || activeEl === document.body || activeEl === document.documentElement) {
+      state.lastTrigger = document.getElementById('solar-arc-slot');
+    } else {
+      state.lastTrigger = activeEl;
+    }
+    state.isOpen = true;
+    state.viewLon = normalizeLon180(state.city.lon);
+    state.viewLat = clamp(state.city.lat * 0.62, -65, 65);
+    state.velLon = 0;
+    state.velLat = 0;
+    state.targetLon = null;
+    state.targetLat = null;
+    state.isPlaying = false;
+    state.timeOffsetMin = 0;
+    els.slider.value = '0';
+    syncPlayButton();
+    syncModeButtons();
+
+    els.modal.classList.remove('hidden');
+    document.body.classList.add('astro-modal-open');
+
+    if (typeof ResizeObserver === 'function' && !state.resizeObserver) {
+      state.resizeObserver = new ResizeObserver(function () {
+        if (state.isOpen) renderFrame(true);
+      });
+      state.resizeObserver.observe(els.stage);
+    }
+
+    ensureTexturesLoaded();
+    requestAnimationFrame(function () {
+      if (!state.isOpen) return;
+      renderFrame(true);
+      els.closeBtn.focus();
+    });
+  }
+
+  function close() {
+    if (!state.isOpen || !els.modal) return;
+    state.isOpen = false;
+    state.isPlaying = false;
+    state.isDragging = false;
+    state.pointers = Object.create(null);
+    if (els.canvas) els.canvas.classList.remove('is-dragging');
+    stopRaf();
+    if (state.settleTimer) {
+      clearTimeout(state.settleTimer);
+      state.settleTimer = 0;
+    }
+    syncPlayButton();
+    els.modal.classList.add('hidden');
+    document.body.classList.remove('astro-modal-open');
+
+    var trigger = state.lastTrigger;
+    state.lastTrigger = null;
+    if (!trigger || trigger === document.body || trigger === document.documentElement || !document.contains(trigger)) {
+      trigger = document.getElementById('solar-arc-slot');
+    }
+    if (trigger && document.contains(trigger) && typeof trigger.focus === 'function') {
+      trigger.focus();
+    }
+  }
+
+  function isOpen() {
+    return state.isOpen;
+  }
+
+  function setMode(mode) {
+    var next = mode === 'system' ? 'system' : 'globe';
+    if (state.mode === next) return;
+    state.mode = next;
+    state.velLon = 0;
+    state.velLat = 0;
+    state.sysVelYaw = 0;
+    state.sysVelPitch = 0;
+    syncModeButtons();
+    if (state.isOpen) renderFrame(true);
+  }
+
+  function setTimeOffsetMin(min) {
+    var n = Number(min);
+    if (!Number.isFinite(n)) n = 0;
+    state.timeOffsetMin = clamp(n, -1440, 1440);
+    if (els.slider) els.slider.value = String(Math.round(state.timeOffsetMin));
+    if (state.isOpen) renderFrame(false);
+    scheduleSettleRender();
+  }
+
+  window.SkyCast.AstroMap = {
+    open: open,
+    close: close,
+    isOpen: isOpen,
+    setMode: setMode,
+    setTimeOffsetMin: setTimeOffsetMin
+  };
+})();

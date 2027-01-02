@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.8.3';
+  var APP_VERSION = '1.9.0';
   var FORECAST_DAYS = 6;
   var FALLBACK_LOCATION_NAME = 'Моё местоположение';
 
@@ -1197,13 +1197,17 @@
       if (h.weatherCode === 56 || h.weatherCode === 57 || h.weatherCode === 66 || h.weatherCode === 67) {
         hasFreezing = true;
       }
-      var wetSlot = (isFiniteNum(h.precipProb) && h.precipProb >= 45) || (isFiniteNum(h.precipMm) && h.precipMm >= 0.3);
+      var curCodeIsPrecip = Core_isSnowCode(cur.weatherCode) || Core_isLiquidPrecipCode(cur.weatherCode);
+      var wetSlot = (i === 0 && curCodeIsPrecip) ||
+        Core_isSnowCode(h.weatherCode) ||
+        Core_isLiquidPrecipCode(h.weatherCode) ||
+        (isFiniteNum(h.precipProb) && h.precipProb >= 45) ||
+        (isFiniteNum(h.precipMm) && h.precipMm >= 0.3);
       if (wetSlot) {
         hasPrecipAny = true;
         if (precipSlotIdx === -1) {
           precipSlotIdx = i;
-          var curHasPrecipCode = Core_isSnowCode(cur.weatherCode) || Core_isLiquidPrecipCode(cur.weatherCode);
-          var codeToUse = (i === 0 && curHasPrecipCode) ? cur.weatherCode : h.weatherCode;
+          var codeToUse = (i === 0 && curCodeIsPrecip) ? cur.weatherCode : h.weatherCode;
           isSnow = Core_isSnowCode(codeToUse) || (!Core_isLiquidPrecipCode(codeToUse) && isFiniteNum(h.temp) && h.temp <= 0.5);
           isDrizzle = !isSnow && Core_isDrizzleCode(codeToUse);
         }
@@ -1215,7 +1219,7 @@
       chips.push({ text: nowLabel, tone: 'info' });
       summaryParts.push(
         isSnow
-          ? 'Ожидается снег, одевайтесь теплее.'
+          ? 'Идёт снег — одевайтесь теплее.'
           : (isDrizzle ? 'Идёт морось — пригодится капюшон или зонт.' : 'Идут осадки — пригодится зонт.')
       );
     } else if (precipSlotIdx > 0) {
