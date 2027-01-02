@@ -1,5 +1,11 @@
 # 📜 История изменений (CHANGELOG): SkyCast Weather PWA
 
+## [1.12.1] — 2027-01-02
+### ✨ Улучшения (Astro Map)
+- **Чёткий HiDPI 3D-глобус** (`js/astro-map.js`): в `renderEarthSphere()` учтён `dpr = Math.min(state.dpr || 1, 2)` (`scale = isInteractive ? Math.max(0.62, dpr * 0.45) : dpr`), а лимит буфера `sphereCanvas` увеличен с `900` до `1200` — устранено размытие на Retina/AMOLED экранах.
+- **Текстуры Земли `4096×2048`** (`assets/astro/earth-day.jpg`, `assets/astro/earth-night.jpg`): обновлены дневная и ночная карты NASA (`770.1 KB` и `437.8 KB`).
+- **Кэш Service Worker** (`sw.js`): `CACHE_NAME` поднят до `skycast-static-1.12.1` для мгновенного обновления текстур у пользователей.
+
 ## [1.12.0] — 2027-01-02
 ### ✨ Анимации и визуальная атмосфера
 - **Чистый классификатор погодных эффектов** (`js/core.js`): добавлена функция `Core.getWeatherFxState(cur, dailyToday, lat)`, возвращающая `{ effect, subtype, intensity, windTilt, twilight, aurora }` (поддержка `sunrise`/`sunset` и `sunriseIso`/`sunsetIso`, циклическое окно сумерек `±45 мин` через полночь).

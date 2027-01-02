@@ -1,8 +1,12 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.12.0`
+- **Актуальная версия**: `v1.12.1`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
+
+## ✅ Milestone 4.9.7 — `v1.12.1` (Чёткий HiDPI 3D-глобус + текстуры NASA `4096×2048`)
+- [x] HiDPI `dpr`-масштабирование `renderEarthSphere()` в `js/astro-map.js` (устранено 2.5–3× размытие на Retina/AMOLED экранах) и повышение лимита settled-буфера с `900` до `1200`.
+- [x] Обновлены текстуры Земли `assets/astro/earth-day.jpg` и `assets/astro/earth-night.jpg` до `4096×2048`, кэш SW обновлён до `skycast-static-1.12.1`.
 
 ## ✅ Milestone 4.9.6 — `v1.12.0` (Бесшовные тайл-точные погодные анимации)
 - [x] Чистый классификатор `Core.getWeatherFxState(cur, dailyToday, lat)` (`effect`, `subtype`, `intensity`, `windTilt`, `twilight`, `aurora`).

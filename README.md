@@ -10,7 +10,7 @@
       <img src="https://github.com/thathouroff-create/Weather/actions/workflows/ci.yml/badge.svg" alt="CI Integrity &amp; Parity Gate">
     </a>
     <a href="VERSION">
-      <img src="https://img.shields.io/badge/version-v1.12.0-0284c7" alt="Version v1.12.0">
+      <img src="https://img.shields.io/badge/version-v1.12.1-0284c7" alt="Version v1.12.1">
     </a>
     <a href="tests/weather.test.html">
       <img src="https://img.shields.io/badge/tests-225%2F225-15803d" alt="Tests 225/225">
@@ -23,7 +23,7 @@
   <p>
     <a href="https://thathouroff-create.github.io/Weather/"><strong>Открыть SkyCast онлайн</strong></a>
     ·
-    <a href="CHANGELOG.md">История изменений (v1.12.0)</a>
+    <a href="CHANGELOG.md">История изменений (v1.12.1)</a>
     ·
     <a href="ROADMAP.md">Дорожная карта</a>
     ·
@@ -39,7 +39,7 @@
 
 | Параметр | Значение |
 | :--- | :--- |
-| **Версия** | `v1.12.0` ([`VERSION`](VERSION)) |
+| **Версия** | `v1.12.1` ([`VERSION`](VERSION)) |
 | **Стек** | Vanilla HTML5, CSS3, ES6+ (классические IIFE-модули `window.SkyCast.*`) |
 | **Внешние зависимости / CDN** | **0** — системные шрифты, локальные SVG и собственный `<canvas>` |
 | **API-ключи** | **Не требуются** (Open-Meteo, BigDataCloud, Photon, OpenStreetMap Nominatim) |
@@ -74,7 +74,7 @@
 ### 🪐 Интерактивная астрономическая карта ([`js/astro-map.js`](js/astro-map.js), [`js/astro-math.js`](js/astro-math.js))
 Открывается кликом по мини-сфере Солнца (`#solar-arc-slot`) и **загружается лениво** (изолированные модули `css/astro-map.css`, `js/astro-math.js`, `js/astro-map.js`), не замедляя старт основного экрана и не смешиваясь с логикой прогнозов. Всё работает на чистом Canvas 2D без Three.js и WebGL.
 - **Режим «Глобус»**:
-  - Ортографическая 3D-сфера Земли с билинейной выборкой NASA-текстур (`2048×1024`: **Blue Marble** днём и **Black Marble** с золотыми огнями городов ночью).
+  - Ортографическая 3D-сфера Земли с билинейной выборкой NASA-текстур (`4096×2048`: **Blue Marble** днём и **Black Marble** с золотыми огнями городов ночью).
   - Реальный терминатор день/ночь, атмосферное гало, маркер выбранного города, отключаемая координатная сетка (`Float32Array`) и 3D-сфера приливно-заблокированной Луны (`NASA LRO`, `512×256`, честное ламбертово освещение).
   - Подсолнечная точка на поверхности Земли и процедурное 3D-Солнце (закон потемнения к краю Эддингтона), которое плавно проявляется при отдалении камеры.
   - Бесшовное звёздное небо с параллаксом при вращении.
@@ -108,7 +108,7 @@
   - **Облака, туман и гроза**: непрерывный дрейф облаков (`28s`), живая стелющаяся дымка тумана (`18s`), двойные вспышки молнии при грозе и температурная цветовая аура (`data-temp-band`).
   - **Ночное небо и сумерки**: мерцающие звёзды (`.fx-stars`, два сдвинутых по фазе слоя в ясную ночь), тёплое сияние «золотого часа» (`.fx-twilight` в окне `±45 мин` от восхода/заката с переходом через полночь) и редкое полярное сияние (`.fx-polar-aurora` в ясную морозную ночь на широте `|lat| ≥ 55°`).
   - **Адаптивность и комфорт**: отдельная калибровка прозрачности для тёмной и светлой тем, а при `prefers-reduced-motion: reduce` все непрерывные анимации полностью останавливаются.
-- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.12.0`) кэширует всю статику и до 40 ответов погодных API в `skycast-api-v1` (без двойной перезагрузки при первом визите, с проверкой версии HTML при записи кэша и тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч, с автоматической инвалидацией неполных кэшированных дней).
+- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.12.1`) кэширует всю статику и до 40 ответов погодных API в `skycast-api-v1` (без двойной перезагрузки при первом визите, с проверкой версии HTML при записи кэша и тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч, с автоматической инвалидацией неполных кэшированных дней).
 
 ---
 
@@ -129,8 +129,8 @@
 Weather/
 ├── index.html                  # Семантическая разметка, строгий CSP и PWA-метатеги
 ├── manifest.json               # Web App Manifest, maskable-иконки и shortcuts (#geo, #search)
-├── sw.js                       # Service Worker (APP_VERSION 1.12.0, skycast-api-v1, HTML guard)
-├── VERSION                     # Единый источник SemVer (1.12.0)
+├── sw.js                       # Service Worker (APP_VERSION 1.12.1, skycast-api-v1, HTML guard)
+├── VERSION                     # Единый источник SemVer (1.12.1)
 ├── CHANGELOG.md                # Подробная история релизов
 ├── ROADMAP.md                  # Дорожная карта проекта
 ├── css/
@@ -148,8 +148,8 @@ Weather/
 │   └── astro-map.js            # Ленивый 3D-рендерер Astro Map (Глобус / Система, NASA текстуры)
 ├── assets/
 │   └── astro/
-│       ├── earth-day.jpg       # NASA Blue Marble (дневная текстура Земли 2048×1024)
-│       ├── earth-night.jpg     # NASA Black Marble (огни ночных городов 2048×1024)
+│       ├── earth-day.jpg       # NASA Blue Marble (дневная текстура Земли 4096×2048)
+│       ├── earth-night.jpg     # NASA Black Marble (огни ночных городов 4096×2048)
 │       └── moon.jpg            # NASA LRO Moon (текстура Луны 512×256)
 ├── icons/
 │   ├── icon.svg                # Эталонная векторная иконка

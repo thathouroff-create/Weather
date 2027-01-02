@@ -1,40 +1,23 @@
-# CURRENT_TASK — SkyCast `v1.12.0` (Seamless Weather Animations Upgrade)
-- **Tier**: `M` (Multi-file JS/CSS/HTML/SW/tests feature upgrade + visual screenshot verification)
+# CURRENT_TASK — SkyCast `v1.12.1` (Crisp HiDPI Earth Globe + 4096×2048 NASA Textures)
+- **Tier**: `M` (Astro Map HiDPI DPR fix, 4K NASA texture upgrade, SW/version bump)
 - **Attempt**: `1 / 2`
 - **Status**: `BUILDER_READY`
 
 ## Scope
-1. **Pure FX Classifier in `js/core.js`**:
-   - Add and export `getWeatherFxState(cur, dailyToday, lat)` returning `{ effect, subtype, intensity, windTilt, twilight, aurora }`:
-     - `effect`: existing `getWmoMeta(code, isDay).effect` (`clear` | `cloudy` | `fog` | `rain` | `snow` | `storm`)
-     - `subtype`: `'freezing'` (56, 57, 66, 67), `'hail'` (96, 99), `'drizzle'` (51, 53, 55), or `'default'`
-     - `intensity`: `'light'` (51, 53, 61, 71, 77, 80), `'heavy'` (57, 65, 67, 75, 82, 86, 96, 99), else `'moderate'`
-     - `windTilt`: `'gale'` (`windSpeedMs >= 9` or `windGustsMs >= 13`), `'breeze'` (`windSpeedMs >= 4`), else `'calm'`
-     - `twilight`: `true` when `cur.timeIso` local HH:MM is within `±45 min` of `dailyToday.sunriseIso` or `dailyToday.sunsetIso` (safe `false` on missing/invalid values)
-     - `aurora`: `true` when `!cur.isDay && effect === 'clear' && Number.isFinite(lat) && Math.abs(lat) >= 55 && cur.temp !== null && cur.temp <= 0`
-2. **Apply `data-*` FX Attributes in `js/app.js`**:
-   - In `renderWeather(weather, aqi)`, compute `var fx = Core.getWeatherFxState(cur, weather.daily && weather.daily[0], weather.city && weather.city.lat);` and set on `#main-card` (and `data-twilight` on `body`):
-     - `data-wx-intensity`, `data-wx-subtype`, `data-wind-tilt`, `data-twilight` (`"true"`/`"false"`), `data-aurora` (`"true"`/`"false"`).
-3. **Add New Seamless Layers in `index.html` (`.weather-bg`)**:
-   - Keep existing layers and add `.fx-stars`, `.fx-twilight`, `.fx-wind`, `.fx-ice`, `.fx-polar-aurora` (all `aria-hidden="true"` inside `.weather-bg`).
-4. **Seamless Tile-Exact CSS Loops in `css/app.css`**:
-   - Zero-jump continuous `linear infinite` loops (`translate3d` by EXACT `background-size` tile width/height; NO `alternate` reversal pauses on clouds/fog):
-     - `.fx-clouds`: `inset: 0 -320px 0 0; background-size: 320px 220px; animation: cloudDriftSeamless 28s linear infinite`
-     - `.fx-fog`: `inset: 0 -240px 0 0; background-size: 240px 260px; animation: fogDriftSeamless 18s linear infinite`
-     - `.fx-rain` (`light`/`moderate`/`heavy` speed & opacity) + `breeze`/`gale` diagonal seamless tile (`rainDriftDiag` shifting `(-140px, 180px)` on `140px × 180px` tile)
-     - `.fx-snow` (`light`/`moderate`/`heavy` speed & opacity) + `gale` blizzard diagonal seamless tile (`snowDriftDiag` shifting `(-200px, 200px)` on `200px × 200px` tile)
-     - `.fx-ice` (freezing rain / hail crisp icy diagonal seamless tile `160px × 160px`)
-     - `.fx-wind` (seamless horizontal wind-gust streaks `220px × 140px` on `gale`, subtle on `breeze` with precip/clouds)
-     - `.fx-stars` (night clear sky twinkling stars, two phase-offset static opacity layers — zero jump)
-     - `.fx-twilight` (golden-hour warm glow when `data-twilight="true"`)
-     - `.fx-polar-aurora` (subtle emerald-violet high-latitude frosty night glow when `data-aurora="true"`)
-   - Full **light & dark theme** contrast tuning + `prefers-reduced-motion: reduce` disables new animations too.
-   - Maintain crisp text legibility on `#main-card` (`opacity` kept balanced).
-5. **Unit Tests (`tests/weather.test.html`)**:
-   - Add tests for `Core.getWeatherFxState` covering drizzle/rain/freezing/hail/snow/storm, intensity tiers, windTilt, twilight window (`±45 min`, midnight-safe, null-safe), and aurora trigger.
-6. **Version bump `1.11.0` → `1.12.0`** across `VERSION`, `sw.js`, `index.html`, `js/core.js`, `manifest.json`, `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `docs/SPEC.md`, `tests/weather.test.html`.
+1. **Already Updated Assets on Disk**:
+   - `assets/astro/earth-day.jpg` (`4096×2048`, `q=76`, `770.1 KB`)
+   - `assets/astro/earth-night.jpg` (`4096×2048`, `q=74`, `437.8 KB`)
+2. **HiDPI `dpr` Fix in `js/astro-map.js`**:
+   - In `renderEarthSphere(radiusPx, basis, sunVec, isInteractive, useMini)`:
+     - Currently: `var scale = isInteractive ? 0.62 : 1.0;` (ignores `state.dpr`, causing 2.5–3× upscale blur on Retina/AMOLED phones even at normal zoom!).
+     - Fix: `var dpr = Math.min(state.dpr || 1, 2); var scale = isInteractive ? Math.max(0.62, dpr * 0.45) : dpr;`
+     - Raise settled `sphereCanvas` cap from `900` → **`1200`** so deep zoom on Europe/Africa stays crisp on Retina phones & desktop: `d = Math.max(96, Math.min(1200, Math.round(radiusPx * 2 * scale)));`
+     - Update the nearby comment (`2048×1024` → `4096×2048`).
+3. **Cache-busting & Version Bump `1.12.0` → `1.12.1`**:
+   - Bump `1.12.0` → `1.12.1` across `VERSION`, `sw.js`, `index.html`, `js/core.js`, `manifest.json`, `README.md` (including `2048×1024` → `4096×2048`), `ROADMAP.md`, `CHANGELOG.md`, `docs/SPEC.md`, `tests/weather.test.html`.
+   - Ensure `sw.js` bumps `CACHE_NAME` to `skycast-static-1.12.1` so users receive the new `4096×2048` textures immediately (and check if `DAY_TEX_URL` / `NIGHT_TEX_URL` should match `sw.js` exact URL — keep them matching so SW precache hits cleanly!).
 
 ## Hard Invariants
-- Strict CSP (`script-src 'self'`, `style-src 'self'`, `img-src 'self' data:`): 0 inline `style=`, 0 JS `.style.*`, 0 `innerHTML`.
-- Existing Astro Map (`js/astro-map.js`, `js/astro-math.js`, `css/astro-map.css`) untouched.
-- Mobile hero & dark-theme default preserved.
+- Strict CSP: 0 inline `style=`, 0 JS `.style.*`, 0 `innerHTML`.
+- All `225+` tests passing, `0` blockers, `0` warnings.
+- Existing weather animations, dark-theme default, and Astro Map UX preserved.

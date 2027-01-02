@@ -1125,9 +1125,9 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.12.0 and footer displays v1.12.0',
-            Core.APP_VERSION === '1.12.0' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.12.0') !== -1)
+          assert('Core.APP_VERSION === 1.12.1 and footer displays v1.12.1',
+            Core.APP_VERSION === '1.12.1' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.12.1') !== -1)
           );
 
           assert('CSP excludes RainViewer & OSM tile hosts (img-src self data:)',
@@ -1277,14 +1277,14 @@
           var appCssIdx = -1;
           headNodes.forEach(function (n, idx) {
             var ref = n.getAttribute('src') || n.getAttribute('href') || '';
-            if (ref.indexOf('js/theme-init.js?v=1.12.0') !== -1) themeInitIdx = idx;
-            if (ref.indexOf('css/app.css?v=1.12.0') !== -1) appCssIdx = idx;
+            if (ref.indexOf('js/theme-init.js?v=1.12.1') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.12.1') !== -1) appCssIdx = idx;
           });
-          var expectedScripts = ['js/core.js?v=1.12.0', 'js/icons.js?v=1.12.0', 'js/storage.js?v=1.12.0', 'js/api.js?v=1.12.0', 'js/chart.js?v=1.12.0', 'js/app.js?v=1.12.0'];
+          var expectedScripts = ['js/core.js?v=1.12.1', 'js/icons.js?v=1.12.1', 'js/storage.js?v=1.12.1', 'js/api.js?v=1.12.1', 'js/chart.js?v=1.12.1', 'js/app.js?v=1.12.1'];
           var allV180Scripts = expectedScripts.every(function (s) {
             return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
           });
-          assert('AC-1 index.html loads js/theme-init.js?v=1.12.0 before css/app.css?v=1.12.0 and all ?v=1.12.0 scripts',
+          assert('AC-1 index.html loads js/theme-init.js?v=1.12.1 before css/app.css?v=1.12.1 and all ?v=1.12.1 scripts',
             themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV180Scripts,
             themeInitIdx + '<' + appCssIdx + ' scripts=' + allV180Scripts
           );
@@ -1712,22 +1712,22 @@
             'wrap=' + footerLineWrap + ' tops=' + fLinks.map(function (a) { return Math.round(a.getBoundingClientRect().top); }).join(',')
           );
 
-          // 13f. AC-6: manifest.json description contains v1.12.0 and #install-modal-ver displays v1.12.0
+          // 13f. AC-6: manifest.json description contains v1.12.1 and #install-modal-ver displays v1.12.1
           var installVerEl = doc.getElementById('install-modal-ver');
-          assert('v1.12.0 AC-6 #install-modal-ver displays v1.12.0',
-            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.12.0'),
+          assert('v1.12.1 AC-6 #install-modal-ver displays v1.12.1',
+            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.12.1'),
             installVerEl ? installVerEl.textContent : 'missing'
           );
           asyncTasks.push(
             fetch('../manifest.json')
               .then(function (r) { return r.json(); })
               .then(function (man) {
-                assert('v1.12.0 AC-6 manifest.json description contains v1.12.0',
-                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.12.0') !== -1),
+                assert('v1.12.1 AC-6 manifest.json description contains v1.12.1',
+                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.12.1') !== -1),
                   man && man.description
                 );
               })
-              .catch(function (e) { assert('v1.12.0 AC-6 manifest.json fetchable', false, e.message); })
+              .catch(function (e) { assert('v1.12.1 AC-6 manifest.json fetchable', false, e.message); })
           );
 
           // ---- 14. v1.7.2 User Feedback Fixes Tests ----

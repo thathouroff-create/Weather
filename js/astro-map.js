@@ -775,14 +775,15 @@
   }
 
   function renderEarthSphere(radiusPx, basis, sunVec, isInteractive, useMini) {
-    var scale = isInteractive ? 0.62 : 1.0;
+    var dpr = Math.min(state.dpr || 1, 2);
+    var scale = isInteractive ? Math.max(0.62, dpr * 0.45) : dpr;
     var d;
     var targetCanvas;
     var targetCtx;
     var img;
 
     if (useMini) {
-      d = Math.max(40, Math.min(144, Math.round(radiusPx * 2 * Math.min(state.dpr || 1, 2))));
+      d = Math.max(40, Math.min(144, Math.round(radiusPx * 2 * dpr)));
       if (!state.miniCanvas) {
         state.miniCanvas = document.createElement('canvas');
         state.miniCtx = state.miniCanvas.getContext('2d');
@@ -796,9 +797,9 @@
       targetCanvas = state.miniCanvas;
       targetCtx = state.miniCtx;
       img = state.miniImgData;
-    // Cap at 900px when settled for crisp 2048×1024 texture detail on Retina phones & desktop
+    // Cap at 1200px when settled for crisp 4096×2048 texture detail on Retina phones & desktop
     } else {
-      d = Math.max(96, Math.min(900, Math.round(radiusPx * 2 * scale)));
+      d = Math.max(96, Math.min(1200, Math.round(radiusPx * 2 * scale)));
       if (!state.sphereCanvas) {
         state.sphereCanvas = document.createElement('canvas');
         state.sphereCtx = state.sphereCanvas.getContext('2d');
