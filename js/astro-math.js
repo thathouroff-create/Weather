@@ -193,27 +193,31 @@
     var seasonShortRu;
 
     if (sunLon < 90) {
-      seasonLabelRu = 'После весеннего равноденствия';
-      seasonShortRu = 'Весна · после 20 мар';
+      seasonLabelRu = 'Астрономическая весна (с 20 мар)';
+      seasonShortRu = 'Весна (с 20 мар)';
     } else if (sunLon < 180) {
-      seasonLabelRu = 'После летнего солнцестояния';
-      seasonShortRu = 'Лето · после 21 июн';
+      seasonLabelRu = 'Астрономическое лето (с 21 июн)';
+      seasonShortRu = 'Лето (с 21 июн)';
     } else if (sunLon < 270) {
-      seasonLabelRu = 'После осеннего равноденствия';
-      seasonShortRu = 'Осень · после 22 сен';
+      seasonLabelRu = 'Астрономическая осень (с 22 сен)';
+      seasonShortRu = 'Осень (с 22 сен)';
     } else {
-      seasonLabelRu = 'После зимнего солнцестояния';
-      seasonShortRu = 'Зима · после 21 дек';
+      seasonLabelRu = 'Астрономическая зима (с 21 дек)';
+      seasonShortRu = 'Зима (с 21 дек)';
     }
 
     var distAu = Math.round(eph.distAu * 1000) / 1000;
     var perihelionNote;
+    var perihelionShortRu;
     if (eph.distAu <= 0.986) {
       perihelionNote = 'Вблизи перигелия (' + distAu + ' а.е.)';
+      perihelionShortRu = 'перигелий (' + distAu + ' а.е.)';
     } else if (eph.distAu >= 1.014) {
       perihelionNote = 'Вблизи афелия (' + distAu + ' а.е.)';
+      perihelionShortRu = 'афелий (' + distAu + ' а.е.)';
     } else {
       perihelionNote = distAu + ' а.е. от Солнца';
+      perihelionShortRu = distAu + ' а.е.';
     }
 
     return {
@@ -222,7 +226,8 @@
       axialTiltDeg: AXIAL_TILT_DEG,
       seasonLabelRu: seasonLabelRu,
       seasonShortRu: seasonShortRu,
-      perihelionNote: perihelionNote
+      perihelionNote: perihelionNote,
+      perihelionShortRu: perihelionShortRu
     };
   }
 

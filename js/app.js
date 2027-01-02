@@ -751,7 +751,40 @@
       var sig = targetTimeIso + '|' + sunInfo.polarState + '|' + (isScrubbed ? '1' : '0');
       if (sig !== state.lastSolarSig || !solarSlot.firstChild) {
         state.lastSolarSig = sig;
-        solarSlot.replaceChildren(Icons.createSolarArc(sunInfo));
+        var svgNs = 'http://www.w3.org/2000/svg';
+        var expandBadge = document.createElement('span');
+        expandBadge.className = 'solar-arc-expand';
+        expandBadge.setAttribute('aria-hidden', 'true');
+        var expandSvg = document.createElementNS(svgNs, 'svg');
+        expandSvg.setAttribute('width', '11');
+        expandSvg.setAttribute('height', '11');
+        expandSvg.setAttribute('viewBox', '0 0 24 24');
+        expandSvg.setAttribute('fill', 'none');
+        expandSvg.setAttribute('stroke', 'currentColor');
+        expandSvg.setAttribute('stroke-width', '2.4');
+        expandSvg.setAttribute('stroke-linecap', 'round');
+        expandSvg.setAttribute('stroke-linejoin', 'round');
+        expandSvg.setAttribute('aria-hidden', 'true');
+        var p1 = document.createElementNS(svgNs, 'polyline');
+        p1.setAttribute('points', '15 3 21 3 21 9');
+        var p2 = document.createElementNS(svgNs, 'polyline');
+        p2.setAttribute('points', '9 21 3 21 3 15');
+        var l1 = document.createElementNS(svgNs, 'line');
+        l1.setAttribute('x1', '21');
+        l1.setAttribute('y1', '3');
+        l1.setAttribute('x2', '14');
+        l1.setAttribute('y2', '10');
+        var l2 = document.createElementNS(svgNs, 'line');
+        l2.setAttribute('x1', '3');
+        l2.setAttribute('y1', '21');
+        l2.setAttribute('x2', '10');
+        l2.setAttribute('y2', '14');
+        expandSvg.appendChild(p1);
+        expandSvg.appendChild(p2);
+        expandSvg.appendChild(l1);
+        expandSvg.appendChild(l2);
+        expandBadge.appendChild(expandSvg);
+        solarSlot.replaceChildren(Icons.createSolarArc(sunInfo), expandBadge);
       }
       var tipParts = [];
       if (typeof sunInfo.altitudeDeg === 'number' && Number.isFinite(sunInfo.altitudeDeg)) {

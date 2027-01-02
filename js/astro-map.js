@@ -78,6 +78,12 @@
     sphereImgData: null,
     sphereSize: 0,
 
+    // Offscreen mini Earth renderer for System mode
+    miniCanvas: null,
+    miniCtx: null,
+    miniImgData: null,
+    miniSize: 0,
+
     // Deterministic stars
     stars: null
   };
@@ -708,22 +714,45 @@
     return [18, 62, 128];
   }
 
-  function renderEarthSphere(radiusPx, basis, sunVec, isInteractive) {
+  function renderEarthSphere(radiusPx, basis, sunVec, isInteractive, useMini) {
     var scale = isInteractive ? 0.62 : 1.0;
-    var d = Math.max(96, Math.min(540, Math.round(radiusPx * 2 * scale)));
+    var d;
+    var targetCanvas;
+    var targetCtx;
+    var img;
 
-    if (!state.sphereCanvas) {
-      state.sphereCanvas = document.createElement('canvas');
-      state.sphereCtx = state.sphereCanvas.getContext('2d');
-    }
-    if (state.sphereSize !== d || !state.sphereImgData) {
-      state.sphereSize = d;
-      state.sphereCanvas.width = d;
-      state.sphereCanvas.height = d;
-      state.sphereImgData = state.sphereCtx.createImageData(d, d);
+    if (useMini) {
+      d = Math.max(40, Math.min(144, Math.round(radiusPx * 2 * Math.min(state.dpr || 1, 2))));
+      if (!state.miniCanvas) {
+        state.miniCanvas = document.createElement('canvas');
+        state.miniCtx = state.miniCanvas.getContext('2d');
+      }
+      if (state.miniSize !== d || !state.miniImgData) {
+        state.miniSize = d;
+        state.miniCanvas.width = d;
+        state.miniCanvas.height = d;
+        state.miniImgData = state.miniCtx.createImageData(d, d);
+      }
+      targetCanvas = state.miniCanvas;
+      targetCtx = state.miniCtx;
+      img = state.miniImgData;
+    } else {
+      d = Math.max(96, Math.min(540, Math.round(radiusPx * 2 * scale)));
+      if (!state.sphereCanvas) {
+        state.sphereCanvas = document.createElement('canvas');
+        state.sphereCtx = state.sphereCanvas.getContext('2d');
+      }
+      if (state.sphereSize !== d || !state.sphereImgData) {
+        state.sphereSize = d;
+        state.sphereCanvas.width = d;
+        state.sphereCanvas.height = d;
+        state.sphereImgData = state.sphereCtx.createImageData(d, d);
+      }
+      targetCanvas = state.sphereCanvas;
+      targetCtx = state.sphereCtx;
+      img = state.sphereImgData;
     }
 
-    var img = state.sphereImgData;
     var out = img.data;
     var half = d * 0.5;
     var invR = 1 / half;
@@ -737,15 +766,21 @@
     var nightTex = state.nightTex;
     var dayW = dayTex ? dayTex.width : 0;
     var dayH = dayTex ? dayTex.height : 0;
+    var dayHm1 = dayH - 1;
     var dayD = dayTex ? dayTex.data : null;
     var nightW = nightTex ? nightTex.width : 0;
     var nightH = nightTex ? nightTex.height : 0;
+    var nightHm1 = nightH - 1;
     var nightD = nightTex ? nightTex.data : null;
 
     var pi = Math.PI;
     var halfPi = Math.PI * 0.5;
     var invTwoPi = 1 / (Math.PI * 2);
     var invPi = 1 / Math.PI;
+
+    // Pre-declared scalar locals for zero-allocation bilinear sampling
+    var gx, gy, ix0, iy0, ix1, iy1, fxT, fyT, omFx, omFy, w00, w10, w01, w11;
+    var row0, row1, i00, i10, i01, i11;
 
     for (var py = 0; py < d; py++) {
       var ny = (half - py - 0.5) * invR;
@@ -780,14 +815,35 @@
 
         var dr, dg, db;
         if (dayD) {
-          var tx = (u * dayW) | 0;
-          var ty = (v * dayH) | 0;
-          if (tx >= dayW) tx = dayW - 1;
-          if (ty >= dayH) ty = dayH - 1;
-          var ti = (ty * dayW + tx) * 4;
-          dr = dayD[ti];
-          dg = dayD[ti + 1];
-          db = dayD[ti + 2];
+          gx = u * dayW - 0.5;
+          gy = v * dayH - 0.5;
+          if (gy < 0) gy = 0;
+          else if (gy > dayHm1) gy = dayHm1;
+          ix0 = Math.floor(gx);
+          iy0 = gy | 0;
+          fxT = gx - ix0;
+          fyT = gy - iy0;
+          if (ix0 < 0) ix0 += dayW;
+          else if (ix0 >= dayW) ix0 -= dayW;
+          ix1 = ix0 + 1;
+          if (ix1 >= dayW) ix1 = 0;
+          iy1 = iy0 + 1;
+          if (iy1 > dayHm1) iy1 = dayHm1;
+          omFx = 1 - fxT;
+          omFy = 1 - fyT;
+          w00 = omFx * omFy;
+          w10 = fxT * omFy;
+          w01 = omFx * fyT;
+          w11 = fxT * fyT;
+          row0 = iy0 * dayW;
+          row1 = iy1 * dayW;
+          i00 = (row0 + ix0) * 4;
+          i10 = (row0 + ix1) * 4;
+          i01 = (row1 + ix0) * 4;
+          i11 = (row1 + ix1) * 4;
+          dr = dayD[i00] * w00 + dayD[i10] * w10 + dayD[i01] * w01 + dayD[i11] * w11;
+          dg = dayD[i00 + 1] * w00 + dayD[i10 + 1] * w10 + dayD[i01 + 1] * w01 + dayD[i11 + 1] * w11;
+          db = dayD[i00 + 2] * w00 + dayD[i10 + 2] * w10 + dayD[i01 + 2] * w01 + dayD[i11 + 2] * w11;
         } else {
           var fb = proceduralLandColor(latRad * RAD, lonRad * RAD);
           dr = fb[0];
@@ -797,14 +853,35 @@
 
         var nr, ng, nb;
         if (nightD) {
-          var ntx = (u * nightW) | 0;
-          var nty = (v * nightH) | 0;
-          if (ntx >= nightW) ntx = nightW - 1;
-          if (nty >= nightH) nty = nightH - 1;
-          var nti = (nty * nightW + ntx) * 4;
-          nr = nightD[nti];
-          ng = nightD[nti + 1];
-          nb = nightD[nti + 2];
+          gx = u * nightW - 0.5;
+          gy = v * nightH - 0.5;
+          if (gy < 0) gy = 0;
+          else if (gy > nightHm1) gy = nightHm1;
+          ix0 = Math.floor(gx);
+          iy0 = gy | 0;
+          fxT = gx - ix0;
+          fyT = gy - iy0;
+          if (ix0 < 0) ix0 += nightW;
+          else if (ix0 >= nightW) ix0 -= nightW;
+          ix1 = ix0 + 1;
+          if (ix1 >= nightW) ix1 = 0;
+          iy1 = iy0 + 1;
+          if (iy1 > nightHm1) iy1 = nightHm1;
+          omFx = 1 - fxT;
+          omFy = 1 - fyT;
+          w00 = omFx * omFy;
+          w10 = fxT * omFy;
+          w01 = omFx * fyT;
+          w11 = fxT * fyT;
+          row0 = iy0 * nightW;
+          row1 = iy1 * nightW;
+          i00 = (row0 + ix0) * 4;
+          i10 = (row0 + ix1) * 4;
+          i01 = (row1 + ix0) * 4;
+          i11 = (row1 + ix1) * 4;
+          nr = nightD[i00] * w00 + nightD[i10] * w10 + nightD[i01] * w01 + nightD[i11] * w11;
+          ng = nightD[i00 + 1] * w00 + nightD[i10 + 1] * w10 + nightD[i01 + 1] * w01 + nightD[i11 + 1] * w11;
+          nb = nightD[i00 + 2] * w00 + nightD[i10 + 2] * w10 + nightD[i01 + 2] * w01 + nightD[i11 + 2] * w11;
         } else {
           nr = dr * 0.12;
           ng = dg * 0.14;
@@ -889,8 +966,8 @@
       }
     }
 
-    state.sphereCtx.putImageData(img, 0, 0);
-    return state.sphereCanvas;
+    targetCtx.putImageData(img, 0, 0);
+    return targetCanvas;
   }
 
   function drawGridOverlay(ctx, cx, cy, r, basis) {
@@ -1183,7 +1260,7 @@
     }
   }
 
-  function renderSystemMode(ctx, w, h, simMs, sublunar, orbit) {
+  function renderSystemMode(ctx, w, h, simMs, subsolar, sublunar, orbit) {
     drawStarfield(ctx, w, h, -state.sysYaw * 48, state.sysPitch * 36);
 
     var cx = w * 0.5;
@@ -1264,7 +1341,7 @@
     }
 
     function drawEarthSystem() {
-      var earthR = clamp(scale * 0.088, 11, 21);
+      var earthR = clamp(scale * 0.115, 16, 30);
 
       // Sun-Earth vector line
       ctx.save();
@@ -1277,7 +1354,7 @@
       ctx.restore();
 
       // Lunar orbit around Earth
-      var moonOrbitR = earthR * 2.35;
+      var moonOrbitR = earthR * 2.05;
       ctx.save();
       ctx.beginPath();
       ctx.ellipse(earthPos.x, earthPos.y, moonOrbitR, moonOrbitR * Math.sin(tilt), 0, 0, TWO_PI);
@@ -1291,77 +1368,163 @@
       var mx = earthPos.x + Math.cos(moonAng) * moonOrbitR;
       var my = earthPos.y + Math.sin(moonAng) * moonOrbitR * Math.sin(tilt);
 
-      // Earth disc lit toward the Sun
-      var sunDirX = cx - earthPos.x;
-      var sunDirY = cy - earthPos.y;
-      var litAng = Math.atan2(sunDirY, sunDirX);
+      // 3D heliocentric camera basis (X=22 Sep, Z=21 Dec, Y=ecliptic north)
+      var sinYaw = Math.sin(state.sysYaw);
+      var cosYaw = Math.cos(state.sysYaw);
+      var sinTilt = Math.sin(tilt);
+      var cosTilt = Math.cos(tilt);
+
+      var camRx = cosYaw, camRy = 0, camRz = sinYaw;
+      var camUx = sinYaw * sinTilt, camUy = cosTilt, camUz = -cosYaw * sinTilt;
+      var camFx = -sinYaw * cosTilt, camFy = sinTilt, camFz = cosYaw * cosTilt;
+
+      // Polar-Star-fixed Earth north-pole axis in ecliptic coords (tilted 23.439 deg toward June solstice sun dir +Z)
+      var obliq = orbit.axialTiltDeg * DEG;
+      var zbx = 0;
+      var zby = Math.cos(obliq);
+      var zbz = Math.sin(obliq);
+
+      // Real 3D unit vector from Earth toward the Sun
+      var sunEx = -Math.cos(orbit.earthOrbitAngleRad);
+      var sunEy = 0;
+      var sunEz = -Math.sin(orbit.earthOrbitAngleRad);
+
+      // Project axis into screen space (screenRight, screenUp, depth toward viewer)
+      var axRx = zbx * camRx + zby * camRy + zbz * camRz;
+      var axUy = zbx * camUx + zby * camUy + zbz * camUz;
+      var axFz = zbx * camFx + zby * camFy + zbz * camFz;
+      var axLen = earthR * 1.52;
+      var axScreenX = axRx * axLen;
+      var axScreenY = -axUy * axLen;
 
       ctx.save();
       ctx.translate(earthPos.x, earthPos.y);
 
       // Atmospheric halo
-      var halo = ctx.createRadialGradient(0, 0, earthR * 0.85, 0, 0, earthR * 1.45);
+      var halo = ctx.createRadialGradient(0, 0, earthR * 0.85, 0, 0, earthR * 1.42);
       halo.addColorStop(0, 'rgba(56, 189, 248, 0.36)');
       halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(0, 0, earthR * 1.45, 0, TWO_PI);
+      ctx.arc(0, 0, earthR * 1.42, 0, TWO_PI);
       ctx.fill();
 
-      // Dark night hemisphere
-      ctx.fillStyle = '#0f172a';
+      // Back half of fixed 3D polar axis rod (behind globe)
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.62)';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(0, 0, earthR, 0, TWO_PI);
-      ctx.fill();
-
-      // Lit blue-green day hemisphere facing Sun
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(0, 0, earthR, 0, TWO_PI);
-      ctx.clip();
-      ctx.rotate(litAng);
-      var eg = ctx.createLinearGradient(earthR, 0, -earthR * 0.2, 0);
-      eg.addColorStop(0, '#38bdf8');
-      eg.addColorStop(0.55, '#0284c7');
-      eg.addColorStop(1, '#10b981');
-      ctx.fillStyle = eg;
-      ctx.beginPath();
-      ctx.arc(0, 0, earthR, -Math.PI * 0.5, Math.PI * 0.5, false);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      // 23.44° axial tilt rod
-      var tiltRad = orbit.axialTiltDeg * DEG;
-      var axLen = earthR * 1.55;
-      var axX = Math.sin(tiltRad) * axLen;
-      var axY = -Math.cos(tiltRad) * axLen;
-      ctx.strokeStyle = 'rgba(248, 250, 252, 0.86)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-axX, -axY);
-      ctx.lineTo(axX, axY);
+      if (axFz >= 0) {
+        ctx.moveTo(-axScreenX, -axScreenY);
+        ctx.lineTo(0, 0);
+      } else {
+        ctx.moveTo(axScreenX, axScreenY);
+        ctx.lineTo(0, 0);
+      }
       ctx.stroke();
 
-      ctx.fillStyle = '#bae6fd';
-      ctx.beginPath();
-      ctx.arc(axX, axY, 2.3, 0, TWO_PI);
-      ctx.fill();
+      // Real 3D textured Earth globe using Earth body frame aligned with subsolar longitude
+      if (state.dayTex) {
+        var sDotZ = sunEx * zbx + sunEy * zby + sunEz * zbz;
+        var seqX = sunEx - sDotZ * zbx;
+        var seqY = sunEy - sDotZ * zby;
+        var seqZ = sunEz - sDotZ * zbz;
+        var seqLen = Math.hypot(seqX, seqY, seqZ) || 1;
+        seqX /= seqLen;
+        seqY /= seqLen;
+        seqZ /= seqLen;
 
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.6)';
+        // East on equator: E_eq = Z_body x S_eq
+        var eeqX = zby * seqZ - zbz * seqY;
+        var eeqY = zbz * seqX - zbx * seqZ;
+        var eeqZ = zbx * seqY - zby * seqX;
+
+        var lonS = subsolar.lonDeg * DEG;
+        var cLon = Math.cos(lonS);
+        var sLon = Math.sin(lonS);
+
+        // Body X (lon 0) and Y (lon 90E)
+        var xbx = cLon * seqX - sLon * eeqX;
+        var xby = cLon * seqY - sLon * eeqY;
+        var xbz = cLon * seqZ - sLon * eeqZ;
+        var ybx = sLon * seqX + cLon * eeqX;
+        var yby = sLon * seqY + cLon * eeqY;
+        var ybz = sLon * seqZ + cLon * eeqZ;
+
+        var sysBasis = {
+          rx: camRx * xbx + camRy * xby + camRz * xbz,
+          ry: camRx * ybx + camRy * yby + camRz * ybz,
+          rz: camRx * zbx + camRy * zby + camRz * zbz,
+          ux: camUx * xbx + camUy * xby + camUz * xbz,
+          uy: camUx * ybx + camUy * yby + camUz * ybz,
+          uz: camUx * zbx + camUy * zby + camUz * zbz,
+          fx: camFx * xbx + camFy * xby + camFz * xbz,
+          fy: camFx * ybx + camFy * yby + camFz * ybz,
+          fz: camFx * zbx + camFy * zby + camFz * zbz
+        };
+        var sysSunVec = latLonToVec(subsolar.latDeg, subsolar.lonDeg);
+        var miniSphere = renderEarthSphere(earthR, sysBasis, sysSunVec, false, true);
+        ctx.drawImage(miniSphere, -earthR, -earthR, earthR * 2, earthR * 2);
+      } else {
+        // Fallback 3D shaded sphere while NASA textures load/offline
+        var sunDirX = cx - earthPos.x;
+        var sunDirY = cy - earthPos.y;
+        var litAng = Math.atan2(sunDirY, sunDirX);
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(0, 0, earthR, 0, TWO_PI);
+        ctx.fill();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, earthR, 0, TWO_PI);
+        ctx.clip();
+        ctx.rotate(litAng);
+        var eg = ctx.createLinearGradient(earthR, 0, -earthR * 0.2, 0);
+        eg.addColorStop(0, '#38bdf8');
+        eg.addColorStop(0.55, '#0284c7');
+        eg.addColorStop(1, '#10b981');
+        ctx.fillStyle = eg;
+        ctx.beginPath();
+        ctx.arc(0, 0, earthR, -Math.PI * 0.5, Math.PI * 0.5, false);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Subtle globe rim
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.5)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(0, 0, earthR, 0, TWO_PI);
       ctx.stroke();
 
+      // Front half of fixed 3D polar axis rod (in front of globe)
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.9)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      if (axFz >= 0) {
+        ctx.moveTo(0, 0);
+        ctx.lineTo(axScreenX, axScreenY);
+      } else {
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-axScreenX, -axScreenY);
+      }
+      ctx.stroke();
+
+      // North Pole marker dot
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.arc(axScreenX, axScreenY, 2.5, 0, TWO_PI);
+      ctx.fill();
+
       ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.fillStyle = '#e2e8f0';
       ctx.textAlign = 'center';
-      ctx.fillText('Земля · 23.44°', 0, earthR + 28);
+      ctx.fillText('Земля · 23.44°', 0, earthR + 24);
       ctx.restore();
 
       // Moon disc
-      drawMoonDisc(ctx, mx, my, clamp(earthR * 0.28, 4, 6.5), sublunar.phaseFrac, cx - mx, cy - my);
+      drawMoonDisc(ctx, mx, my, clamp(earthR * 0.24, 4.5, 7), sublunar.phaseFrac, cx - mx, cy - my);
     }
 
     // Painter's depth order
@@ -1378,7 +1541,7 @@
     ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.textAlign = 'center';
     var badgeText = w < 480
-      ? ((orbit.seasonShortRu || orbit.seasonLabelRu) + ' · ' + orbit.perihelionNote.replace('Вблизи ', '').replace(' от Солнца', ''))
+      ? ((orbit.seasonShortRu || orbit.seasonLabelRu) + ' · ' + (orbit.perihelionShortRu || orbit.perihelionNote))
       : (orbit.seasonLabelRu + ' · ' + orbit.perihelionNote);
     var btw = ctx.measureText(badgeText).width;
     var maxPillW = w - 20;
@@ -1431,7 +1594,7 @@
     if (state.mode === 'globe') {
       renderGlobeMode(ctx, w, h, simMs, subsolar, sublunar, isInteractive);
     } else {
-      renderSystemMode(ctx, w, h, simMs, sublunar, orbit);
+      renderSystemMode(ctx, w, h, simMs, subsolar, sublunar, orbit);
     }
   }
 

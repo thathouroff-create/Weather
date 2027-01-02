@@ -1,8 +1,14 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.9.0`
+- **Актуальная версия**: `v1.9.1`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
+
+## ✅ Milestone 4.9.1 — `v1.9.1` (Реалистичный 3D-глобус в «Системе», 2048×1024, SVG-значок)
+- [x] Центрированный SVG-значок `.solar-arc-expand` вместо `⤢`.
+- [x] Билинейная фильтрация текстур `2048×1024` в `js/astro-map.js`.
+- [x] Реальный 3D-глобус Земли с материками и фиксированной к Полярной звезде осью `23.439°` в режиме «Система».
+- [x] Понятные русские подписи сезонов и `perihelionShortRu`.
 
 ## ✅ Milestone 4.9.0 — `v1.9.0` (Интерактивная астрономическая карта + фикс `buildWeatherBriefing`)
 - [x] Лениво загружаемые `js/astro-math.js`, `js/astro-map.js`, `css/astro-map.css` и локальные текстуры NASA (`assets/astro/earth-day.jpg`, `earth-night.jpg`).
