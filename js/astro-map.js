@@ -1034,53 +1034,79 @@
     ctx.restore();
   }
 
-  function drawMoonDisc(ctx, mx, my, mr, phaseFrac, sunDirX, sunDirY) {
+  function drawMoonDisc3D(ctx, mx, my, mr, lightCamX, lightCamY, lightCamZ) {
+    var rad = Math.max(4, Math.round(mr));
+    var lLen = Math.hypot(lightCamX, lightCamY, lightCamZ) || 1;
+    var lx = lightCamX / lLen;
+    var ly = lightCamY / lLen;
+    var lz = lightCamZ / lLen;
+
     ctx.save();
     ctx.translate(mx, my);
 
     // Subtle moonlight halo
-    var halo = ctx.createRadialGradient(0, 0, mr * 0.8, 0, 0, mr * 2.2);
-    halo.addColorStop(0, 'rgba(226, 232, 240, 0.24)');
+    var halo = ctx.createRadialGradient(0, 0, rad * 0.8, 0, 0, rad * 2.1);
+    halo.addColorStop(0, 'rgba(226, 232, 240, 0.22)');
     halo.addColorStop(1, 'rgba(226, 232, 240, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(0, 0, mr * 2.2, 0, TWO_PI);
+    ctx.arc(0, 0, rad * 2.1, 0, TWO_PI);
     ctx.fill();
 
-    // Base dark disc
-    ctx.fillStyle = '#1e293b';
-    ctx.beginPath();
-    ctx.arc(0, 0, mr, 0, TWO_PI);
-    ctx.fill();
+    // True 3D Lambert-lit Moon sphere using reused offscreen canvas (zero jumps, zero 180° flips)
+    var d = Math.max(16, Math.min(64, Math.round(rad * 2 * Math.min(2, state.dpr || 1))));
+    if (!state.moonCanvas) {
+      state.moonCanvas = document.createElement('canvas');
+      state.moonCtx = state.moonCanvas.getContext('2d');
+    }
+    if (state.moonSize !== d || !state.moonImgData) {
+      state.moonSize = d;
+      state.moonCanvas.width = d;
+      state.moonCanvas.height = d;
+      state.moonImgData = state.moonCtx.createImageData(d, d);
+    }
 
-    // Accurate phase shadow rotated toward Sun direction
-    var ang = Math.atan2(sunDirY, sunDirX);
-    var lit = Math.cos(phaseFrac * TWO_PI);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(0, 0, mr, 0, TWO_PI);
-    ctx.clip();
-    ctx.rotate(ang);
+    var img = state.moonImgData;
+    var out = img.data;
+    var half = d * 0.5;
+    var invR = 1 / half;
 
-    ctx.fillStyle = '#e2e8f0';
-    // Lit half facing the sun (+X)
-    ctx.beginPath();
-    ctx.arc(0, 0, mr, -Math.PI * 0.5, Math.PI * 0.5, false);
-    ctx.closePath();
-    ctx.fill();
+    for (var py = 0; py < d; py++) {
+      // Screen Y points down, so normal Y points up (-ny)
+      var ny = (half - py - 0.5) * invR;
+      var ny2 = ny * ny;
+      var rowOff = py * d * 4;
+      for (var px = 0; px < d; px++) {
+        var nx = (px + 0.5 - half) * invR;
+        var r2 = nx * nx + ny2;
+        var idx = rowOff + px * 4;
+        if (r2 > 1.0) {
+          out[idx + 3] = 0;
+          continue;
+        }
+        var nz = Math.sqrt(1.0 - r2);
+        var edgeAlpha = r2 > 0.92 ? Math.round((1.0 - (r2 - 0.92) / 0.08) * 255) : 255;
+        var ndotl = nx * lx + ny * ly + nz * lz;
 
-    // Terminator ellipse driven by elongation
-    var termRx = Math.abs(lit) * mr;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, termRx, mr, 0, 0, TWO_PI);
-    ctx.fillStyle = lit < 0 ? '#e2e8f0' : '#1e293b';
-    ctx.fill();
-    ctx.restore();
+        // Soft terminator band for natural lunar shading
+        var lit = ndotl > 0 ? Math.min(1, Math.pow(ndotl, 0.72) * 1.12) : 0;
+        var shade = 0.09 + 0.91 * lit;
+        // Subtle crater-like albedo variation
+        var crat = 0.94 + 0.06 * Math.sin(nx * 5.2 + ny * 3.1) * Math.cos(ny * 6.4 - nz * 2.5);
+        out[idx] = Math.round((24 + 210 * shade) * crat);
+        out[idx + 1] = Math.round((33 + 206 * shade) * crat);
+        out[idx + 2] = Math.round((51 + 194 * shade) * crat);
+        out[idx + 3] = edgeAlpha;
+      }
+    }
 
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.18)';
-    ctx.lineWidth = 0.8;
+    state.moonCtx.putImageData(img, 0, 0);
+    ctx.drawImage(state.moonCanvas, -rad, -rad, rad * 2, rad * 2);
+
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.16)';
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
-    ctx.arc(0, 0, mr, 0, TWO_PI);
+    ctx.arc(0, 0, rad, 0, TWO_PI);
     ctx.stroke();
 
     ctx.restore();
@@ -1138,12 +1164,10 @@
     var sunProj = projectVec(sunVec, basis, cx, cy, sunOrbitR);
     var moonProj = projectVec(moonVec, basis, cx, cy, lunarOrbitR);
 
-    // Direction from Moon to the visible Sun orb so the lit crescent ALWAYS faces the Sun
-    var sunToMoonDx = sunProj.x - moonProj.x;
-    var sunToMoonDy = sunProj.y - moonProj.y;
-    var sunToMoonLen = Math.hypot(sunToMoonDx, sunToMoonDy);
-    var moonLitDx = sunToMoonLen > 0.5 ? sunToMoonDx : 1;
-    var moonLitDy = sunToMoonLen > 0.5 ? sunToMoonDy : 0;
+    // True 3D camera-space parallel Sun direction for physically consistent Moon shading
+    var sunCamX = sunVec.x * basis.rx + sunVec.y * basis.ry + sunVec.z * basis.rz;
+    var sunCamY = sunVec.x * basis.ux + sunVec.y * basis.uy + sunVec.z * basis.uz;
+    var sunCamZ = sunVec.x * basis.fx + sunVec.y * basis.fy + sunVec.z * basis.fz;
 
     function drawSunOrb(isBehind) {
       var bx = sunProj.x;
@@ -1186,7 +1210,7 @@
       drawSunOrb(true);
     }
     if (moonProj.z < 0) {
-      drawMoonDisc(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sublunar.phaseFrac, moonLitDx, moonLitDy);
+      drawMoonDisc3D(ctx, moonProj.x, moonProj.y, clamp(r * 0.085, 7, 13), sunCamX, sunCamY, sunCamZ);
     }
 
     // Outer atmospheric blue glow halo
@@ -1283,9 +1307,9 @@
       }
     }
 
-    // Draw Moon in front if z >= 0 (lit along true 3D Sun direction)
+    // Draw Moon in front if z >= 0 (shaded smoothly by true 3D Sun direction)
     if (moonProj.z >= 0) {
-      drawMoonDisc(ctx, moonProj.x, moonProj.y, mrFront, sublunar.phaseFrac, moonLitDx, moonLitDy);
+      drawMoonDisc3D(ctx, moonProj.x, moonProj.y, mrFront, sunCamX, sunCamY, sunCamZ);
       ctx.save();
       ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
       ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
@@ -1562,8 +1586,11 @@
       ctx.fillText('Земля · 23.44°', 0, earthR + 24);
       ctx.restore();
 
-      // Moon disc
-      drawMoonDisc(ctx, mx, my, clamp(earthR * 0.24, 4.5, 7), sublunar.phaseFrac, cx - mx, cy - my);
+      // Moon disc (true 3D lighting from heliocentric Earth->Sun vector projected to camera space)
+      var sCamX = sunEx * camRx + sunEy * camRy + sunEz * camRz;
+      var sCamY = sunEx * camUx + sunEy * camUy + sunEz * camUz;
+      var sCamZ = sunEx * camFx + sunEy * camFy + sunEz * camFz;
+      drawMoonDisc3D(ctx, mx, my, clamp(earthR * 0.24, 4.5, 7), sCamX, sCamY, sCamZ);
     }
 
     // Painter's depth order

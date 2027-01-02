@@ -10,7 +10,7 @@
       <img src="https://github.com/thathouroff-create/Weather/actions/workflows/ci.yml/badge.svg" alt="CI Integrity &amp; Parity Gate">
     </a>
     <a href="VERSION">
-      <img src="https://img.shields.io/badge/version-v1.9.6-0284c7" alt="Version v1.9.6">
+      <img src="https://img.shields.io/badge/version-v1.9.7-0284c7" alt="Version v1.9.7">
     </a>
     <a href="tests/weather.test.html">
       <img src="https://img.shields.io/badge/tests-216%2F216-15803d" alt="Tests 216/216">
@@ -23,7 +23,7 @@
   <p>
     <a href="https://thathouroff-create.github.io/Weather/"><strong>Открыть SkyCast онлайн</strong></a>
     ·
-    <a href="CHANGELOG.md">История изменений (v1.9.6)</a>
+    <a href="CHANGELOG.md">История изменений (v1.9.7)</a>
     ·
     <a href="ROADMAP.md">Дорожная карта</a>
     ·
@@ -39,7 +39,7 @@
 
 | Параметр | Значение |
 | :--- | :--- |
-| **Версия** | `v1.9.6` ([`VERSION`](VERSION)) |
+| **Версия** | `v1.9.7` ([`VERSION`](VERSION)) |
 | **Стек** | Vanilla HTML5, CSS3, ES6+ (классические IIFE-модули `window.SkyCast.*`) |
 | **Внешние зависимости / CDN** | **0** — системные шрифты, локальные SVG и собственный `<canvas>` |
 | **API-ключи** | **Не требуются** (Open-Meteo, BigDataCloud, Photon, OpenStreetMap Nominatim) |
