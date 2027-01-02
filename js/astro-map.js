@@ -660,7 +660,7 @@
 
     for (var i = 0; i < stars.length; i++) {
       var s = stars[i];
-      var sx = ((s.x * w + parallaxX * s.p) % w + w) % w;
+      var sx = ((s.x + parallaxX / Math.max(w, 1)) % 1 + 1) % 1 * w;
       var sy = ((s.y * h + parallaxY * s.p) % h + h) % h;
       ctx.fillStyle = s.tint + s.a.toFixed(2) + ')';
       ctx.beginPath();
@@ -739,8 +739,9 @@
       targetCanvas = state.miniCanvas;
       targetCtx = state.miniCtx;
       img = state.miniImgData;
+    // Cap at 900px when settled for crisp 2048×1024 texture detail on Retina phones & desktop
     } else {
-      d = Math.max(96, Math.min(540, Math.round(radiusPx * 2 * scale)));
+      d = Math.max(96, Math.min(900, Math.round(radiusPx * 2 * scale)));
       if (!state.sphereCanvas) {
         state.sphereCanvas = document.createElement('canvas');
         state.sphereCtx = state.sphereCanvas.getContext('2d');
@@ -1076,8 +1077,8 @@
     ctx.fill();
     ctx.restore();
 
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.18)';
+    ctx.lineWidth = 0.8;
     ctx.beginPath();
     ctx.arc(0, 0, mr, 0, TWO_PI);
     ctx.stroke();
@@ -1091,8 +1092,10 @@
     var baseR = Math.min(w, h) * 0.34;
     var r = baseR * state.zoom;
 
-    // Parallax starfield
-    drawStarfield(ctx, w, h, -state.viewLon * 1.4, state.viewLat * 1.2);
+    // Exact 360° seamless starfield wrap (0 jump across ±180° antimeridian)
+    var starLonOffset = (state.viewLon / 360) * Math.max(w, 1);
+    var starLatOffset = state.viewLat * 1.2;
+    drawStarfield(ctx, w, h, -starLonOffset, starLatOffset);
 
     var basis = makeCameraBasis(state.viewLat, state.viewLon);
     var sunVec = latLonToVec(subsolar.latDeg, subsolar.lonDeg);
@@ -1135,12 +1138,12 @@
     var sunProj = projectVec(sunVec, basis, cx, cy, sunOrbitR);
     var moonProj = projectVec(moonVec, basis, cx, cy, lunarOrbitR);
 
-    // Parallel 3D Sun direction in screen space for consistent Moon crescent lighting
-    var sunScreenDx = sunProj.x - cx;
-    var sunScreenDy = sunProj.y - cy;
-    var sunScreenLen = Math.hypot(sunScreenDx, sunScreenDy);
-    var moonLitDx = sunScreenLen > 0.5 ? sunScreenDx : 1;
-    var moonLitDy = sunScreenLen > 0.5 ? sunScreenDy : 0;
+    // Direction from Moon to the visible Sun orb so the lit crescent ALWAYS faces the Sun
+    var sunToMoonDx = sunProj.x - moonProj.x;
+    var sunToMoonDy = sunProj.y - moonProj.y;
+    var sunToMoonLen = Math.hypot(sunToMoonDx, sunToMoonDy);
+    var moonLitDx = sunToMoonLen > 0.5 ? sunToMoonDx : 1;
+    var moonLitDy = sunToMoonLen > 0.5 ? sunToMoonDy : 0;
 
     function drawSunOrb(isBehind) {
       var bx = sunProj.x;
