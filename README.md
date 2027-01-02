@@ -10,10 +10,10 @@
       <img src="https://github.com/thathouroff-create/Weather/actions/workflows/ci.yml/badge.svg" alt="CI Integrity &amp; Parity Gate">
     </a>
     <a href="VERSION">
-      <img src="https://img.shields.io/badge/version-v1.11.0-0284c7" alt="Version v1.11.0">
+      <img src="https://img.shields.io/badge/version-v1.12.0-0284c7" alt="Version v1.12.0">
     </a>
     <a href="tests/weather.test.html">
-      <img src="https://img.shields.io/badge/tests-218%2F218-15803d" alt="Tests 218/218">
+      <img src="https://img.shields.io/badge/tests-225%2F225-15803d" alt="Tests 225/225">
     </a>
     <img src="https://img.shields.io/badge/CDN-0%20dependencies-334155" alt="Zero CDN">
     <img src="https://img.shields.io/badge/CSP-strict-1d4ed8" alt="Strict CSP">
@@ -23,7 +23,7 @@
   <p>
     <a href="https://thathouroff-create.github.io/Weather/"><strong>Открыть SkyCast онлайн</strong></a>
     ·
-    <a href="CHANGELOG.md">История изменений (v1.11.0)</a>
+    <a href="CHANGELOG.md">История изменений (v1.12.0)</a>
     ·
     <a href="ROADMAP.md">Дорожная карта</a>
     ·
@@ -39,14 +39,14 @@
 
 | Параметр | Значение |
 | :--- | :--- |
-| **Версия** | `v1.11.0` ([`VERSION`](VERSION)) |
+| **Версия** | `v1.12.0` ([`VERSION`](VERSION)) |
 | **Стек** | Vanilla HTML5, CSS3, ES6+ (классические IIFE-модули `window.SkyCast.*`) |
 | **Внешние зависимости / CDN** | **0** — системные шрифты, локальные SVG и собственный `<canvas>` |
 | **API-ключи** | **Не требуются** (Open-Meteo, BigDataCloud, Photon, OpenStreetMap Nominatim) |
 | **Единицы измерения** | Метрическая система (`°C`, `м/с`, `мм рт.ст.`, `км`) |
 | **Безопасность** | Strict CSP без `'unsafe-inline'`, 0 динамического `innerHTML`, 0 `style=` |
 | **Доступность и адаптив** | WCAG 2.1 AA (`>= 4.5:1`), `320px–1440px` @ `135%`, разрешённый зум, `safe-area-inset-*` |
-| **Автотесты** | **218** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
+| **Автотесты** | **225** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
 
 ---
 
@@ -87,7 +87,7 @@
 ### 🎨 Темы, атмосфера и автономность
 - **Тёмная и светлая темы** — тёмная тема включена по умолчанию при первом запуске, сохранённый выбор пользователя сохраняется в `skycast_v2_set` и синхронизируется с `<meta name="theme-color">`.
 - **Атмосферные эффекты**: температурная цветовая аура (`data-temp-band`), бесшовные слои дождя, снега, облаков, тумана, грозы и локальные анимированные SVG-иконки.
-- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.11.0`) кэширует всю статику и до 40 ответов погодных API в `skycast-api-v1` (без двойной перезагрузки при первом визите, с проверкой версии HTML при записи кэша и тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч, с автоматической инвалидацией неполных кэшированных дней).
+- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.12.0`) кэширует всю статику и до 40 ответов погодных API в `skycast-api-v1` (без двойной перезагрузки при первом визите, с проверкой версии HTML при записи кэша и тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч, с автоматической инвалидацией неполных кэшированных дней).
 
 ---
 
@@ -108,8 +108,8 @@
 Weather/
 ├── index.html                  # Семантическая разметка, строгий CSP и PWA-метатеги
 ├── manifest.json               # Web App Manifest, maskable-иконки и shortcuts (#geo, #search)
-├── sw.js                       # Service Worker (APP_VERSION 1.11.0, skycast-api-v1, HTML guard)
-├── VERSION                     # Единый источник SemVer (1.11.0)
+├── sw.js                       # Service Worker (APP_VERSION 1.12.0, skycast-api-v1, HTML guard)
+├── VERSION                     # Единый источник SemVer (1.12.0)
 ├── CHANGELOG.md                # Подробная история релизов
 ├── ROADMAP.md                  # Дорожная карта проекта
 ├── css/

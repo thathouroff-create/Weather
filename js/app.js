@@ -1153,13 +1153,24 @@
     var wmo = Core.getWmoMeta(cur.weatherCode, cur.isDay);
 
     var tempBand = Core.getTempBand(cur.temp);
+    var fx = Core.getWeatherFxState
+      ? Core.getWeatherFxState(cur, weather.daily && weather.daily[0], weather.city && weather.city.lat)
+      : null;
     document.body.setAttribute('data-weather', wmo.effect);
     document.body.setAttribute('data-night', cur.isDay ? 'false' : 'true');
     document.body.setAttribute('data-temp-band', tempBand);
+    document.body.setAttribute('data-twilight', fx && fx.twilight ? 'true' : 'false');
     var mainCard = $('main-card');
     mainCard.setAttribute('data-weather', wmo.effect);
     mainCard.setAttribute('data-night', cur.isDay ? 'false' : 'true');
     mainCard.setAttribute('data-temp-band', tempBand);
+    if (fx) {
+      mainCard.setAttribute('data-wx-intensity', fx.intensity);
+      mainCard.setAttribute('data-wx-subtype', fx.subtype);
+      mainCard.setAttribute('data-wind-tilt', fx.windTilt);
+      mainCard.setAttribute('data-twilight', fx.twilight ? 'true' : 'false');
+      mainCard.setAttribute('data-aurora', fx.aurora ? 'true' : 'false');
+    }
 
     $('city-name').textContent = weather.city.name;
     var metaParts = [];

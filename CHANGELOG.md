@@ -1,5 +1,12 @@
 # 📜 История изменений (CHANGELOG): SkyCast Weather PWA
 
+## [1.12.0] — 2027-01-02
+### ✨ Анимации и визуальная атмосфера
+- **Чистый классификатор погодных эффектов** (`js/core.js`): добавлена функция `Core.getWeatherFxState(cur, dailyToday, lat)`, возвращающая `{ effect, subtype, intensity, windTilt, twilight, aurora }` (поддержка `sunrise`/`sunset` и `sunriseIso`/`sunsetIso`, циклическое окно сумерек `±45 мин` через полночь).
+- **Атрибуты состояния FX на карточке** (`js/app.js`): в `renderWeather()` выставляются `data-wx-intensity`, `data-wx-subtype`, `data-wind-tilt`, `data-twilight`, `data-aurora` на `#main-card` и `data-twilight` на `document.body`.
+- **Новые бесшовные слои** (`index.html`, `css/app.css`): добавлены `.fx-stars`, `.fx-twilight`, `.fx-wind`, `.fx-ice`, `.fx-polar-aurora`; облака (`cloudDriftSeamless`, `320×220`), туман (`fogDriftSeamless`, `240×260`), дождь (`light`/`moderate`/`heavy` + диагональный снос `rainDriftDiag`), снег (`light`/`moderate`/`heavy` + метель `snowDriftDiag`), лёд/град (`iceDriftDiag`), порывы ветра (`windStreakSeamless`) переведены на непрерывные `linear infinite` циклы с нулевым скачком на стыке кадра.
+- **Темы и доступность** (`css/app.css`): добавлена настройка контраста для светлой и тёмной тем и явное отключение анимаций на всех `.fx-*` слоях при `prefers-reduced-motion: reduce`.
+
 ## [1.11.0] — 2027-01-02
 ### ✨ Улучшения и производительность (Astro Map)
 - **Ограничение орбиты Солнца на мобильных (`M-1`)** (`js/astro-map.js`): `sunOrbitR` ограничен значением `Math.min(Math.max(r * 2.1, lunarOrbitR * 1.48), Math.min(w, h) * 0.45)`, чтобы диск Солнца не обрезался на краях `375px` экрана в режиме `Глобус`.

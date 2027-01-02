@@ -1,8 +1,13 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.11.0`
+- **Актуальная версия**: `v1.12.0`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
+
+## ✅ Milestone 4.9.6 — `v1.12.0` (Бесшовные тайл-точные погодные анимации)
+- [x] Чистый классификатор `Core.getWeatherFxState(cur, dailyToday, lat)` (`effect`, `subtype`, `intensity`, `windTilt`, `twilight`, `aurora`).
+- [x] Бесшовные `linear infinite` CSS-циклы с точным совпадением `translate3d` и `background-size`: облака (`320×220`), туман (`240×260`), дождь и снег по 3 уровням интенсивности с ветровым диагональным сносом, ледяной дождь/град (`.fx-ice`), порывы ветра (`.fx-wind`), мерцающие звёзды (`.fx-stars`), сумерки (`.fx-twilight`) и полярное сияние (`.fx-polar-aurora`).
+- [x] Контраст для светлой и тёмной тем + полная остановка анимаций при `prefers-reduced-motion: reduce`.
 
 ## ✅ Milestone 4.9.5 — `v1.11.0` (Финальная полировка Astro Map, производительность, очистка и синхронизация документации)
 - [x] `M-1`..`M-4`: ограничение `sunOrbitR` до `0.45 * min(w, h)` в `Глобусе` (без клиппинга на `375px`), приливный захват `moon.jpg` в `Системе`, предрасчитанные `Float32Array` кривые координатной сетки (`getGridCurves`), кэш `state.moonCacheKey` в `drawMoonDisc3D()`.

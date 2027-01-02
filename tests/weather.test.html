@@ -1125,9 +1125,9 @@
             Core.safeUrl('data:text/html,<script>alert(1)<\/script>') === ''
           );
 
-          assert('Core.APP_VERSION === 1.11.0 and footer displays v1.11.0',
-            Core.APP_VERSION === '1.11.0' &&
-            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.11.0') !== -1)
+          assert('Core.APP_VERSION === 1.12.0 and footer displays v1.12.0',
+            Core.APP_VERSION === '1.12.0' &&
+            Boolean(doc.getElementById('app-version') && doc.getElementById('app-version').textContent.indexOf('1.12.0') !== -1)
           );
 
           assert('CSP excludes RainViewer & OSM tile hosts (img-src self data:)',
@@ -1277,14 +1277,14 @@
           var appCssIdx = -1;
           headNodes.forEach(function (n, idx) {
             var ref = n.getAttribute('src') || n.getAttribute('href') || '';
-            if (ref.indexOf('js/theme-init.js?v=1.11.0') !== -1) themeInitIdx = idx;
-            if (ref.indexOf('css/app.css?v=1.11.0') !== -1) appCssIdx = idx;
+            if (ref.indexOf('js/theme-init.js?v=1.12.0') !== -1) themeInitIdx = idx;
+            if (ref.indexOf('css/app.css?v=1.12.0') !== -1) appCssIdx = idx;
           });
-          var expectedScripts = ['js/core.js?v=1.11.0', 'js/icons.js?v=1.11.0', 'js/storage.js?v=1.11.0', 'js/api.js?v=1.11.0', 'js/chart.js?v=1.11.0', 'js/app.js?v=1.11.0'];
+          var expectedScripts = ['js/core.js?v=1.12.0', 'js/icons.js?v=1.12.0', 'js/storage.js?v=1.12.0', 'js/api.js?v=1.12.0', 'js/chart.js?v=1.12.0', 'js/app.js?v=1.12.0'];
           var allV180Scripts = expectedScripts.every(function (s) {
             return Boolean(doc.head.querySelector('script[src="' + s + '"]'));
           });
-          assert('AC-1 index.html loads js/theme-init.js?v=1.11.0 before css/app.css?v=1.11.0 and all ?v=1.11.0 scripts',
+          assert('AC-1 index.html loads js/theme-init.js?v=1.12.0 before css/app.css?v=1.12.0 and all ?v=1.12.0 scripts',
             themeInitIdx !== -1 && appCssIdx !== -1 && themeInitIdx < appCssIdx && allV180Scripts,
             themeInitIdx + '<' + appCssIdx + ' scripts=' + allV180Scripts
           );
@@ -1712,22 +1712,22 @@
             'wrap=' + footerLineWrap + ' tops=' + fLinks.map(function (a) { return Math.round(a.getBoundingClientRect().top); }).join(',')
           );
 
-          // 13f. AC-6: manifest.json description contains v1.8.0 and #install-modal-ver displays v1.8.0
+          // 13f. AC-6: manifest.json description contains v1.12.0 and #install-modal-ver displays v1.12.0
           var installVerEl = doc.getElementById('install-modal-ver');
-          assert('v1.11.0 AC-6 #install-modal-ver displays v1.11.0',
-            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.11.0'),
+          assert('v1.12.0 AC-6 #install-modal-ver displays v1.12.0',
+            Boolean(installVerEl && installVerEl.textContent.trim() === 'v1.12.0'),
             installVerEl ? installVerEl.textContent : 'missing'
           );
           asyncTasks.push(
             fetch('../manifest.json')
               .then(function (r) { return r.json(); })
               .then(function (man) {
-                assert('v1.11.0 AC-6 manifest.json description contains v1.11.0',
-                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.11.0') !== -1),
+                assert('v1.12.0 AC-6 manifest.json description contains v1.12.0',
+                  Boolean(man && typeof man.description === 'string' && man.description.indexOf('v1.12.0') !== -1),
                   man && man.description
                 );
               })
-              .catch(function (e) { assert('v1.11.0 AC-6 manifest.json fetchable', false, e.message); })
+              .catch(function (e) { assert('v1.12.0 AC-6 manifest.json fetchable', false, e.message); })
           );
 
           // ---- 14. v1.7.2 User Feedback Fixes Tests ----
@@ -1999,6 +1999,73 @@
           assert('v1.9.2 .solar-arc-expand contains centered SVG icon',
             Boolean(solarExpandSvg && solarExpandSvg.getAttribute('viewBox') === '0 0 24 24'),
             solarExpandSvg ? solarExpandSvg.getAttribute('viewBox') : 'missing'
+          );
+
+          // ---- 16. v1.12.0 Seamless Weather Animations FX Tests ----
+          var fxLayerNames = ['.fx-stars', '.fx-twilight', '.fx-wind', '.fx-ice', '.fx-polar-aurora'];
+          var fxLayersOk = fxLayerNames.every(function (sel) {
+            return Boolean(doc.querySelector('.weather-bg ' + sel));
+          });
+          assert('v1.12.0 .weather-bg contains all new FX layers (stars, twilight, wind, ice, polar-aurora)', fxLayersOk);
+
+          var fxDrizzle = Core.getWeatherFxState({ weatherCode: 51, isDay: true, windSpeedMs: 2, windGustsMs: 3, temp: 8, timeIso: '2027-01-02T12:00' }, { sunrise: '2027-01-02T08:00', sunset: '2027-01-02T16:30' }, 55.75);
+          assert('v1.12.0 getWeatherFxState drizzle (51) light calm non-twilight',
+            fxDrizzle.effect === 'rain' && fxDrizzle.subtype === 'drizzle' && fxDrizzle.intensity === 'light' && fxDrizzle.windTilt === 'calm' && fxDrizzle.twilight === false && fxDrizzle.aurora === false,
+            JSON.stringify(fxDrizzle)
+          );
+
+          var fxFreezing = Core.getWeatherFxState({ weatherCode: 67, isDay: false, windSpeedMs: 5, windGustsMs: 8, temp: -1 }, null, 55.75);
+          assert('v1.12.0 getWeatherFxState freezing rain (67) heavy breeze',
+            fxFreezing.effect === 'rain' && fxFreezing.subtype === 'freezing' && fxFreezing.intensity === 'heavy' && fxFreezing.windTilt === 'breeze' && fxFreezing.twilight === false,
+            JSON.stringify(fxFreezing)
+          );
+
+          var fxHail = Core.getWeatherFxState({ weatherCode: 96, isDay: true, windSpeedMs: 6, windGustsMs: 14, temp: 18 }, null, 45);
+          assert('v1.12.0 getWeatherFxState hail storm (96) heavy gale by gusts >= 13',
+            fxHail.effect === 'storm' && fxHail.subtype === 'hail' && fxHail.intensity === 'heavy' && fxHail.windTilt === 'gale',
+            JSON.stringify(fxHail)
+          );
+
+          var fxSnowLight = Core.getWeatherFxState({ weatherCode: 71, isDay: true, windSpeedMs: 1, temp: -3 }, null, 55);
+          var fxSnowMod = Core.getWeatherFxState({ weatherCode: 73, isDay: true, windSpeedMs: 9, temp: -5 }, null, 55);
+          var fxSnowHeavy = Core.getWeatherFxState({ weatherCode: 75, isDay: false, windSpeedMs: 10, temp: -8 }, null, 60);
+          assert('v1.12.0 getWeatherFxState snow intensity tiers (71 light, 73 moderate gale, 75 heavy)',
+            fxSnowLight.effect === 'snow' && fxSnowLight.intensity === 'light' && fxSnowLight.windTilt === 'calm' &&
+            fxSnowMod.intensity === 'moderate' && fxSnowMod.windTilt === 'gale' &&
+            fxSnowHeavy.intensity === 'heavy' && fxSnowHeavy.aurora === false,
+            JSON.stringify({ l: fxSnowLight, m: fxSnowMod, h: fxSnowHeavy })
+          );
+
+          var fxTwExact = Core.getWeatherFxState({ weatherCode: 0, isDay: true, timeIso: '2027-01-02T07:00' }, { sunrise: '2027-01-02T07:45', sunset: '2027-01-02T17:00' }, 50);
+          var fxTwOut = Core.getWeatherFxState({ weatherCode: 0, isDay: true, timeIso: '2027-01-02T07:00' }, { sunrise: '2027-01-02T07:46', sunset: '2027-01-02T17:00' }, 50);
+          var fxTwWrap = Core.getWeatherFxState({ weatherCode: 0, isDay: false, timeIso: '2027-01-02T23:45' }, { sunrise: '2027-01-02T00:15', sunset: '2027-01-02T16:00' }, 65);
+          var fxTwIso = Core.getWeatherFxState({ weatherCode: 0, isDay: true, timeIso: '2027-01-02T16:50' }, { sunriseIso: '2027-01-02T08:00', sunsetIso: '2027-01-02T17:10' }, 50);
+          var fxTwBad = Core.getWeatherFxState({ weatherCode: 0, isDay: true, timeIso: '2027-01-02T25:00' }, { sunrise: 'bad', sunset: null }, 50);
+          assert('v1.12.0 getWeatherFxState twilight ±45m, midnight wrap, sunriseIso/sunsetIso fallback, invalid-safe',
+            fxTwExact.twilight === true &&
+            fxTwOut.twilight === false &&
+            fxTwWrap.twilight === true &&
+            fxTwIso.twilight === true &&
+            fxTwBad.twilight === false,
+            JSON.stringify({ exact: fxTwExact.twilight, out: fxTwOut.twilight, wrap: fxTwWrap.twilight, iso: fxTwIso.twilight, bad: fxTwBad.twilight })
+          );
+
+          var fxAuroraOn = Core.getWeatherFxState({ weatherCode: 0, isDay: false, temp: 0, windSpeedMs: 2 }, null, 68.97);
+          var fxAuroraSouth = Core.getWeatherFxState({ weatherCode: 1, isDay: false, temp: -12, windSpeedMs: 2 }, null, -55);
+          var fxAuroraWarm = Core.getWeatherFxState({ weatherCode: 0, isDay: false, temp: 1, windSpeedMs: 2 }, null, 68.97);
+          var fxAuroraCloud = Core.getWeatherFxState({ weatherCode: 3, isDay: false, temp: -10, windSpeedMs: 2 }, null, 68.97);
+          var fxAuroraDay = Core.getWeatherFxState({ weatherCode: 0, isDay: true, temp: -10, windSpeedMs: 2 }, null, 68.97);
+          var fxAuroraNullLat = Core.getWeatherFxState({ weatherCode: 0, isDay: false, temp: -10, windSpeedMs: 2 }, null, NaN);
+          var fxAuroraNullTemp = Core.getWeatherFxState({ weatherCode: 0, isDay: false, temp: null, windSpeedMs: 2 }, null, 68.97);
+          assert('v1.12.0 getWeatherFxState aurora trigger (|lat|>=55, clear, night, temp<=0, finite-safe)',
+            fxAuroraOn.aurora === true &&
+            fxAuroraSouth.aurora === true &&
+            fxAuroraWarm.aurora === false &&
+            fxAuroraCloud.aurora === false &&
+            fxAuroraDay.aurora === false &&
+            fxAuroraNullLat.aurora === false &&
+            fxAuroraNullTemp.aurora === false,
+            JSON.stringify({ on: fxAuroraOn.aurora, south: fxAuroraSouth.aurora, warm: fxAuroraWarm.aurora, cloud: fxAuroraCloud.aurora, day: fxAuroraDay.aurora, nan: fxAuroraNullLat.aurora, nullT: fxAuroraNullTemp.aurora })
           );
 
           var appJsCheck = fetch('../js/app.js')

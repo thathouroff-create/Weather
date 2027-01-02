@@ -738,13 +738,29 @@ button {
 
 .main-card[data-weather="cloudy"] .fx-clouds,
 .main-card[data-weather="fog"] .fx-clouds {
-  inset: -6% -12% 0 -12%;
+  inset: 0 -320px 0 0;
   opacity: 0.72;
+  will-change: transform;
   background-image:
-    radial-gradient(ellipse 210px 72px at 18% 24%, rgba(148, 163, 184, 0.20) 0%, transparent 72%),
-    radial-gradient(ellipse 260px 84px at 78% 20%, rgba(203, 213, 225, 0.16) 0%, transparent 72%),
-    radial-gradient(ellipse 240px 72px at 50% 58%, rgba(148, 163, 184, 0.14) 0%, transparent 72%);
-  animation: cloudDriftBg 18s ease-in-out infinite alternate;
+    radial-gradient(ellipse 108px 34px at 96px 52px, rgba(148, 163, 184, 0.22) 0%, transparent 72%),
+    radial-gradient(ellipse 92px 28px at 224px 44px, rgba(203, 213, 225, 0.16) 0%, transparent 72%),
+    radial-gradient(ellipse 118px 38px at 156px 134px, rgba(148, 163, 184, 0.16) 0%, transparent 72%),
+    radial-gradient(ellipse 84px 26px at 64px 176px, rgba(203, 213, 225, 0.13) 0%, transparent 72%),
+    radial-gradient(ellipse 76px 24px at 256px 168px, rgba(148, 163, 184, 0.14) 0%, transparent 72%);
+  background-size: 320px 220px;
+  background-repeat: repeat;
+  animation: cloudDriftSeamless 28s linear infinite;
+}
+
+[data-theme="light"] .main-card[data-weather="cloudy"] .fx-clouds,
+[data-theme="light"] .main-card[data-weather="fog"] .fx-clouds {
+  opacity: 0.62;
+  background-image:
+    radial-gradient(ellipse 108px 34px at 96px 52px, rgba(100, 116, 139, 0.18) 0%, transparent 72%),
+    radial-gradient(ellipse 92px 28px at 224px 44px, rgba(148, 163, 184, 0.16) 0%, transparent 72%),
+    radial-gradient(ellipse 118px 38px at 156px 134px, rgba(100, 116, 139, 0.14) 0%, transparent 72%),
+    radial-gradient(ellipse 84px 26px at 64px 176px, rgba(148, 163, 184, 0.13) 0%, transparent 72%),
+    radial-gradient(ellipse 76px 24px at 256px 168px, rgba(100, 116, 139, 0.12) 0%, transparent 72%);
 }
 
 .main-card[data-weather="clear"][data-night="false"] .fx-glow {
@@ -759,10 +775,143 @@ button {
   animation: pulseGlow 7s ease-in-out infinite alternate;
 }
 
+/* Night clear sky twinkling stars (two phase-offset layers) */
+.main-card[data-weather="clear"][data-night="true"] .fx-stars {
+  opacity: 0.9;
+  background-image:
+    radial-gradient(1.3px 1.3px at 18px 28px, rgba(248, 250, 252, 0.92) 50%, transparent 100%),
+    radial-gradient(1.0px 1.0px at 68px 54px, rgba(226, 232, 240, 0.78) 50%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 128px 24px, rgba(241, 245, 249, 0.95) 50%, transparent 100%),
+    radial-gradient(1.1px 1.1px at 176px 76px, rgba(224, 242, 254, 0.80) 50%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 94px 112px, rgba(248, 250, 252, 0.84) 50%, transparent 100%),
+    radial-gradient(1.0px 1.0px at 218px 36px, rgba(226, 232, 240, 0.72) 50%, transparent 100%);
+  background-size: 240px 140px;
+  background-repeat: repeat;
+  animation: starTwinkle 4.6s ease-in-out infinite;
+}
+
+.fx-stars::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.main-card[data-weather="clear"][data-night="true"] .fx-stars::before {
+  opacity: 0.82;
+  background-image:
+    radial-gradient(1.2px 1.2px at 44px 18px, rgba(224, 242, 254, 0.85) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 108px 64px, rgba(248, 250, 252, 0.90) 50%, transparent 100%),
+    radial-gradient(1.0px 1.0px at 154px 98px, rgba(226, 232, 240, 0.72) 50%, transparent 100%),
+    radial-gradient(1.3px 1.3px at 204px 52px, rgba(241, 245, 249, 0.82) 50%, transparent 100%),
+    radial-gradient(1.1px 1.1px at 26px 96px, rgba(224, 242, 254, 0.76) 50%, transparent 100%);
+  background-size: 240px 140px;
+  background-repeat: repeat;
+  animation: starTwinkle 5.8s ease-in-out -2.9s infinite;
+}
+
+[data-theme="light"] .main-card[data-weather="clear"][data-night="true"] .fx-stars,
+[data-theme="light"] .main-card[data-weather="clear"][data-night="true"] .fx-stars::before {
+  opacity: 0.38;
+}
+
+[data-theme="light"] .main-card[data-weather="clear"][data-night="true"] .fx-stars {
+  background-image:
+    radial-gradient(1.3px 1.3px at 18px 28px, rgba(71, 85, 105, 0.62) 50%, transparent 100%),
+    radial-gradient(1.0px 1.0px at 68px 54px, rgba(51, 65, 85, 0.50) 50%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 128px 24px, rgba(71, 85, 105, 0.68) 50%, transparent 100%),
+    radial-gradient(1.1px 1.1px at 176px 76px, rgba(30, 41, 59, 0.52) 50%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 94px 112px, rgba(71, 85, 105, 0.55) 50%, transparent 100%);
+}
+
+[data-theme="light"] .main-card[data-weather="clear"][data-night="true"] .fx-stars::before {
+  background-image:
+    radial-gradient(1.2px 1.2px at 44px 18px, rgba(51, 65, 85, 0.55) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 108px 64px, rgba(71, 85, 105, 0.60) 50%, transparent 100%),
+    radial-gradient(1.0px 1.0px at 154px 98px, rgba(30, 41, 59, 0.48) 50%, transparent 100%),
+    radial-gradient(1.3px 1.3px at 204px 52px, rgba(51, 65, 85, 0.52) 50%, transparent 100%);
+}
+
+/* Golden-hour twilight warm amber/rose glow */
+.main-card[data-twilight="true"] .fx-twilight {
+  opacity: 0.88;
+  background:
+    radial-gradient(ellipse 68% 48% at 88% 22%, rgba(251, 146, 60, 0.30) 0%, transparent 72%),
+    radial-gradient(ellipse 60% 42% at 62% 10%, rgba(244, 114, 182, 0.18) 0%, transparent 76%),
+    linear-gradient(180deg, rgba(251, 191, 36, 0.10) 0%, transparent 62%);
+  animation: twilightBreath 8s ease-in-out infinite;
+}
+
+[data-theme="light"] .main-card[data-twilight="true"] .fx-twilight {
+  opacity: 0.72;
+  background:
+    radial-gradient(ellipse 68% 48% at 88% 22%, rgba(249, 115, 22, 0.24) 0%, transparent 72%),
+    radial-gradient(ellipse 60% 42% at 62% 10%, rgba(236, 72, 153, 0.14) 0%, transparent 76%),
+    linear-gradient(180deg, rgba(251, 191, 36, 0.12) 0%, transparent 62%);
+}
+
+/* Polar high-latitude frosty clear night aurora ribbons */
+.main-card[data-aurora="true"] .fx-polar-aurora {
+  inset: -6% -8% 0 -8%;
+  opacity: 0.78;
+  will-change: transform, opacity;
+  background:
+    radial-gradient(ellipse 66% 32% at 28% 18%, rgba(16, 185, 129, 0.28) 0%, transparent 74%),
+    radial-gradient(ellipse 58% 28% at 72% 24%, rgba(52, 211, 153, 0.20) 0%, transparent 72%),
+    radial-gradient(ellipse 52% 26% at 52% 12%, rgba(139, 92, 246, 0.24) 0%, transparent 76%);
+  animation: auroraBreath 11s ease-in-out infinite;
+}
+
+[data-theme="light"] .main-card[data-aurora="true"] .fx-polar-aurora {
+  opacity: 0.44;
+  background:
+    radial-gradient(ellipse 66% 32% at 28% 18%, rgba(5, 150, 105, 0.22) 0%, transparent 74%),
+    radial-gradient(ellipse 58% 28% at 72% 24%, rgba(16, 185, 129, 0.16) 0%, transparent 72%),
+    radial-gradient(ellipse 52% 26% at 52% 12%, rgba(124, 58, 237, 0.18) 0%, transparent 76%);
+}
+
+/* Seamless horizontal wind-gust streaks */
+.main-card[data-wind-tilt="gale"] .fx-wind,
+.main-card[data-wind-tilt="breeze"][data-weather="rain"] .fx-wind,
+.main-card[data-wind-tilt="breeze"][data-weather="snow"] .fx-wind,
+.main-card[data-wind-tilt="breeze"][data-weather="storm"] .fx-wind,
+.main-card[data-wind-tilt="breeze"][data-weather="cloudy"] .fx-wind {
+  inset: 0 -220px 0 0;
+  opacity: 0.24;
+  will-change: transform;
+  background-image:
+    radial-gradient(38px 1.1px at 66px 26px, rgba(226, 232, 240, 0.46) 0%, transparent 100%),
+    radial-gradient(52px 1.2px at 148px 68px, rgba(186, 230, 253, 0.42) 0%, transparent 100%),
+    radial-gradient(34px 1.0px at 84px 112px, rgba(226, 232, 240, 0.36) 0%, transparent 100%),
+    radial-gradient(28px 1.0px at 172px 124px, rgba(186, 230, 253, 0.30) 0%, transparent 100%);
+  background-size: 220px 140px;
+  background-repeat: repeat;
+  animation: windStreakSeamless 3.2s linear infinite;
+}
+
+.main-card[data-wind-tilt="gale"] .fx-wind {
+  opacity: 0.46;
+  animation-duration: 1.7s;
+}
+
+[data-theme="light"] .main-card[data-wind-tilt="gale"] .fx-wind,
+[data-theme="light"] .main-card[data-wind-tilt="breeze"][data-weather="rain"] .fx-wind,
+[data-theme="light"] .main-card[data-wind-tilt="breeze"][data-weather="snow"] .fx-wind,
+[data-theme="light"] .main-card[data-wind-tilt="breeze"][data-weather="storm"] .fx-wind,
+[data-theme="light"] .main-card[data-wind-tilt="breeze"][data-weather="cloudy"] .fx-wind {
+  background-image:
+    radial-gradient(38px 1.1px at 66px 26px, rgba(71, 85, 105, 0.30) 0%, transparent 100%),
+    radial-gradient(52px 1.2px at 148px 68px, rgba(2, 132, 199, 0.26) 0%, transparent 100%),
+    radial-gradient(34px 1.0px at 84px 112px, rgba(71, 85, 105, 0.24) 0%, transparent 100%),
+    radial-gradient(28px 1.0px at 172px 124px, rgba(2, 132, 199, 0.20) 0%, transparent 100%);
+}
+
+/* Rain & storm intensity tiers + seamless wind-tilted diagonal drift */
 .main-card[data-weather="rain"] .fx-rain,
 .main-card[data-weather="storm"] .fx-rain {
   inset: -180px 0 0 0;
-  opacity: 0.48;
+  opacity: 0.50;
   will-change: transform;
   background-image:
     radial-gradient(1.1px 9.5px at 14px 22px, rgba(186, 230, 253, 0.72) 0%, transparent 100%),
@@ -774,7 +923,53 @@ button {
     radial-gradient(1.2px 9.5px at 92px 102px, rgba(186, 230, 253, 0.62) 0%, transparent 100%),
     radial-gradient(0.95px 6.5px at 126px 64px, rgba(125, 211, 252, 0.46) 0%, transparent 100%);
   background-size: 140px 180px;
-  animation: rainDrift 1.05s linear infinite;
+  background-repeat: repeat;
+  animation: rainDrift 1.0s linear infinite;
+}
+
+.main-card[data-weather="rain"][data-wx-intensity="light"] .fx-rain,
+.main-card[data-weather="storm"][data-wx-intensity="light"] .fx-rain {
+  opacity: 0.34;
+  animation-duration: 1.45s;
+}
+
+.main-card[data-weather="rain"][data-wx-intensity="moderate"] .fx-rain,
+.main-card[data-weather="storm"][data-wx-intensity="moderate"] .fx-rain {
+  opacity: 0.50;
+  animation-duration: 1.0s;
+}
+
+.main-card[data-weather="rain"][data-wx-intensity="heavy"] .fx-rain,
+.main-card[data-weather="storm"][data-wx-intensity="heavy"] .fx-rain {
+  opacity: 0.68;
+  animation-duration: 0.68s;
+}
+
+.main-card[data-weather="rain"][data-wind-tilt="breeze"] .fx-rain,
+.main-card[data-weather="rain"][data-wind-tilt="gale"] .fx-rain,
+.main-card[data-weather="storm"][data-wind-tilt="breeze"] .fx-rain,
+.main-card[data-weather="storm"][data-wind-tilt="gale"] .fx-rain {
+  inset: -180px -140px 0 0;
+  background-image:
+    radial-gradient(1.2px 2.2px at 18px 20px, rgba(186, 230, 253, 0.72) 0%, transparent 100%),
+    radial-gradient(1.1px 2.0px at 15px 24px, rgba(125, 211, 252, 0.50) 0%, transparent 100%),
+    radial-gradient(1.1px 2.0px at 46px 84px, rgba(125, 211, 252, 0.60) 0%, transparent 100%),
+    radial-gradient(1.0px 1.8px at 43px 88px, rgba(186, 230, 253, 0.44) 0%, transparent 100%),
+    radial-gradient(1.3px 2.4px at 78px 42px, rgba(186, 230, 253, 0.68) 0%, transparent 100%),
+    radial-gradient(1.1px 2.0px at 75px 46px, rgba(125, 211, 252, 0.48) 0%, transparent 100%),
+    radial-gradient(1.0px 1.9px at 110px 124px, rgba(125, 211, 252, 0.52) 0%, transparent 100%),
+    radial-gradient(0.95px 1.7px at 107px 128px, rgba(186, 230, 253, 0.38) 0%, transparent 100%),
+    radial-gradient(1.2px 2.1px at 30px 146px, rgba(186, 230, 253, 0.58) 0%, transparent 100%),
+    radial-gradient(1.0px 1.8px at 27px 150px, rgba(125, 211, 252, 0.40) 0%, transparent 100%),
+    radial-gradient(1.1px 2.0px at 62px 18px, rgba(125, 211, 252, 0.54) 0%, transparent 100%),
+    radial-gradient(1.3px 2.3px at 96px 100px, rgba(186, 230, 253, 0.64) 0%, transparent 100%),
+    radial-gradient(1.0px 1.8px at 93px 104px, rgba(125, 211, 252, 0.42) 0%, transparent 100%),
+    radial-gradient(1.0px 1.9px at 124px 62px, rgba(125, 211, 252, 0.50) 0%, transparent 100%);
+  animation-name: rainDriftDiag;
+}
+
+.main-card[data-weather="rain"][data-wx-subtype="drizzle"] .fx-rain {
+  opacity: 0.36;
 }
 
 [data-theme="light"] .main-card[data-weather="rain"] .fx-rain,
@@ -791,33 +986,141 @@ button {
     radial-gradient(0.95px 6.5px at 126px 64px, rgba(14, 165, 233, 0.22) 0%, transparent 100%);
 }
 
-.main-card[data-weather="snow"] .fx-snow {
-  inset: -200px 0 0 0;
-  opacity: 0.72;
+[data-theme="light"] .main-card[data-weather="rain"][data-wx-intensity="light"] .fx-rain,
+[data-theme="light"] .main-card[data-weather="storm"][data-wx-intensity="light"] .fx-rain {
+  opacity: 0.34;
+}
+
+[data-theme="light"] .main-card[data-weather="rain"][data-wx-intensity="heavy"] .fx-rain,
+[data-theme="light"] .main-card[data-weather="storm"][data-wx-intensity="heavy"] .fx-rain {
+  opacity: 0.68;
+}
+
+[data-theme="light"] .main-card[data-weather="rain"][data-wind-tilt="breeze"] .fx-rain,
+[data-theme="light"] .main-card[data-weather="rain"][data-wind-tilt="gale"] .fx-rain,
+[data-theme="light"] .main-card[data-weather="storm"][data-wind-tilt="breeze"] .fx-rain,
+[data-theme="light"] .main-card[data-weather="storm"][data-wind-tilt="gale"] .fx-rain {
+  background-image:
+    radial-gradient(1.2px 2.2px at 18px 20px, rgba(2, 132, 199, 0.38) 0%, transparent 100%),
+    radial-gradient(1.1px 2.0px at 15px 24px, rgba(14, 165, 233, 0.26) 0%, transparent 100%),
+    radial-gradient(1.1px 2.0px at 46px 84px, rgba(14, 165, 233, 0.30) 0%, transparent 100%),
+    radial-gradient(1.3px 2.4px at 78px 42px, rgba(2, 132, 199, 0.36) 0%, transparent 100%),
+    radial-gradient(1.1px 2.0px at 75px 46px, rgba(14, 165, 233, 0.24) 0%, transparent 100%),
+    radial-gradient(1.0px 1.9px at 110px 124px, rgba(14, 165, 233, 0.28) 0%, transparent 100%),
+    radial-gradient(1.2px 2.1px at 30px 146px, rgba(2, 132, 199, 0.32) 0%, transparent 100%),
+    radial-gradient(1.3px 2.3px at 96px 100px, rgba(2, 132, 199, 0.34) 0%, transparent 100%),
+    radial-gradient(1.0px 1.9px at 124px 62px, rgba(14, 165, 233, 0.26) 0%, transparent 100%);
+}
+
+/* Freezing rain / hail icy diagonal glints */
+.main-card[data-wx-subtype="freezing"] .fx-ice,
+.main-card[data-wx-subtype="hail"] .fx-ice {
+  inset: -160px -160px 0 0;
+  opacity: 0.62;
   will-change: transform;
   background-image:
-    radial-gradient(2.5px 2.5px at 18% 24%, rgba(224, 242, 254, 0.9) 50%, transparent 100%),
-    radial-gradient(3.5px 3.5px at 56% 12%, rgba(224, 242, 254, 0.72) 50%, transparent 100%),
-    radial-gradient(2.5px 2.5px at 82% 38%, rgba(224, 242, 254, 0.85) 50%, transparent 100%),
-    radial-gradient(3px 3px at 34% 66%, rgba(224, 242, 254, 0.78) 50%, transparent 100%),
-    radial-gradient(2.5px 2.5px at 72% 78%, rgba(224, 242, 254, 0.82) 50%, transparent 100%);
+    radial-gradient(2.2px 2.2px at 24px 28px, rgba(224, 242, 254, 0.92) 45%, transparent 100%),
+    radial-gradient(1.8px 3.6px at 64px 72px, rgba(165, 243, 252, 0.80) 40%, transparent 100%),
+    radial-gradient(2.4px 2.4px at 118px 40px, rgba(240, 249, 255, 0.90) 45%, transparent 100%),
+    radial-gradient(1.6px 3.2px at 96px 118px, rgba(125, 211, 252, 0.78) 40%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 42px 134px, rgba(224, 242, 254, 0.84) 45%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 136px 96px, rgba(165, 243, 252, 0.76) 45%, transparent 100%);
+  background-size: 160px 160px;
+  background-repeat: repeat;
+  animation: iceDriftDiag 0.95s linear infinite;
+}
+
+.main-card[data-wx-subtype="hail"] .fx-ice {
+  opacity: 0.78;
+  animation-duration: 0.7s;
+}
+
+[data-theme="light"] .main-card[data-wx-subtype="freezing"] .fx-ice,
+[data-theme="light"] .main-card[data-wx-subtype="hail"] .fx-ice {
+  opacity: 0.58;
+  background-image:
+    radial-gradient(2.2px 2.2px at 24px 28px, rgba(2, 132, 199, 0.48) 45%, transparent 100%),
+    radial-gradient(1.8px 3.6px at 64px 72px, rgba(6, 182, 212, 0.42) 40%, transparent 100%),
+    radial-gradient(2.4px 2.4px at 118px 40px, rgba(79, 70, 229, 0.36) 45%, transparent 100%),
+    radial-gradient(1.6px 3.2px at 96px 118px, rgba(2, 132, 199, 0.40) 40%, transparent 100%),
+    radial-gradient(2.0px 2.0px at 42px 134px, rgba(6, 182, 212, 0.38) 45%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 136px 96px, rgba(79, 70, 229, 0.34) 45%, transparent 100%);
+}
+
+/* Snow intensity tiers + gale blizzard seamless diagonal drift */
+.main-card[data-weather="snow"] .fx-snow {
+  inset: -200px 0 0 0;
+  opacity: 0.74;
+  will-change: transform;
+  background-image:
+    radial-gradient(2.5px 2.5px at 36px 48px, rgba(224, 242, 254, 0.90) 50%, transparent 100%),
+    radial-gradient(3.5px 3.5px at 112px 24px, rgba(224, 242, 254, 0.72) 50%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 164px 76px, rgba(224, 242, 254, 0.85) 50%, transparent 100%),
+    radial-gradient(3.0px 3.0px at 68px 132px, rgba(224, 242, 254, 0.78) 50%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 144px 156px, rgba(224, 242, 254, 0.82) 50%, transparent 100%);
   background-size: 200px 200px;
-  animation: snowDrift 6.5s linear infinite;
+  background-repeat: repeat;
+  animation: snowDrift 6.0s linear infinite;
+}
+
+.main-card[data-weather="snow"][data-wx-intensity="light"] .fx-snow {
+  opacity: 0.55;
+  animation-duration: 8.5s;
+}
+
+.main-card[data-weather="snow"][data-wx-intensity="moderate"] .fx-snow {
+  opacity: 0.74;
+  animation-duration: 6.0s;
+}
+
+.main-card[data-weather="snow"][data-wx-intensity="heavy"] .fx-snow {
+  opacity: 0.90;
+  animation-duration: 4.2s;
+}
+
+.main-card[data-weather="snow"][data-wind-tilt="gale"] .fx-snow {
+  inset: -200px -200px 0 0;
+  animation-name: snowDriftDiag;
 }
 
 [data-theme="light"] .main-card[data-weather="snow"] .fx-snow {
-  opacity: 0.82;
+  opacity: 0.80;
   background-image:
-    radial-gradient(2.5px 2.5px at 18% 24%, rgba(14, 165, 233, 0.45) 50%, transparent 100%),
-    radial-gradient(3.5px 3.5px at 56% 12%, rgba(2, 132, 199, 0.36) 50%, transparent 100%),
-    radial-gradient(2.5px 2.5px at 82% 38%, rgba(14, 165, 233, 0.42) 50%, transparent 100%),
-    radial-gradient(3px 3px at 34% 66%, rgba(2, 132, 199, 0.38) 50%, transparent 100%),
-    radial-gradient(2.5px 2.5px at 72% 78%, rgba(14, 165, 233, 0.42) 50%, transparent 100%);
+    radial-gradient(2.5px 2.5px at 36px 48px, rgba(14, 165, 233, 0.45) 50%, transparent 100%),
+    radial-gradient(3.5px 3.5px at 112px 24px, rgba(2, 132, 199, 0.36) 50%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 164px 76px, rgba(14, 165, 233, 0.42) 50%, transparent 100%),
+    radial-gradient(3.0px 3.0px at 68px 132px, rgba(2, 132, 199, 0.38) 50%, transparent 100%),
+    radial-gradient(2.5px 2.5px at 144px 156px, rgba(14, 165, 233, 0.42) 50%, transparent 100%);
 }
 
+[data-theme="light"] .main-card[data-weather="snow"][data-wx-intensity="light"] .fx-snow {
+  opacity: 0.55;
+}
+
+[data-theme="light"] .main-card[data-weather="snow"][data-wx-intensity="heavy"] .fx-snow {
+  opacity: 0.90;
+}
+
+/* Seamless drifting fog bands */
 .main-card[data-weather="fog"] .fx-fog {
-  opacity: 0.68;
-  background: linear-gradient(180deg, transparent 0%, rgba(148, 163, 184, 0.22) 38%, rgba(148, 163, 184, 0.26) 62%, transparent 94%);
+  inset: 0 -240px 0 0;
+  opacity: 0.72;
+  will-change: transform;
+  background-image:
+    radial-gradient(ellipse 108px 36px at 120px 64px, rgba(148, 163, 184, 0.24) 0%, transparent 74%),
+    radial-gradient(ellipse 96px 32px at 112px 156px, rgba(203, 213, 225, 0.20) 0%, transparent 76%),
+    linear-gradient(180deg, transparent 0%, rgba(148, 163, 184, 0.16) 38%, rgba(148, 163, 184, 0.22) 62%, transparent 94%);
+  background-size: 240px 260px;
+  background-repeat: repeat;
+  animation: fogDriftSeamless 18s linear infinite;
+}
+
+[data-theme="light"] .main-card[data-weather="fog"] .fx-fog {
+  opacity: 0.64;
+  background-image:
+    radial-gradient(ellipse 108px 36px at 120px 64px, rgba(100, 116, 139, 0.18) 0%, transparent 74%),
+    radial-gradient(ellipse 96px 32px at 112px 156px, rgba(148, 163, 184, 0.16) 0%, transparent 76%),
+    linear-gradient(180deg, transparent 0%, rgba(100, 116, 139, 0.12) 38%, rgba(100, 116, 139, 0.16) 62%, transparent 94%);
 }
 
 .main-card[data-weather="storm"] .fx-lightning {
@@ -827,10 +1130,18 @@ button {
 }
 
 @keyframes auroraShift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(2%, 1%, 0) scale(1.03); } }
-@keyframes cloudDriftBg { from { transform: translate3d(-3%, 0, 0); } to { transform: translate3d(3%, -1.5%, 0); } }
+@keyframes auroraBreath { 0%, 100% { transform: scale3d(1, 1, 1); opacity: 0.64; } 50% { transform: scale3d(1.04, 1.02, 1); opacity: 0.88; } }
+@keyframes twilightBreath { 0%, 100% { opacity: 0.72; } 50% { opacity: 0.96; } }
+@keyframes starTwinkle { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.95; } }
+@keyframes cloudDriftSeamless { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-320px, 0, 0); } }
+@keyframes fogDriftSeamless { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-240px, 0, 0); } }
+@keyframes windStreakSeamless { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-220px, 0, 0); } }
 @keyframes pulseGlow { from { transform: scale(1); } to { transform: scale(1.08); } }
 @keyframes rainDrift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 180px, 0); } }
+@keyframes rainDriftDiag { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-140px, 180px, 0); } }
+@keyframes iceDriftDiag { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-160px, 160px, 0); } }
 @keyframes snowDrift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 200px, 0); } }
+@keyframes snowDriftDiag { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-200px, 200px, 0); } }
 @keyframes flashBolt { 0%, 92%, 96%, 100% { opacity: 0; } 93%, 95% { opacity: 0.4; } }
 @keyframes fadeSlideIn { from { opacity: 0.6; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -2481,6 +2792,19 @@ button {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .fx-layer,
+  .fx-stars::before,
+  .fx-clouds,
+  .fx-rain,
+  .fx-snow,
+  .fx-fog,
+  .fx-ice,
+  .fx-wind,
+  .fx-twilight,
+  .fx-polar-aurora {
+    animation: none !important;
+    will-change: auto !important;
   }
   html { scroll-behavior: auto; }
 }

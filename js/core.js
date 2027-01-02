@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
 
-  var APP_VERSION = '1.11.0';
+  var APP_VERSION = '1.12.0';
   var FORECAST_DAYS = 6;
   var FALLBACK_LOCATION_NAME = 'Моё местоположение';
 
@@ -164,6 +164,73 @@
       desc: entry.desc,
       icon: daytime ? entry.iconDay : entry.iconNight,
       effect: entry.effect
+    };
+  }
+
+  function parseStrictMinutesOfDay(isoStr) {
+    var hhmm = extractHHMM(isoStr);
+    if (hhmm === '—') return null;
+    var parts = hhmm.split(':');
+    var h = parseInt(parts[0], 10);
+    var m = parseInt(parts[1], 10);
+    if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
+    return h * 60 + m;
+  }
+
+  function isWithinTwilightWindow(curMin, targetMin, windowMin) {
+    if (!isFiniteNum(curMin) || !isFiniteNum(targetMin)) return false;
+    var diff = Math.abs(curMin - targetMin);
+    return Math.min(diff, 1440 - diff) <= windowMin;
+  }
+
+  function getWeatherFxState(cur, dailyToday, lat) {
+    var c = cur && typeof cur === 'object' ? cur : {};
+    var code = isFiniteNum(c.weatherCode) ? c.weatherCode : 3;
+    var isDay = c.isDay === undefined ? true : Boolean(c.isDay);
+    var effect = getWmoMeta(code, isDay).effect;
+
+    var subtype = 'default';
+    if (code === 56 || code === 57 || code === 66 || code === 67) subtype = 'freezing';
+    else if (code === 96 || code === 99) subtype = 'hail';
+    else if (code === 51 || code === 53 || code === 55) subtype = 'drizzle';
+
+    var intensity = 'moderate';
+    if (code === 51 || code === 53 || code === 61 || code === 71 || code === 77 || code === 80) {
+      intensity = 'light';
+    } else if (code === 57 || code === 65 || code === 67 || code === 75 || code === 82 || code === 86 || code === 96 || code === 99) {
+      intensity = 'heavy';
+    }
+
+    var windSpd = isFiniteNum(c.windSpeedMs) ? c.windSpeedMs : null;
+    var windGust = isFiniteNum(c.windGustsMs) ? c.windGustsMs : null;
+    var windTilt = 'calm';
+    if ((windSpd !== null && windSpd >= 9) || (windGust !== null && windGust >= 13)) {
+      windTilt = 'gale';
+    } else if (windSpd !== null && windSpd >= 4) {
+      windTilt = 'breeze';
+    }
+
+    var curMin = parseStrictMinutesOfDay(c.timeIso);
+    var sunriseStr = (dailyToday && (dailyToday.sunriseIso || dailyToday.sunrise)) || c.sunrise || '';
+    var sunsetStr = (dailyToday && (dailyToday.sunsetIso || dailyToday.sunset)) || c.sunset || '';
+    var riseMin = parseStrictMinutesOfDay(sunriseStr);
+    var setMin = parseStrictMinutesOfDay(sunsetStr);
+    var twilight = isWithinTwilightWindow(curMin, riseMin, 45) || isWithinTwilightWindow(curMin, setMin, 45);
+
+    var aurora = !isDay &&
+      effect === 'clear' &&
+      isFiniteNum(lat) &&
+      Math.abs(lat) >= 55 &&
+      isFiniteNum(c.temp) &&
+      c.temp <= 0;
+
+    return {
+      effect: effect,
+      subtype: subtype,
+      intensity: intensity,
+      windTilt: windTilt,
+      twilight: twilight,
+      aurora: aurora
     };
   }
 
@@ -1897,6 +1964,7 @@
     prefersReducedMotion: prefersReducedMotion,
     getTempBand: getTempBand,
     getWmoMeta: getWmoMeta,
+    getWeatherFxState: getWeatherFxState,
     extractHHMM: extractHHMM,
     formatDayShort: formatDayShort,
     formatWeekdayShort: formatWeekdayShort,
