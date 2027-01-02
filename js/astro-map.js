@@ -31,6 +31,7 @@
       utcOffsetSec: 10800
     },
     lastTrigger: null,
+    savedThemeColor: null,
 
     // Globe camera
     viewLon: 37.6173,
@@ -254,7 +255,7 @@
 
     var focusCityBtn = makeToolBtn(
       'astro-focus-city',
-      'Город',
+      '',
       'Навести на выбранный город',
       [
         { tag: 'path', attrs: { d: 'M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z' } },
@@ -263,7 +264,7 @@
     );
     var focusSunBtn = makeToolBtn(
       'astro-focus-sun',
-      'День',
+      '',
       'Показать подсолнечную точку (день)',
       [
         { tag: 'circle', attrs: { cx: '12', cy: '12', r: '4' } },
@@ -275,7 +276,7 @@
     );
     var focusNightBtn = makeToolBtn(
       'astro-focus-night',
-      'Ночь',
+      '',
       'Показать ночную сторону (огни городов)',
       [
         { tag: 'path', attrs: { d: 'M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z' } }
@@ -283,7 +284,7 @@
     );
     var gridToggleBtn = makeToolBtn(
       'astro-grid-toggle',
-      'Сетка',
+      '',
       'Показать или скрыть сетку координат',
       [
         { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9' } },
@@ -637,7 +638,9 @@
       : '';
     els.infoTime.textContent = utcStr + ' UTC · ' + cityStr + offLabel;
     els.infoMoon.textContent = sublunar.shortRu + ' ' + sublunar.illumination + '%';
-    els.infoSeason.textContent = orbit.seasonShortRu || orbit.seasonLabelRu;
+    var seasonPart = orbit.seasonShortRu || orbit.seasonLabelRu || '';
+    var periPart = orbit.perihelionShortRu || orbit.perihelionNote || '';
+    els.infoSeason.textContent = periPart ? (seasonPart + ' · ' + periPart) : seasonPart;
   }
 
   function drawStarfield(ctx, w, h, parallaxX, parallaxY) {
@@ -1539,33 +1542,6 @@
       drawSunAtCenter();
       drawEarthSystem();
     }
-
-    // Seasonal badge positioned below top-right zoom toolbar on narrow screens
-    ctx.save();
-    ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    ctx.textAlign = 'center';
-    var badgeText = w < 480
-      ? ((orbit.seasonShortRu || orbit.seasonLabelRu) + ' · ' + (orbit.perihelionShortRu || orbit.perihelionNote))
-      : (orbit.seasonLabelRu + ' · ' + orbit.perihelionNote);
-    var btw = ctx.measureText(badgeText).width;
-    var maxPillW = w - 20;
-    var pillW = Math.min(maxPillW, btw + 24);
-    var pillY = w < 560 ? 58 : 14;
-    if (btw + 24 > maxPillW) {
-      ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      btw = ctx.measureText(badgeText).width;
-      pillW = Math.min(maxPillW, btw + 20);
-    }
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    roundRectPath(ctx, cx - pillW * 0.5, pillY, pillW, 24, 999);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(badgeText, cx, pillY + 16);
-    ctx.restore();
   }
 
   function renderFrame(forceHighRes) {
@@ -1971,6 +1947,16 @@
     els.modal.classList.remove('hidden');
     document.body.classList.add('astro-modal-open');
 
+    var themeMetaOpen = document.querySelector('meta[name="theme-color"]');
+    if (themeMetaOpen) {
+      if (state.savedThemeColor === null) {
+        state.savedThemeColor = themeMetaOpen.getAttribute('content') || '#0f172a';
+      }
+      var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      var modalHeaderColor = isLight ? '#f8fafc' : '#0f172a';
+      themeMetaOpen.setAttribute('content', modalHeaderColor);
+    }
+
     if (typeof ResizeObserver === 'function' && !state.resizeObserver) {
       state.resizeObserver = new ResizeObserver(function () {
         if (state.isOpen) renderFrame(true);
@@ -2001,6 +1987,14 @@
     syncPlayButton();
     els.modal.classList.add('hidden');
     document.body.classList.remove('astro-modal-open');
+
+    if (state.savedThemeColor !== null) {
+      var themeMetaClose = document.querySelector('meta[name="theme-color"]');
+      if (themeMetaClose) {
+        themeMetaClose.setAttribute('content', state.savedThemeColor);
+      }
+      state.savedThemeColor = null;
+    }
 
     var trigger = state.lastTrigger;
     state.lastTrigger = null;

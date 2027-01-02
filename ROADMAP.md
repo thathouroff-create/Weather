@@ -1,8 +1,14 @@
 # 🗺 Дорожная карта: SkyCast (Weather PWA)
 
-- **Актуальная версия**: `v1.9.2`
+- **Актуальная версия**: `v1.9.3`
 - **Live-демо**: https://thathouroff-create.github.io/Weather/
 - **Репозиторий**: https://github.com/thathouroff-create/Weather
+
+## ✅ Milestone 4.9.3 — `v1.9.3` (Выравнивание панели Astro Map и палитра SkyCast)
+- [x] Убраны рамки/линии в `.astro-header` и `.astro-mode-tabs`.
+- [x] Вертикальная правая панель `40×40px` icon-only, выровненная с `×` (`right: 12px`).
+- [x] Плашка сезона и перигелия перенесена с `<canvas>` в `#astro-info-season`.
+- [x] Модальный хром переведён на палитру `css/app.css`, убрана белая верхняя полоса в светлой теме (`safe-area-inset-top` + `meta[name="theme-color"]`).
 
 ## ✅ Milestone 4.9.1 — `v1.9.2` (Реалистичный 3D-глобус в «Системе», 2048×1024, SVG-значок)
 - [x] Центрированный SVG-значок `.solar-arc-expand` вместо `⤢`.

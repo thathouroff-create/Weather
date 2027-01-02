@@ -1,29 +1,30 @@
-# CURRENT_TASK — SkyCast `v1.9.1` (Astro Map Realism & Polish)
-- **Tier**: `M` (Multi-file visual/3D math polish, SW bump, texture upgrade to 2048×1024)
+# CURRENT_TASK — SkyCast `v1.9.3` (Astro Map UI Alignment & Weather Palette)
+- **Tier**: `M` (Multi-file CSS/JS layout, palette sync, light-theme safe-area fix, SW bump)
 - **Attempt**: `1 / 2`
 - **Status**: `PASSED (AUDIT: LGTM, SDET_GATE: PASSED)`
 
 ## Scope
-1. **Pixel-perfect expand icon** (`index.html`, `css/app.css`, `js/app.js`):
-   - Replace Unicode `content: '⤢'` in `.solar-arc-btn::after` with a centered SVG expand badge (`<span class="solar-arc-expand" aria-hidden="true">` with crisp `viewBox="0 0 24 24"` diagonal arrows), positioned top-right of `#solar-arc-slot` inside a `20×20px` circle using `display: flex; align-items: center; justify-content: center`.
-   - Keep `id="solar-arc-slot"` as `<button type="button" aria-haspopup="dialog">` and preserve exact mobile sphere sizes (`148×104px` on `360–639px`, `126×90px` on `<360px`).
-   - Note: `js/app.js` calls `solarSlot.replaceChildren(Icons.createSolarArc(sunInfo))` — so append the expand badge inside `Icons.createSolarArc` OR render it cleanly via CSS `background-image: url("data:image/svg+xml,...")` (wait: check CSP `img-src 'self' data:` — `data:image/svg+xml` works!) OR even cleaner, append a sibling `<span class="solar-arc-expand">` inside `solarSlot` in `js/app.js` right after `createSolarArc`. Sibling span inside `button` is cleanest, zero `data:` encoding issues, theme-aware via `currentColor`!
-2. **Mode 2 (`Система`) real 3D Earth globe with continents & fixed 3D axis** (`js/astro-map.js`):
-   - Replace the flat 2D rotated semicircle in `renderSystemMode()` with our **3D orthographic textured Earth sphere** using the already-loaded NASA `earth-day.jpg` & `earth-night.jpg`, lit strictly by the **real 3D Sun direction vector** from Earth's orbital position to the Sun!
-   - Compute Earth's **Polar-Star-fixed 3D north-pole axis vector** (tilted `23.44°` in the ecliptic frame, pointing toward the summer solstice side of the Sun), project it through the current `Sistema` camera tilt/yaw, so the axis stays physically fixed in space as you rotate the camera!
-   - Reuse fast offscreen pixel buffer (`miniEarthCanvas` / reused `sphereCanvas`) so rendering at `earthR = 18..36px` takes `< 0.5 ms`.
-3. **Human-friendly Russian season & perihelion labels** (`js/astro-math.js`, `js/astro-map.js`):
-   - Replace `"После зимнего солнцестояния"` / `"Зима · после 21 дек"` with clear Russian:
-     - `seasonShortRu`: `'Весна (с 20 мар)'`, `'Лето (с 21 июн)'`, `'Осень (с 22 сен)'`, `'Зима (с 21 дек)'`
-     - `seasonLabelRu`: `'Астрономическая весна (с 20 мар)'`, `'Астрономическое лето (с 21 июн)'`, `'Астрономическая осень (с 22 сен)'`, `'Астрономическая зима (с 21 дек)'`
-     - Fix genitive typo on narrow Mode 2 pill: `'перигелий (0.983 а.е.)'` / `'афелий (1.017 а.е.)'` (never `'перигелия'`).
-4. **Sharper continents with zero lag** (`assets/astro/*` already upgraded to `2048×1024`, `js/astro-map.js`):
-   - Add **bilinear texture sampling** in `renderEarthSphere()` (fast `u,v` interpolation between 4 neighboring texels with horizontal wrap around `±180°`).
-   - Keep adaptive drag scale (`0.62` during drag for 60 fps) and render at crisp **full `devicePixelRatio` (up to `2×`)** on settle.
-5. **Version bump `1.9.0` → `1.9.1`**:
-   - Bump `VERSION`, `sw.js` (`?v=1.9.1` — forces fresh `2048×1024` textures into SW cache!), `index.html`, `js/core.js`, `manifest.json`, `README.md`, `CHANGELOG.md`, `ROADMAP.md`, `docs/SPEC.md`, `tests/weather.test.html`.
+1. **Remove border / vertical lines in header & mode switcher** (`css/astro-map.css`):
+   - Remove outer border & bottom divider line on `.astro-header` and remove border on `.astro-mode-tabs` (keep clean subtle pill background with zero vertical lines/border frame around `Глобус | Система`).
+2. **Vertical right-edge control rail on BOTH modes** (`css/astro-map.css`, `js/astro-map.js`):
+   - Arrange ALL toolbar buttons (`Город`, `День`, `Ночь`, `Сетка`, `−`, `+` on `Глобус`; `−`, `+` on `Система`) in a **vertical column** pinned to the right edge of `.astro-stage` (`right: 12px`, `top: 12px`, `flex-direction: column`).
+   - On narrow mobile (`<= 520px`), compact cleanly to crisp `40×40px` icon-only (or tight icon + micro label) buttons so the globe/system canvas stays wide open and unobstructed!
+3. **Align close button (`×`) on the exact same vertical X-axis as `−`, `+`, and controls** (`css/astro-map.css`):
+   - Give `.astro-header` right padding = `12px` (identical to `.astro-controls` `right: 12px`), and give `.astro-close-btn` exact same width (`40px`) as the vertical control rail buttons so their center X coordinates match to the pixel (`dx === 0`) on BOTH mobile `375px` and desktop `1280px`!
+4. **Move season & perihelion off the canvas into the bottom info block** (`js/astro-map.js`, `css/astro-map.css`):
+   - Remove the floating pill drawn on the `<canvas>` in `renderSystemMode()` so both `Глобус` and `Система` canvases are completely clean and uncluttered.
+   - Display the season + perihelion/aphelion note directly inside **`#astro-info-season`** in the bottom info block (e.g., `Зима (с 21 дек) · перигелий (0.983 а.е.)`, wrapping cleanly on narrow screens with zero truncation).
+5. **Sync modal chrome with SkyCast's main weather color palette** (`css/astro-map.css`):
+   - Reuse SkyCast's real CSS custom properties from `css/app.css` (`--surface-card`, `--bg-card`, `--glass-border`, `--text-main`, `--text-muted`, `--accent-sky`, `--btn-bg`, etc. — read `css/app.css` `:root` and `[data-theme="light"]` first to use the exact variable names!).
+   - Keep the **inner `<canvas>` space stage** deep starry cosmic dark (`#030712`..`#0c1733`) so stars, terminator, and night city lights always remain vivid in BOTH dark and light themes.
+6. **Fix white top stripe in light theme** (`css/astro-map.css`, `js/astro-map.js`):
+   - Ensure `.astro-modal-backdrop` covers `inset: 0` with full-bleed opaque/matching background up into `env(safe-area-inset-top)` (remove gap above modal card on mobile full-screen layout so no white strip peeks through).
+   - While `#astro-modal` is open, sync `meta[name="theme-color"]` to match the modal header color (dark theme header or light theme header — no jarring mismatched white strip!), and restore the original `theme-color` on `close()`.
+7. **Version bump `1.9.2` → `1.9.3`**:
+   - Update `VERSION`, `sw.js`, `index.html`, `js/core.js`, `manifest.json`, `README.md`, `CHANGELOG.md`, `ROADMAP.md`, `docs/SPEC.md`, `tests/weather.test.html`.
 
 ## Hard Invariants
-- Strict CSP (`script-src 'self'`, `style-src 'self'`, `img-src 'self' data:`): 0 inline `style=`, 0 JS `.style.*`, 0 `innerHTML`, 0 external CDN.
+- Strict CSP (`script-src 'self'`, `style-src 'self'`, `img-src 'self' data:`): 0 inline `style=`, 0 JS `.style.*`, 0 `innerHTML`.
 - `rAF` stops on `close()`; Focus Trap + `Escape` returning focus to `#solar-arc-slot`.
-- Preserve `--surface-card-main` (`560px`), dark-theme default, and full mobile sphere size.
+- Zero horizontal scroll on `320px–1440px`, WCAG `>= 4.5:1` contrast in both `dark` and `light` themes.
+- Preserve existing weather page (`--surface-card-main`, `.solar-arc-btn`, `148×104px` mobile sphere).
