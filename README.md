@@ -10,10 +10,10 @@
       <img src="https://github.com/thathouroff-create/Weather/actions/workflows/ci.yml/badge.svg" alt="CI Integrity &amp; Parity Gate">
     </a>
     <a href="VERSION">
-      <img src="https://img.shields.io/badge/version-v1.10.1-0284c7" alt="Version v1.10.1">
+      <img src="https://img.shields.io/badge/version-v1.11.0-0284c7" alt="Version v1.11.0">
     </a>
     <a href="tests/weather.test.html">
-      <img src="https://img.shields.io/badge/tests-216%2F216-15803d" alt="Tests 216/216">
+      <img src="https://img.shields.io/badge/tests-218%2F218-15803d" alt="Tests 218/218">
     </a>
     <img src="https://img.shields.io/badge/CDN-0%20dependencies-334155" alt="Zero CDN">
     <img src="https://img.shields.io/badge/CSP-strict-1d4ed8" alt="Strict CSP">
@@ -23,7 +23,7 @@
   <p>
     <a href="https://thathouroff-create.github.io/Weather/"><strong>Открыть SkyCast онлайн</strong></a>
     ·
-    <a href="CHANGELOG.md">История изменений (v1.10.1)</a>
+    <a href="CHANGELOG.md">История изменений (v1.11.0)</a>
     ·
     <a href="ROADMAP.md">Дорожная карта</a>
     ·
@@ -39,14 +39,14 @@
 
 | Параметр | Значение |
 | :--- | :--- |
-| **Версия** | `v1.10.1` ([`VERSION`](VERSION)) |
+| **Версия** | `v1.11.0` ([`VERSION`](VERSION)) |
 | **Стек** | Vanilla HTML5, CSS3, ES6+ (классические IIFE-модули `window.SkyCast.*`) |
 | **Внешние зависимости / CDN** | **0** — системные шрифты, локальные SVG и собственный `<canvas>` |
 | **API-ключи** | **Не требуются** (Open-Meteo, BigDataCloud, Photon, OpenStreetMap Nominatim) |
 | **Единицы измерения** | Метрическая система (`°C`, `м/с`, `мм рт.ст.`, `км`) |
 | **Безопасность** | Strict CSP без `'unsafe-inline'`, 0 динамического `innerHTML`, 0 `style=` |
 | **Доступность и адаптив** | WCAG 2.1 AA (`>= 4.5:1`), `320px–1440px` @ `135%`, разрешённый зум, `safe-area-inset-*` |
-| **Автотесты** | **216** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
+| **Автотесты** | **218** unit- и black-box проверок в [`tests/weather.test.html`](tests/weather.test.html) |
 
 ---
 
@@ -87,7 +87,7 @@
 ### 🎨 Темы, атмосфера и автономность
 - **Тёмная и светлая темы** — тёмная тема включена по умолчанию при первом запуске, сохранённый выбор пользователя сохраняется в `skycast_v2_set` и синхронизируется с `<meta name="theme-color">`.
 - **Атмосферные эффекты**: температурная цветовая аура (`data-temp-band`), бесшовные слои дождя, снега, облаков, тумана, грозы и локальные анимированные SVG-иконки.
-- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.8.3`) кэширует всю статику и до 40 ответов погодных API в `skycast-api-v1` (без двойной перезагрузки при первом визите, с проверкой версии HTML при записи кэша и тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч, с автоматической инвалидацией неполных кэшированных дней).
+- **Офлайн-режим**: Service Worker ([`sw.js`](sw.js), `skycast-static-1.11.0`) кэширует всю статику и до 40 ответов погодных API в `skycast-api-v1` (без двойной перезагрузки при первом визите, с проверкой версии HTML при записи кэша и тихим авто-рефрешем при возврате на вкладку), а `localStorage` хранит до 5 городов (TTL 24 ч) и до 3 городов 30-дневного прогноза (`skycast_v2_monthly`, TTL 12 ч, с автоматической инвалидацией неполных кэшированных дней).
 
 ---
 
@@ -108,12 +108,13 @@
 Weather/
 ├── index.html                  # Семантическая разметка, строгий CSP и PWA-метатеги
 ├── manifest.json               # Web App Manifest, maskable-иконки и shortcuts (#geo, #search)
-├── sw.js                       # Service Worker (APP_VERSION 1.8.3, skycast-api-v1, HTML guard)
-├── VERSION                     # Единый источник SemVer (1.8.3)
+├── sw.js                       # Service Worker (APP_VERSION 1.11.0, skycast-api-v1, HTML guard)
+├── VERSION                     # Единый источник SemVer (1.11.0)
 ├── CHANGELOG.md                # Подробная история релизов
 ├── ROADMAP.md                  # Дорожная карта проекта
 ├── css/
-│   └── app.css                 # Темы Dark/Light, GPU-погодные слои, WCAG AA, 16 углов ветра
+│   ├── app.css                 # Темы Dark/Light, GPU-погодные слои, WCAG AA, 16 углов ветра
+│   └── astro-map.css           # Изолированные стили модального окна Astro Map (ленивая загрузка)
 ├── js/
 │   ├── theme-init.js           # Pre-CSS инициализация темы и theme-color (0 FOUC)
 │   ├── core.js                 # Чистое ядро: WMO, нормализация, AQI, астрономия NOAA, брифинг
@@ -121,7 +122,14 @@ Weather/
 │   ├── storage.js              # Валидируемый localStorage с миграцией, TTL/LRU и авто-лечением имён
 │   ├── api.js                  # Open-Meteo и каскад обратного геокодинга с AbortController
 │   ├── chart.js                # HiDPI <canvas> график (24ч / 6д / 30д) с drag-scrubbing
-│   └── app.js                  # UI-контроллер, event delegation, жесты и жизненный цикл PWA
+│   ├── app.js                  # UI-контроллер, event delegation, жесты и жизненный цикл PWA
+│   ├── astro-math.js           # Чистая астрономия: подсолнечная/подлунная точки, орбита и сезоны
+│   └── astro-map.js            # Ленивый 3D-рендерер Astro Map (Глобус / Система, NASA текстуры)
+├── assets/
+│   └── astro/
+│       ├── earth-day.jpg       # NASA Blue Marble (дневная текстура Земли 2048×1024)
+│       ├── earth-night.jpg     # NASA Black Marble (огни ночных городов 2048×1024)
+│       └── moon.jpg            # NASA LRO Moon (текстура Луны 512×256)
 ├── icons/
 │   ├── icon.svg                # Эталонная векторная иконка
 │   ├── icon-maskable.svg       # Maskable-иконка для адаптивных лаунчеров
@@ -131,11 +139,11 @@ Weather/
 │   ├── icon-maskable-192.png   # Maskable PNG 192×192 (для WebAPK)
 │   └── icon-maskable-512.png   # Maskable PNG 512×512 (для WebAPK)
 ├── tests/
-│   └── weather.test.html       # 208 unit- и black-box теста в браузере
+│   └── weather.test.html       # 218 unit- и black-box тестов в браузере
 ├── docs/
 │   ├── CURRENT_TASK.md         # Контракт текущей задачи и критерии приёмки
-│   ├── SPEC.md                 # Спецификация и критерии приёмки AC-1..AC-13
-│   └── ADR.md                  # Архитектурные решения (ADR-001..ADR-010)
+│   ├── SPEC.md                 # Спецификация и критерии приёмки AC-1..AC-15
+│   └── ADR.md                  # Архитектурные решения (ADR-001..ADR-012)
 └── .github/workflows/
     ├── ci.yml                  # CI-шлюз: паритет SemVer/?v=, синтаксис JS, CSP, CSS и Chrome-тесты
     └── sync-icons.yml          # Автогенерация PNG, maskable PNG и apple-touch-icon из SVG
@@ -171,3 +179,4 @@ python -m http.server 8080
 
 - **Погода, 16-дневный и 30-дневный ансамбль, геокодинг и качество воздуха (AQI)**: [Open-Meteo](https://open-meteo.com/)
 - **Обратный геокодинг по координатам**: [BigDataCloud](https://www.bigdatacloud.com/), [Photon (Komoot)](https://photon.komoot.io/) и [OpenStreetMap / Nominatim](https://www.openstreetmap.org/copyright)
+- **Космические текстуры для Astro Map (public domain)**: [NASA Blue Marble](https://visibleearth.nasa.gov/) (дневная Земля), [NASA Black Marble](https://earthobservatory.nasa.gov/features/NightLights) (огни ночных городов) и [NASA LRO Moon](https://svs.gsfc.nasa.gov/) (карта Луны)

@@ -32,14 +32,19 @@ jobs:
             const core = fs.readFileSync("js/core.js", "utf8");
             const html = fs.readFileSync("index.html", "utf8");
             const css = fs.readFileSync("css/app.css", "utf8");
+            const astroCss = fs.existsSync("css/astro-map.css") ? fs.readFileSync("css/astro-map.css", "utf8") : "";
             const man = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
 
             if (!sw.includes("APP_VERSION = \x27" + ver + "\x27")) fail("sw.js APP_VERSION mismatch");
             if (!core.includes("APP_VERSION = \x27" + ver + "\x27")) fail("js/core.js APP_VERSION mismatch");
             if (!html.includes("SkyCast v" + ver)) fail("index.html footer version mismatch");
+            if (!man.description || !man.description.includes("v" + ver)) fail("manifest.json description version mismatch");
 
             if (css.length < 20000 || !css.includes(".hidden") || !css.includes("prefers-reduced-motion")) {
               fail("css/app.css looks truncated or missing critical rules (" + css.length + " bytes)");
+            }
+            if (astroCss.length < 1000) {
+              fail("css/astro-map.css missing or truncated (" + astroCss.length + " bytes)");
             }
             if (!html.includes("Content-Security-Policy") || /style-src[^;]*unsafe-inline|script-src[^;]*unsafe-inline/.test(html)) {
               fail("Strict CSP missing or weakened");

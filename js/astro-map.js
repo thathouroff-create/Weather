@@ -45,7 +45,6 @@
     velLat: 0,
     targetLon: null,
     targetLat: null,
-    targetZoom: null,
 
     // System camera
     sysYaw: 0.42,
@@ -97,6 +96,7 @@
     moonCtx: null,
     moonImgData: null,
     moonSize: 0,
+    moonCacheKey: '',
 
     // Offscreen Sun renderer & cache key
     sunCanvas: null,
@@ -163,21 +163,15 @@
     return svg;
   }
 
-  function makeToolBtn(id, label, title, iconSpec, extraClass) {
+  function makeToolBtn(id, title, iconSpec) {
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.id = id;
-    btn.className = 'astro-tool-btn' + (extraClass ? ' ' + extraClass : '');
+    btn.className = 'astro-tool-btn';
     btn.setAttribute('aria-label', title);
     btn.title = title;
     if (iconSpec) {
       btn.appendChild(createSvgIcon(iconSpec, 15));
-    }
-    if (label) {
-      var span = document.createElement('span');
-      span.className = 'astro-tool-label-text';
-      span.textContent = label;
-      btn.appendChild(span);
     }
     return btn;
   }
@@ -284,7 +278,6 @@
 
     var focusCityBtn = makeToolBtn(
       'astro-focus-city',
-      '',
       'Навести на выбранный город',
       [
         { tag: 'path', attrs: { d: 'M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z' } },
@@ -293,7 +286,6 @@
     );
     var focusSunBtn = makeToolBtn(
       'astro-focus-sun',
-      '',
       'Показать подсолнечную точку (день)',
       [
         { tag: 'circle', attrs: { cx: '12', cy: '12', r: '4' } },
@@ -305,7 +297,6 @@
     );
     var focusNightBtn = makeToolBtn(
       'astro-focus-night',
-      '',
       'Показать ночную сторону (огни городов)',
       [
         { tag: 'path', attrs: { d: 'M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z' } }
@@ -313,7 +304,6 @@
     );
     var gridToggleBtn = makeToolBtn(
       'astro-grid-toggle',
-      '',
       'Показать или скрыть сетку координат',
       [
         { tag: 'circle', attrs: { cx: '12', cy: '12', r: '9' } },
@@ -327,7 +317,6 @@
 
     var zoomInBtn = makeToolBtn(
       'astro-zoom-in',
-      '',
       'Приблизить',
       [
         { tag: 'line', attrs: { x1: '12', y1: '5', x2: '12', y2: '19' } },
@@ -336,7 +325,6 @@
     );
     var zoomOutBtn = makeToolBtn(
       'astro-zoom-out',
-      '',
       'Отдалить',
       [
         { tag: 'line', attrs: { x1: '5', y1: '12', x2: '19', y2: '12' } }
@@ -1043,62 +1031,110 @@
     return targetCanvas;
   }
 
+  var GRID_CURVES = null;
+  var EMPTY_DASH = [];
+
+  function getGridCurves() {
+    if (GRID_CURVES) return GRID_CURVES;
+    var curves = [];
+    // Meridians every 30 deg
+    for (var lon = -180; lon < 180; lon += 30) {
+      var mArr = new Float32Array(45 * 3);
+      var mi = 0;
+      for (var lat = -88; lat <= 88; lat += 4) {
+        var mv = latLonToVec(lat, lon);
+        mArr[mi++] = mv.x;
+        mArr[mi++] = mv.y;
+        mArr[mi++] = mv.z;
+      }
+      var isPrime = (lon === 0);
+      curves.push({
+        pts: mArr,
+        stroke: isPrime ? 'rgba(186,230,253,0.34)' : 'rgba(186,230,253,0.16)',
+        width: isPrime ? 1.15 : 0.75,
+        dashed: EMPTY_DASH
+      });
+    }
+    // Parallels every 30 deg
+    for (var pLat = -60; pLat <= 60; pLat += 30) {
+      var pArr = new Float32Array(73 * 3);
+      var pi = 0;
+      for (var pLon = -180; pLon <= 180; pLon += 5) {
+        var pv = latLonToVec(pLat, pLon);
+        pArr[pi++] = pv.x;
+        pArr[pi++] = pv.y;
+        pArr[pi++] = pv.z;
+      }
+      var isEq = (pLat === 0);
+      curves.push({
+        pts: pArr,
+        stroke: isEq ? 'rgba(125,211,252,0.52)' : 'rgba(186,230,253,0.18)',
+        width: isEq ? 1.35 : 0.75,
+        dashed: EMPTY_DASH
+      });
+    }
+    // Polar circles (+66.5 / -66.5)
+    var polarLats = [66.5, -66.5];
+    var polarDash = [4, 4];
+    for (var k = 0; k < polarLats.length; k++) {
+      var cArr = new Float32Array(61 * 3);
+      var ci = 0;
+      for (var l = -180; l <= 180; l += 6) {
+        var cv = latLonToVec(polarLats[k], l);
+        cArr[ci++] = cv.x;
+        cArr[ci++] = cv.y;
+        cArr[ci++] = cv.z;
+      }
+      curves.push({
+        pts: cArr,
+        stroke: 'rgba(167,139,250,0.42)',
+        width: 1.0,
+        dashed: polarDash
+      });
+    }
+    GRID_CURVES = curves;
+    return curves;
+  }
+
   function drawGridOverlay(ctx, cx, cy, r, basis) {
+    var curves = getGridCurves();
+    var rx = basis.rx, ry = basis.ry, rz = basis.rz;
+    var ux = basis.ux, uy = basis.uy, uz = basis.uz;
+    var fx = basis.fx, fy = basis.fy, fz = basis.fz;
+
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, TWO_PI);
     ctx.clip();
 
-    function strokeCurve(points, stroke, width, dashed) {
+    for (var c = 0; c < curves.length; c++) {
+      var curve = curves[c];
+      var pts = curve.pts;
       ctx.beginPath();
       var penDown = false;
-      for (var i = 0; i < points.length; i++) {
-        var p = projectVec(points[i], basis, cx, cy, r);
-        if (p.z >= 0) {
+      for (var i = 0; i < pts.length; i += 3) {
+        var vx = pts[i];
+        var vy = pts[i + 1];
+        var vz = pts[i + 2];
+        var pz = vx * fx + vy * fy + vz * fz;
+        if (pz >= 0) {
+          var px = cx + (vx * rx + vy * ry + vz * rz) * r;
+          var py = cy - (vx * ux + vy * uy + vz * uz) * r;
           if (!penDown) {
-            ctx.moveTo(p.x, p.y);
+            ctx.moveTo(px, py);
             penDown = true;
           } else {
-            ctx.lineTo(p.x, p.y);
+            ctx.lineTo(px, py);
           }
         } else {
           penDown = false;
         }
       }
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = width;
-      ctx.setLineDash(dashed || []);
+      ctx.strokeStyle = curve.stroke;
+      ctx.lineWidth = curve.width;
+      ctx.setLineDash(curve.dashed);
       ctx.stroke();
     }
-
-    // Meridians every 30 deg
-    for (var lon = -180; lon < 180; lon += 30) {
-      var mPts = [];
-      for (var lat = -88; lat <= 88; lat += 4) {
-        mPts.push(latLonToVec(lat, lon));
-      }
-      var isPrime = (lon === 0);
-      strokeCurve(mPts, isPrime ? 'rgba(186,230,253,0.34)' : 'rgba(186,230,253,0.16)', isPrime ? 1.15 : 0.75);
-    }
-
-    // Parallels every 30 deg
-    for (var pLat = -60; pLat <= 60; pLat += 30) {
-      var pPts = [];
-      for (var pLon = -180; pLon <= 180; pLon += 5) {
-        pPts.push(latLonToVec(pLat, pLon));
-      }
-      var isEq = (pLat === 0);
-      strokeCurve(pPts, isEq ? 'rgba(125,211,252,0.52)' : 'rgba(186,230,253,0.18)', isEq ? 1.35 : 0.75);
-    }
-
-    // Polar circles (+66.5 / -66.5)
-    [66.5, -66.5].forEach(function (pol) {
-      var pts = [];
-      for (var l = -180; l <= 180; l += 6) {
-        pts.push(latLonToVec(pol, l));
-      }
-      strokeCurve(pts, 'rgba(167,139,250,0.42)', 1.0, [4, 4]);
-    });
 
     ctx.restore();
   }
@@ -1226,98 +1262,110 @@
       state.moonCanvas.width = d;
       state.moonCanvas.height = d;
       state.moonImgData = state.moonCtx.createImageData(d, d);
+      state.moonCacheKey = '';
     }
 
-    var img = state.moonImgData;
-    var out = img.data;
-    var half = d * 0.5;
-    var invR = 1 / half;
     var mTex = state.moonTex;
-    var mW = mTex ? mTex.width : 0;
-    var mH = mTex ? mTex.height : 0;
     var mD = mTex ? mTex.data : null;
     var hasBasis = Boolean(moonBasis);
     var brx = hasBasis ? moonBasis.rx : 1, bry = hasBasis ? moonBasis.ry : 0, brz = hasBasis ? moonBasis.rz : 0;
     var bux = hasBasis ? moonBasis.ux : 0, buy = hasBasis ? moonBasis.uy : 1, buz = hasBasis ? moonBasis.uz : 0;
     var bfx = hasBasis ? moonBasis.fx : 0, bfy = hasBasis ? moonBasis.fy : 0, bfz = hasBasis ? moonBasis.fz : 1;
-    var invTwoPi = 1 / TWO_PI;
-    var invPi = 1 / Math.PI;
-    var halfPi = Math.PI * 0.5;
 
-    for (var py = 0; py < d; py++) {
-      var ny = (half - py - 0.5) * invR;
-      var ny2 = ny * ny;
-      var rowOff = py * d * 4;
-      for (var px = 0; px < d; px++) {
-        var nx = (px + 0.5 - half) * invR;
-        var r2 = nx * nx + ny2;
-        var idx = rowOff + px * 4;
-        if (r2 > 1.0) {
-          out[idx + 3] = 0;
-          continue;
+    var basisKey = hasBasis
+      ? (Math.round(brx * 200) + ',' + Math.round(bry * 200) + ',' + Math.round(brz * 200) + ',' +
+         Math.round(bux * 200) + ',' + Math.round(buy * 200) + ',' + Math.round(buz * 200) + ',' +
+         Math.round(bfx * 200) + ',' + Math.round(bfy * 200) + ',' + Math.round(bfz * 200))
+      : 'id';
+    var cacheKey = d + '|' + Math.round(lx * 200) + ',' + Math.round(ly * 200) + ',' + Math.round(lz * 200) + '|' + basisKey + '|' + (mD ? 1 : 0);
+
+    if (state.moonCacheKey !== cacheKey) {
+      state.moonCacheKey = cacheKey;
+      var img = state.moonImgData;
+      var out = img.data;
+      var half = d * 0.5;
+      var invR = 1 / half;
+      var mW = mTex ? mTex.width : 0;
+      var mH = mTex ? mTex.height : 0;
+      var invTwoPi = 1 / TWO_PI;
+      var invPi = 1 / Math.PI;
+      var halfPi = Math.PI * 0.5;
+
+      for (var py = 0; py < d; py++) {
+        var ny = (half - py - 0.5) * invR;
+        var ny2 = ny * ny;
+        var rowOff = py * d * 4;
+        for (var px = 0; px < d; px++) {
+          var nx = (px + 0.5 - half) * invR;
+          var r2 = nx * nx + ny2;
+          var idx = rowOff + px * 4;
+          if (r2 > 1.0) {
+            out[idx + 3] = 0;
+            continue;
+          }
+          var nz = Math.sqrt(1.0 - r2);
+          var edgeAlpha = r2 > 0.92 ? Math.round((1.0 - (r2 - 0.92) / 0.08) * 255) : 255;
+          var ndotl = nx * lx + ny * ly + nz * lz;
+
+          var albedo = 0.85;
+          if (mD) {
+            var wx = nx * brx + ny * bux + nz * bfx;
+            var wy = nx * bry + ny * buy + nz * bfy;
+            var wz = nx * brz + ny * buz + nz * bfz;
+            var lat = Math.asin(Math.max(-1, Math.min(1, wz)));
+            var lon = Math.atan2(wy, wx);
+            var u = (lon + Math.PI) * invTwoPi;
+            var v = (halfPi - lat) * invPi;
+            var gx = u * mW - 0.5;
+            var gy = v * mH - 0.5;
+            var mHm1 = mH - 1;
+            if (gy < 0) gy = 0;
+            else if (gy > mHm1) gy = mHm1;
+            var ix0 = Math.floor(gx);
+            var iy0 = gy | 0;
+            var fxT = gx - ix0;
+            var fyT = gy - iy0;
+            if (ix0 < 0) ix0 += mW;
+            else if (ix0 >= mW) ix0 -= mW;
+            var ix1 = ix0 + 1;
+            if (ix1 >= mW) ix1 = 0;
+            var iy1 = iy0 + 1;
+            if (iy1 > mHm1) iy1 = mHm1;
+            var omFx = 1 - fxT;
+            var omFy = 1 - fyT;
+            var w00 = omFx * omFy;
+            var w10 = fxT * omFy;
+            var w01 = omFx * fyT;
+            var w11 = fxT * fyT;
+            var row0 = iy0 * mW;
+            var row1 = iy1 * mW;
+            var i00 = (row0 + ix0) * 4;
+            var i10 = (row0 + ix1) * 4;
+            var i01 = (row1 + ix0) * 4;
+            var i11 = (row1 + ix1) * 4;
+            var mrVal = mD[i00] * w00 + mD[i10] * w10 + mD[i01] * w01 + mD[i11] * w11;
+            var mgVal = mD[i00 + 1] * w00 + mD[i10 + 1] * w10 + mD[i01 + 1] * w01 + mD[i11 + 1] * w11;
+            var mbVal = mD[i00 + 2] * w00 + mD[i10 + 2] * w10 + mD[i01 + 2] * w01 + mD[i11 + 2] * w11;
+            albedo = (mrVal * 0.299 + mgVal * 0.587 + mbVal * 0.114) / 255;
+            // Boost lunar maria contrast subtly for readability at small sizes
+            albedo = Math.max(0.18, Math.min(1.0, (albedo - 0.48) * 1.38 + 0.64));
+          } else {
+            albedo = 0.86 + 0.1 * Math.sin(nx * 5.2 + ny * 3.1) * Math.cos(ny * 6.4 - nz * 2.5);
+          }
+
+          // Soft Lambert terminator shading with subtle earthshine on dark side
+          var lit = ndotl > 0 ? Math.min(1, Math.pow(ndotl, 0.72) * 1.15) : 0;
+          var shade = 0.12 + 0.98 * lit;
+          var lum = albedo * shade;
+          out[idx] = Math.min(255, Math.round(14 + 236 * lum));
+          out[idx + 1] = Math.min(255, Math.round(18 + 232 * lum));
+          out[idx + 2] = Math.min(255, Math.round(28 + 220 * lum));
+          out[idx + 3] = edgeAlpha;
         }
-        var nz = Math.sqrt(1.0 - r2);
-        var edgeAlpha = r2 > 0.92 ? Math.round((1.0 - (r2 - 0.92) / 0.08) * 255) : 255;
-        var ndotl = nx * lx + ny * ly + nz * lz;
-
-        var albedo = 0.85;
-        if (mD) {
-          var wx = nx * brx + ny * bux + nz * bfx;
-          var wy = nx * bry + ny * buy + nz * bfy;
-          var wz = nx * brz + ny * buz + nz * bfz;
-          var lat = Math.asin(Math.max(-1, Math.min(1, wz)));
-          var lon = Math.atan2(wy, wx);
-          var u = (lon + Math.PI) * invTwoPi;
-          var v = (halfPi - lat) * invPi;
-          var gx = u * mW - 0.5;
-          var gy = v * mH - 0.5;
-          var mHm1 = mH - 1;
-          if (gy < 0) gy = 0;
-          else if (gy > mHm1) gy = mHm1;
-          var ix0 = Math.floor(gx);
-          var iy0 = gy | 0;
-          var fxT = gx - ix0;
-          var fyT = gy - iy0;
-          if (ix0 < 0) ix0 += mW;
-          else if (ix0 >= mW) ix0 -= mW;
-          var ix1 = ix0 + 1;
-          if (ix1 >= mW) ix1 = 0;
-          var iy1 = iy0 + 1;
-          if (iy1 > mHm1) iy1 = mHm1;
-          var omFx = 1 - fxT;
-          var omFy = 1 - fyT;
-          var w00 = omFx * omFy;
-          var w10 = fxT * omFy;
-          var w01 = omFx * fyT;
-          var w11 = fxT * fyT;
-          var row0 = iy0 * mW;
-          var row1 = iy1 * mW;
-          var i00 = (row0 + ix0) * 4;
-          var i10 = (row0 + ix1) * 4;
-          var i01 = (row1 + ix0) * 4;
-          var i11 = (row1 + ix1) * 4;
-          var mrVal = mD[i00] * w00 + mD[i10] * w10 + mD[i01] * w01 + mD[i11] * w11;
-          var mgVal = mD[i00 + 1] * w00 + mD[i10 + 1] * w10 + mD[i01 + 1] * w01 + mD[i11 + 1] * w11;
-          var mbVal = mD[i00 + 2] * w00 + mD[i10 + 2] * w10 + mD[i01 + 2] * w01 + mD[i11 + 2] * w11;
-          albedo = (mrVal * 0.299 + mgVal * 0.587 + mbVal * 0.114) / 255;
-          // Boost lunar maria contrast subtly for readability at small sizes
-          albedo = Math.max(0.18, Math.min(1.0, (albedo - 0.48) * 1.38 + 0.64));
-        } else {
-          albedo = 0.86 + 0.1 * Math.sin(nx * 5.2 + ny * 3.1) * Math.cos(ny * 6.4 - nz * 2.5);
-        }
-
-        // Soft Lambert terminator shading with subtle earthshine on dark side
-        var lit = ndotl > 0 ? Math.min(1, Math.pow(ndotl, 0.72) * 1.15) : 0;
-        var shade = 0.12 + 0.98 * lit;
-        var lum = albedo * shade;
-        out[idx] = Math.min(255, Math.round(14 + 236 * lum));
-        out[idx + 1] = Math.min(255, Math.round(18 + 232 * lum));
-        out[idx + 2] = Math.min(255, Math.round(28 + 220 * lum));
-        out[idx + 3] = edgeAlpha;
       }
-    }
 
-    state.moonCtx.putImageData(img, 0, 0);
+      state.moonCtx.putImageData(img, 0, 0);
+    }
     ctx.drawImage(state.moonCanvas, -rad, -rad, rad * 2, rad * 2);
 
     ctx.strokeStyle = 'rgba(226, 232, 240, 0.16)';
@@ -1329,7 +1377,7 @@
     ctx.restore();
   }
 
-  function renderGlobeMode(ctx, w, h, simMs, subsolar, sublunar, isInteractive) {
+  function renderGlobeMode(ctx, w, h, subsolar, sublunar, isInteractive) {
     var cx = w * 0.5;
     var cy = h * 0.5;
     var baseR = Math.min(w, h) * 0.34;
@@ -1366,7 +1414,7 @@
     ctx.restore();
 
     // Sun & Moon positions in projected 3D space (Sun fades smoothly out when zoomed in close)
-    var sunOrbitR = Math.max(r * 2.1, lunarOrbitR * 1.48);
+    var sunOrbitR = Math.min(Math.max(r * 2.1, lunarOrbitR * 1.48), Math.min(w, h) * 0.45);
     var sunAlpha = state.zoom >= 0.95 ? 0 : clamp((0.95 - state.zoom) / 0.18, 0, 1);
     var sunProj = projectVec(sunVec, basis, cx, cy, sunOrbitR);
     var moonProj = projectVec(moonVec, basis, cx, cy, lunarOrbitR);
@@ -1535,7 +1583,7 @@
     }
   }
 
-  function renderSystemMode(ctx, w, h, simMs, subsolar, sublunar, orbit) {
+  function renderSystemMode(ctx, w, h, subsolar, sublunar, orbit) {
     drawStarfield(ctx, w, h, -state.sysYaw * 48, state.sysPitch * 36);
 
     var cx = w * 0.5;
@@ -1654,8 +1702,35 @@
       var sCamY = sunEx * camUx + sunEy * camUy + sunEz * camUz;
       var sCamZ = sunEx * camFx + sunEy * camFy + sunEz * camFz;
 
+      // Tidal-lock basis in camera space so moon.jpg near side (lon 0°) stays facing Earth
+      var sysMoonFx = -(mx - earthPos.x);
+      var sysMoonFy = (my - earthPos.y);
+      var sysMoonFz = -moonZ;
+      var sysMoonFLen = Math.hypot(sysMoonFx, sysMoonFy, sysMoonFz) || 1;
+      sysMoonFx /= sysMoonFLen;
+      sysMoonFy /= sysMoonFLen;
+      sysMoonFz /= sysMoonFLen;
+      var sysUpX = camRy;
+      var sysUpY = camUy;
+      var sysUpZ = camFy;
+      var sysMoonRx = sysUpY * sysMoonFz - sysUpZ * sysMoonFy;
+      var sysMoonRy = sysUpZ * sysMoonFx - sysUpX * sysMoonFz;
+      var sysMoonRz = sysUpX * sysMoonFy - sysUpY * sysMoonFx;
+      var sysMoonRLen = Math.hypot(sysMoonRx, sysMoonRy, sysMoonRz) || 1;
+      sysMoonRx /= sysMoonRLen;
+      sysMoonRy /= sysMoonRLen;
+      sysMoonRz /= sysMoonRLen;
+      var sysMoonUx = sysMoonFy * sysMoonRz - sysMoonFz * sysMoonRy;
+      var sysMoonUy = sysMoonFz * sysMoonRx - sysMoonFx * sysMoonRz;
+      var sysMoonUz = sysMoonFx * sysMoonRy - sysMoonFy * sysMoonRx;
+      var sysMoonBasis = {
+        rx: sysMoonFx, ry: sysMoonRx, rz: sysMoonUx,
+        ux: sysMoonFy, uy: sysMoonRy, uz: sysMoonUy,
+        fx: sysMoonFz, fy: sysMoonRz, fz: sysMoonUz
+      };
+
       function drawMoonInSystem() {
-        drawMoonDisc3D(ctx, mx, my, clamp(earthR * 0.24, 4.5, 7), sCamX, sCamY, sCamZ);
+        drawMoonDisc3D(ctx, mx, my, clamp(earthR * 0.24, 4.5, 7), sCamX, sCamY, sCamZ, sysMoonBasis);
       }
 
       if (moonZ < 0) drawMoonInSystem();
@@ -1839,9 +1914,9 @@
     );
 
     if (state.mode === 'globe') {
-      renderGlobeMode(ctx, w, h, simMs, subsolar, sublunar, isInteractive);
+      renderGlobeMode(ctx, w, h, subsolar, sublunar, isInteractive);
     } else {
-      renderSystemMode(ctx, w, h, simMs, subsolar, sublunar, orbit);
+      renderSystemMode(ctx, w, h, subsolar, sublunar, orbit);
     }
   }
 
@@ -1905,17 +1980,6 @@
       }
     }
 
-    if (state.targetZoom !== null) {
-      var dz = state.targetZoom - state.zoom;
-      if (reduced || Math.abs(dz) < 0.005) {
-        state.zoom = state.targetZoom;
-        state.targetZoom = null;
-      } else {
-        state.zoom += dz * (1 - Math.exp(-10 * dt));
-        keepGoing = true;
-      }
-    }
-
     // Drag inertia
     if (!state.isDragging && !reduced) {
       if (state.mode === 'globe') {
@@ -1973,7 +2037,6 @@
   function adjustZoom(factor) {
     if (state.mode === 'globe') {
       state.zoom = clamp(state.zoom * factor, ZOOM_MIN, ZOOM_MAX);
-      state.targetZoom = null;
     } else {
       state.sysZoom = clamp(state.sysZoom * factor, SYS_ZOOM_MIN, SYS_ZOOM_MAX);
     }
